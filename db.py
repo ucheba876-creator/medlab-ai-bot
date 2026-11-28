@@ -166,9 +166,21 @@ def save_feedback_comment(uid, fb_id, comment_text):
     q("UPDATE users SET pending_fb_id=NULL WHERE user_id=?", (uid,))
 
 
+def get_recent_feedback(limit=8):
+    rows = q(
+        """SELECT f.id, f.vote, f.comment, f.analysis_id, f.created_at, a.source_type
+           FROM feedback f
+           LEFT JOIN analyses a ON a.id = f.analysis_id
+           ORDER BY f.id DESC
+           LIMIT ?""",
+        (limit,),
+    )
+    return [dict(r) for r in rows]
+
+
 def delete_user_data(uid):
     # Удаляем профиль и все персональные медицинские данные пользователя,
-    # сохраняя только обезличенные агрегатные счётчики для /stats
+    # сохраняя обезличенные агрегатные счётчики для статистики
     q("DELETE FROM users WHERE user_id=?", (uid,))
     q("DELETE FROM symptoms WHERE user_id=?", (uid,))
     q("DELETE FROM reminders WHERE user_id=?", (uid,))
@@ -179,32 +191,55 @@ def delete_user_data(uid):
 def reset_all_stats():
     q("DELETE FROM analyses")
     q("DELETE FROM feedback")
-    q("UPDATE users SET offtopic_count=0")
+    q("UPDATE users SET offtopic_count=0, daily_count=0")
 
 
 def get_quality_stats():
     users_total = q("SELECT COUNT(*) c FROM users")[0]["c"]
     users_ready = q("SELECT COUNT(*) c FROM users WHERE age IS NOT NULL")[0]["c"]
+    lang_kk = q("SELECT COUNT(*) c FROM users WHERE lang='kk'")[0]["c"]
+    lang_ru = q("SELECT COUNT(*) c FROM users WHERE lang='ru'")[0]["c"]
+    gen_m = q("SELECT COUNT(*) c FROM users WHERE gender='m'")[0]["c"]
+    gen_f = q("SELECT COUNT(*) c FROM users WHERE gender='f'")[0]["c"]
+
     analyses_total = q("SELECT COUNT(*) c FROM analyses")[0]["c"]
+    src_rows = q("SELECT COALESCE(source_type, 'lab') s, COUNT(*) c FROM analyses GROUP BY COALESCE(source_type, 'lab')")
+    sources_map = {r["s"]: r["c"] for r in src_rows}
+
     blocked_total = q("SELECT COUNT(*) c FROM users WHERE offtopic_count>=3")[0]["c"]
+    daily_sum = q("SELECT COALESCE(SUM(daily_count), 0) c FROM users")[0]["c"]
 
     fb_up = q("SELECT COUNT(*) c FROM feedback WHERE vote='up'")[0]["c"]
+    fb_down = q("SELECT COUNT(*) c FROM feedback WHERE vote='down'")[0]["c"]
     fb_tot = q("SELECT COUNT(*) c FROM feedback")[0]["c"]
+    fb_comments = q("SELECT COUNT(*) c FROM feedback WHERE TRIM(COALESCE(comment, '')) != ''")[0]["c"]
     like_pct = f"{round(fb_up * 100 / fb_tot)}%" if fb_tot else "—"
+    dislike_pct = f"{round(fb_down * 100 / fb_tot)}%" if fb_tot else "—"
 
     users_with_an = q("SELECT COUNT(DISTINCT user_id) c FROM analyses WHERE user_id IS NOT NULL")[0]["c"]
-    repeat_users = q("SELECT COUNT(*) c FROM (SELECT user_id FROM analyses WHERE user_id IS NOT NULL GROUP BY user_id HAVING COUNT(*) >= 2)")[0]["c"]
+    repeat_users = q(
+        "SELECT COUNT(*) c FROM (SELECT user_id FROM analyses WHERE user_id IS NOT NULL GROUP BY user_id HAVING COUNT(*) >= 2)"
+    )[0]["c"]
     repeat_pct = f"{round(repeat_users * 100 / users_with_an)}%" if users_with_an else "—"
     avg_per_user = f"{(analyses_total / users_with_an):.1f}" if users_with_an else "0"
 
     return {
         "users_total": users_total,
         "users_ready": users_ready,
+        "lang_kk": lang_kk,
+        "lang_ru": lang_ru,
+        "gen_m": gen_m,
+        "gen_f": gen_f,
         "analyses_total": analyses_total,
+        "sources_map": sources_map,
         "blocked_total": blocked_total,
+        "daily_sum": daily_sum,
         "fb_up": fb_up,
+        "fb_down": fb_down,
         "fb_tot": fb_tot,
+        "fb_comments": fb_comments,
         "like_pct": like_pct,
+        "dislike_pct": dislike_pct,
         "repeat_pct": repeat_pct,
         "avg_per_user": avg_per_user,
     }

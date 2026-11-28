@@ -38,6 +38,7 @@ from db import (
     delete_user_data,
     ensure_user,
     get_quality_stats,
+    get_recent_feedback,
     get_user,
     has_quota,
     init_db,
@@ -641,6 +642,18 @@ async def cmd_delete(m: Message):
     ))
 
 
+def _format_sources_line(sources_map):
+    labels = {
+        "text": "текст",
+        "image": "фото",
+        "pdf_text": "PDF-текст",
+        "pdf_vision": "PDF-скан",
+        "lab": "бланк",
+    }
+    items = [f"{labels.get(k, k)}: {v}" for k, v in sources_map.items() if v > 0]
+    return ", ".join(items) if items else "—"
+
+
 @router.message(Command("stats"))
 async def cmd_stats(m: Message):
     uid = m.from_user.id
@@ -654,6 +667,7 @@ async def cmd_stats(m: Message):
         ))
         return
     st = get_quality_stats()
+    src_line = _format_sources_line(st["sources_map"])
     admin_hint = ""
     if not ADMIN_IDS:
         admin_hint = (
@@ -661,21 +675,55 @@ async def cmd_stats(m: Message):
         )
     await m.answer(L(
         lang,
-        f"📊 Сапа және белсенділік статистикасы:\n"
-        f"👥 Белсенді профильдер: {st['users_total']} (тіркелгені: {st['users_ready']})\n"
-        f"🧪 Жалпы талдаулар: {st['analyses_total']}\n"
-        f"📈 Бір қолданушыға орташа талдау: {st['avg_per_user']}\n"
-        f"🔁 Қайта жүктеу үлесі (2+ талдау): {st['repeat_pct']}\n"
-        f"👍 Позитивті баға үлесі: {st['like_pct']} ({st['fb_up']}/{st['fb_tot']})\n"
-        f"⛔ Тақырыптан тыс бұғаттаулар: {st['blocked_total']}{admin_hint}",
-        f"📊 Статистика качества и активности:\n"
-        f"👥 Активных профилей: {st['users_total']} (завершили профиль: {st['users_ready']})\n"
-        f"🧪 Всего разборов анализов: {st['analyses_total']}\n"
-        f"📈 Среднее кол-во анализов на юзера: {st['avg_per_user']}\n"
-        f"🔁 Доля пользователей с 2+ анализами: {st['repeat_pct']}\n"
-        f"👍 Доля позитивных оценок: {st['like_pct']} ({st['fb_up']}/{st['fb_tot']})\n"
-        f"⛔ Блокировки оффтопа: {st['blocked_total']}{admin_hint}",
+        f"📊 Кеңейтілген сапа және белсенділік статистикасы:\n\n"
+        f"👥 Пайдаланушылар: {st['users_total']} (профиль толтырғаны: {st['users_ready']})\n"
+        f"🌐 Тіл бойынша: ҚАЗ {st['lang_kk']} / РУС {st['lang_ru']}\n"
+        f"⚧ Жыныс бойынша: Ер {st['gen_m']} / Әйел {st['gen_f']}\n\n"
+        f"🧪 Талдаулар: {st['analyses_total']} ({src_line})\n"
+        f"📈 Қолданушыға орташа: {st['avg_per_user']} · Қайта жүктеу (2+): {st['repeat_pct']}\n"
+        f"⚡ Бүгінгі сұраныстар қосындысы: {st['daily_sum']} · Оффтоп бұғаттау: {st['blocked_total']}\n\n"
+        f"💬 Бағалар: 👍 {st['fb_up']} · 👎 {st['fb_down']} (позитив: {st['like_pct']}, негатив: {st['dislike_pct']})\n"
+        f"📝 Мәтіндік пікірлер (👍/👎): {st['fb_comments']} (пікірлерді көру: /feedback){admin_hint}",
+        f"📊 Детальная статистика качества и активности:\n\n"
+        f"👥 Пользователи: {st['users_total']} (завершили профиль: {st['users_ready']})\n"
+        f"🌐 По языкам: ҚАЗ {st['lang_kk']} / РУС {st['lang_ru']}\n"
+        f"⚧ По полу: М {st['gen_m']} / Ж {st['gen_f']}\n\n"
+        f"🧪 Разборов анализов: {st['analyses_total']} ({src_line})\n"
+        f"📈 Среднее на юзера: {st['avg_per_user']} · Повторные (2+): {st['repeat_pct']}\n"
+        f"⚡ Сумма запросов за сегодня: {st['daily_sum']} · Блокировок оффтопа: {st['blocked_total']}\n\n"
+        f"💬 Оценки: 👍 {st['fb_up']} · 👎 {st['fb_down']} (позитив: {st['like_pct']}, негатив: {st['dislike_pct']})\n"
+        f"📝 Текстовых отзывов (👍/👎): {st['fb_comments']} (список отзывов: /feedback){admin_hint}",
     ))
+
+
+@router.message(Command("feedback"))
+async def cmd_feedback(m: Message):
+    uid = m.from_user.id
+    u = get_user(uid)
+    lang = (u and u["lang"]) or "ru"
+    if not is_admin(uid):
+        await m.answer(L(
+            lang,
+            "⛔ Бұл команда тек әкімшілерге қолжетімді.",
+            "⛔ Эта команда доступна только администраторам.",
+        ))
+        return
+    rows = get_recent_feedback(limit=12)
+    if not rows:
+        await m.answer(L(lang, "Әзірге бағалар мен пікірлер жоқ.", "Пока оценок и комментариев нет."))
+        return
+    lines = []
+    for r in rows:
+        icon = "👍" if r["vote"] == "up" else "👎"
+        dt = (r["created_at"] or "")[:16].replace("T", " ")
+        aid_str = f"#{r['analysis_id']}" if r.get("analysis_id") else "—"
+        src_str = r.get("source_type") or ""
+        meta = f" [разбор {aid_str}" + (f", {src_str}]" if src_str else "]")
+        comm = (r.get("comment") or "").strip()
+        comm_part = f" — «{comm}»" if comm else ""
+        lines.append(f"{icon} {dt}{meta}{comm_part}")
+    head = L(lang, "💬 Соңғы бағалар мен пікірлер:", "💬 Последние оценки и отзывы:")
+    await send_long(m, head + "\n\n" + "\n".join(lines))
 
 
 @router.message(Command("reset_stats"))
@@ -747,18 +795,19 @@ async def on_feedback(cb: CallbackQuery):
     with suppress(Exception):
         await cb.message.edit_reply_markup(reply_markup=result_kb(lang, vote=False))
 
+    set_pending_feedback(uid, fb_id)
+    await cb.answer()
     if vote == "up":
-        set_pending_feedback(uid, None)
-        await cb.answer(L(lang, "Бағаңызға рахмет! 🙌", "Спасибо за оценку! 🙌"))
-    else:
-        set_pending_feedback(uid, fb_id)
-        await cb.answer()
         await cb.message.answer(L(
             lang,
-            "📝 Пікіріңіз үшін рахмет! Нені нақтылау керек немесе қай жері түсініксіз болды? "
-            "Бір хабарламамен қысқаша жазып жіберіңіз (немесе жай ғана келесі сұрағыңызды қойыңыз).",
-            "📝 Спасибо за обратную связь! Что именно смутило или показалось непонятным? "
-            "Напишите коротко одним сообщением (или просто задайте следующий вопрос по анализам).",
+            "🙌 Бағаңызға рахмет! Қаласаңыз, не ұнағанын бір хабарламамен қысқаша жазып жіберіңіз (немесе жаңа бланк жібере беріңіз).",
+            "🙌 Спасибо за оценку! Если хотите, напишите коротко одним сообщением, что именно понравилось (или просто отправьте новый бланк).",
+        ))
+    else:
+        await cb.message.answer(L(
+            lang,
+            "📝 Пікіріңіз үшін рахмет! Нені нақтылау керек немесе қай жері түсініксіз болды? Бір хабарламамен қысқаша жазып жіберіңіз.",
+            "📝 Спасибо за обратную связь! Что именно смутило или показалось непонятным? Напишите коротко одним сообщением.",
         ))
 
 
@@ -1051,13 +1100,12 @@ async def on_text(m: Message):
     pending_fb_id = u.get("pending_fb_id")
     if pending_fb_id:
         save_feedback_comment(uid, pending_fb_id, t)
-        if "?" not in t and not re.search(r"\d", t) and len(t) <= 350:
-            await m.answer(L(
-                lang,
-                "✅ Пікіріңіз жазылды, рахмет! Бұл бізге MedLab AI-ды жақсартуға көмектеседі.",
-                "✅ Ваш комментарий записан, спасибо! Это поможет нам сделать MedLab AI точнее и понятнее.",
-            ))
-            return
+        await m.answer(L(
+            lang,
+            "✅ Пікіріңіз жазылды, рахмет! Бұл бізге MedLab AI-ды жақсартуға көмектеседі.",
+            "✅ Ваш отзыв записан, спасибо! Это поможет нам сделать MedLab AI точнее и понятнее.",
+        ))
+        return
 
     if u["offtopic_count"] >= 3:
         await m.answer(stub_txt(lang))
