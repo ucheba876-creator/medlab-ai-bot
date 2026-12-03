@@ -33,7 +33,16 @@ export function hapticImpact(style = "light") {
   try {
     tg?.HapticFeedback?.impactOccurred(style);
   } catch {
-    // В обычном браузере тихий no-op
+    // Тихий no-op в обычном браузере
+  }
+}
+
+export function hapticSelection() {
+  const tg = getTelegramWebApp();
+  try {
+    tg?.HapticFeedback?.selectionChanged();
+  } catch {
+    // Тихий no-op
   }
 }
 
@@ -42,6 +51,44 @@ export function hapticNotify(type = "success") {
   try {
     tg?.HapticFeedback?.notificationOccurred(type);
   } catch {
-    // В обычном браузере тихий no-op
+    // Тихий no-op
   }
+}
+
+/**
+ * Подписывается на сворачивание/возврат вкладки (visibilitychange)
+ * и события Telegram WebApp deactivated / activated (если поддерживаются).
+ */
+export function subscribeAppVisibility(onHidden, onVisible) {
+  const handleVis = () => {
+    if (document.hidden) {
+      onHidden();
+    } else {
+      onVisible();
+    }
+  };
+  document.addEventListener("visibilitychange", handleVis);
+
+  const tg = getTelegramWebApp();
+  const hasTgEvents = Boolean(tg && typeof tg.onEvent === "function");
+  if (hasTgEvents) {
+    try {
+      tg.onEvent("deactivated", onHidden);
+      tg.onEvent("activated", onVisible);
+    } catch {
+      // Старые клиенты Telegram не поддерживают deactivated/activated
+    }
+  }
+
+  return () => {
+    document.removeEventListener("visibilitychange", handleVis);
+    if (hasTgEvents && typeof tg.offEvent === "function") {
+      try {
+        tg.offEvent("deactivated", onHidden);
+        tg.offEvent("activated", onVisible);
+      } catch {
+        // Игнорируем
+      }
+    }
+  };
 }

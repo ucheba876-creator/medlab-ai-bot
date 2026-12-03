@@ -6,5 +6,38 @@
   body {
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
+    background-color: #020617;
   }
+}
+
+.ring-progress {
+  transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gentle-glow {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(245, 158, 11, 0.42);
+  }
+}
+
+.badge-warm-glow {
+  animation: gentle-glow 3.2s ease-in-out infinite;
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheet-up 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

@@ -43,4 +43,61 @@ export const api = {
   resetDemo: () => request("/api/auth/demo/reset", { method: "POST" }),
   getMe: () => request("/api/me"),
   deleteMe: () => request("/api/me", { method: "DELETE" }),
+  updateTimezone: (timezone) =>
+    request("/api/me/timezone", {
+      method: "PATCH",
+      body: JSON.stringify({ timezone }),
+    }),
+
+  // Главный экран и чек-ины
+  getDashboard: () => request("/api/dashboard"),
+  checkinSleep: (payload) =>
+    request("/api/checkins/sleep", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  checkinStress: (payload) =>
+    request("/api/checkins/stress", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  checkinNutrition: (payload) =>
+    request("/api/checkins/nutrition", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  checkinActivity: (payload) =>
+    request("/api/checkins/activity", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Назначения врача
+  getOrders: () => request("/api/orders"),
+  createOrder: (payload) =>
+    request("/api/orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  markOrderDone: (orderId) =>
+    request(`/api/orders/${orderId}/done`, { method: "POST" }),
+  deleteOrder: (orderId) =>
+    request(`/api/orders/${orderId}`, { method: "DELETE" }),
+
+  // Умный таймер фокуса
+  getFocusPresets: () => request("/api/focus/presets"),
+  startFocus: (payload) =>
+    request("/api/focus/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  completeFocus: (sessionId, activeSeconds) =>
+    request(`/api/focus/${sessionId}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ active_seconds: activeSeconds }),
+    }),
+
+  // ML-модель NHANES
+  getMlRisks: () => request("/api/ml/risks"),
+  getMlModelInfo: () => request("/api/ml/model-info"),
 };
