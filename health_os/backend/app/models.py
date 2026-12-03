@@ -1,0 +1,124 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class User(Base):
+    __tablename__ = "ho_users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    username: Mapped[str] = mapped_column(String(128), default="")
+    first_name: Mapped[str] = mapped_column(String(128), default="Гость")
+    lang: Mapped[str] = mapped_column(String(8), default="ru")
+    gender: Mapped[str] = mapped_column(String(8), default="f")
+    age: Mapped[int] = mapped_column(Integer, default=20)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Almaty")
+    allergies: Mapped[str] = mapped_column(Text, default="")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DailyCheckin(Base):
+    __tablename__ = "ho_daily_checkins"
+    __table_args__ = (
+        UniqueConstraint("user_id", "date", name="uq_ho_checkin_user_date"),
+        Index("ix_ho_checkin_user_date", "user_id", "date"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("ho_users.id", ondelete="CASCADE"))
+    date: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD в часовом поясе пользователя
+    sleep_bedtime: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    sleep_waketime: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    sleep_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    stress_level: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..5
+    stress_reason: Mapped[str] = mapped_column(String(128), default="")
+    meals_tags_json: Mapped[str] = mapped_column(Text, default="[]")  # JSON-список меток питания
+    water_glasses: Mapped[int] = mapped_column(Integer, default=0)
+    activity_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    activity_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    activity_title: Mapped[str] = mapped_column(String(128), default="")
+    daily_goal_text: Mapped[str] = mapped_column(String(255), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class XPEvent(Base):
+    """События дисциплины (MAIN_PROJECT.md §5): сумма за скользящее окно 14 дней, без списаний."""
+
+    __tablename__ = "ho_xp_events"
+    __table_args__ = (Index("ix_ho_xp_user_date", "user_id", "date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("ho_users.id", ondelete="CASCADE"))
+    date: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD
+    xp: Mapped[int] = mapped_column(Integer)
+    type: Mapped[str] = mapped_column(String(32))  # sleep | stress | nutrition | activity | coach_done | focus_bonus | focus_preset
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DoctorOrder(Base):
+    """Назначения врача, вносимые самим пользователем (MAIN_PROJECT.md §6)."""
+
+    __tablename__ = "ho_doctor_orders"
+    __table_args__ = (Index("ix_ho_orders_user", "user_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("ho_users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))  # restriction | regular
+    title: Mapped[str] = mapped_column(String(255))
+    interval_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FocusSession(Base):
+    """Сессии умного таймера фокуса (MAIN_PROJECT.md §6)."""
+
+    __tablename__ = "ho_focus_sessions"
+    __table_args__ = (Index("ix_ho_focus_user_started", "user_id", "started_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("ho_users.id", ondelete="CASCADE"))
+    preset_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    doctor_order_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    target_seconds: Mapped[int] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    active_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    xp_awarded: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class LabResult(Base):
+    """Результаты анализов по маркерам (MAIN_PROJECT.md §9): светофор считается кодом при показе."""
+
+    __tablename__ = "ho_lab_results"
+    __table_args__ = (Index("ix_ho_labs_user_marker_date", "user_id", "marker_code", "taken_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("ho_users.id", ondelete="CASCADE"))
+    taken_at: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD
+    marker_code: Mapped[str] = mapped_column(String(32))
+    value: Mapped[float] = mapped_column(Float)
+    unit: Mapped[str] = mapped_column(String(32))
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

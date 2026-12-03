@@ -1,0 +1,14 @@
+MAIN_PROJECT.md
+EXAM_RULES.md
+PROGRESS.md
+USER_TESTS_DRAFT.md
+test_blanks/
+kt4_screens/
+nhanes_data/
+architecture_schema.png
+1_КТ4_Шаблон_Үлгі_BACKUP.docx
+1_КТ4_Шаблон_Үлгі_RU_BACKUP.docx
+КТ4_АЖиОЗ-25-10_Gray-Matter.docx
+*.db
+.env
+__pycache__/
