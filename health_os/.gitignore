@@ -1,6 +1,7 @@
 # Зависимости локального окружения и сборок внутри health_os/
 .venv/
 venv/
+ml/.venv/
 __pycache__/
 *.py[cod]
 *.db

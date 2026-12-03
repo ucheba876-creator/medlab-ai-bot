@@ -1,0 +1,483 @@
+{
+  "version": "1.0.0-nhanes-2017-2018",
+  "trained_at": "2026-12-04",
+  "python_version": "3.15.2",
+  "sklearn_version": "1.9.1",
+  "joblib_version": "1.6.0",
+  "feature_names": [
+    "age_years",
+    "is_female",
+    "sleep_hours",
+    "sleep_irregular_or_short",
+    "stress_score",
+    "activity_minutes_day",
+    "sedentary_hours_day",
+    "protein_adequacy_score",
+    "high_sugar_habit",
+    "fiber_plant_score",
+    "iron_rich_diet_proxy",
+    "vitd_diet_proxy",
+    "water_glasses_day"
+  ],
+  "feature_labels_ru": {
+    "age_years": "Возраст (лет)",
+    "is_female": "Женский пол (0/1)",
+    "sleep_hours": "Средняя длительность сна (ч/сут)",
+    "sleep_irregular_or_short": "Короткий (<6.5 ч) или рваный сон / дневная сонливость",
+    "stress_score": "Уровень стресса / дистресса (шкала 1–5, прокси PHQ-9)",
+    "activity_minutes_day": "Умеренная/активная нагрузка и ходьба (мин/день)",
+    "sedentary_hours_day": "Сидячее время (ч/день)",
+    "protein_adequacy_score": "Достаточность белка в рационе (0–2)",
+    "high_sugar_habit": "Избыток простых сахаров / сладкого (0/1)",
+    "fiber_plant_score": "Доля клетчатки и растительной пищи (0–2)",
+    "iron_rich_diet_proxy": "Пищевые источники железа и витамина C (0–2)",
+    "vitd_diet_proxy": "Пищевые источники витамина D (0–2)",
+    "water_glasses_day": "Чистая вода (стаканов по 250 мл/день)"
+  },
+  "targets": {
+    "FERRITIN": {
+      "code": "FERRITIN",
+      "title_ru": "Риск истощения запасов железа (низкий ферритин)",
+      "cohort_description": "Женщины 12–49 лет (не беременные) и дети 1–5 лет (FERTIN_J)",
+      "threshold_clinical": "< 15 мкг/л (женщины 12–49) / < 12 мкг/л (дети 1–5)",
+      "n_total": 2234,
+      "n_train": 1787,
+      "n_test": 447,
+      "positive_count": 324,
+      "positive_rate": 0.145,
+      "optimal_f1_threshold": 0.1259,
+      "logreg": {
+        "roc_auc": 0.6073,
+        "pr_auc": 0.2028,
+        "f1": 0.2753,
+        "brier_score": 0.1225,
+        "mean_pred_prob": 0.1489,
+        "test_pos_rate": 0.1454,
+        "calibration_bins": [
+          {
+            "bin": 1,
+            "mean_pred": 0.0783,
+            "observed_rate": 0.1
+          },
+          {
+            "bin": 2,
+            "mean_pred": 0.1275,
+            "observed_rate": 0.0449
+          },
+          {
+            "bin": 3,
+            "mean_pred": 0.148,
+            "observed_rate": 0.2135
+          },
+          {
+            "bin": 4,
+            "mean_pred": 0.1726,
+            "observed_rate": 0.1798
+          },
+          {
+            "bin": 5,
+            "mean_pred": 0.218,
+            "observed_rate": 0.1889
+          }
+        ]
+      },
+      "hist_gradient_boosting": {
+        "roc_auc": 0.6084,
+        "pr_auc": 0.1896,
+        "f1": 0.2865,
+        "brier_score": 0.1252,
+        "optimal_threshold": 0.0816
+      },
+      "top_features": [
+        {
+          "feature": "age_years",
+          "label_ru": "Возраст (лет)",
+          "mean_abs_shap": 0.2496,
+          "logreg_std_coef": 0.2782,
+          "gb_perm_roc_drop": 0.148
+        },
+        {
+          "feature": "is_female",
+          "label_ru": "Женский пол (0/1)",
+          "mean_abs_shap": 0.1647,
+          "logreg_std_coef": 0.2912,
+          "gb_perm_roc_drop": -0.0014
+        },
+        {
+          "feature": "water_glasses_day",
+          "label_ru": "Чистая вода (стаканов по 250 мл/день)",
+          "mean_abs_shap": 0.1139,
+          "logreg_std_coef": -0.1449,
+          "gb_perm_roc_drop": -0.001
+        },
+        {
+          "feature": "fiber_plant_score",
+          "label_ru": "Доля клетчатки и растительной пищи (0–2)",
+          "mean_abs_shap": 0.1114,
+          "logreg_std_coef": 0.1319,
+          "gb_perm_roc_drop": -0.0119
+        },
+        {
+          "feature": "iron_rich_diet_proxy",
+          "label_ru": "Пищевые источники железа и витамина C (0–2)",
+          "mean_abs_shap": 0.0719,
+          "logreg_std_coef": -0.0926,
+          "gb_perm_roc_drop": -0.0079
+        },
+        {
+          "feature": "stress_score",
+          "label_ru": "Уровень стресса / дистресса (шкала 1–5, прокси PHQ-9)",
+          "mean_abs_shap": 0.0553,
+          "logreg_std_coef": -0.0721,
+          "gb_perm_roc_drop": -0.0001
+        },
+        {
+          "feature": "sleep_irregular_or_short",
+          "label_ru": "Короткий (<6.5 ч) или рваный сон / дневная сонливость",
+          "mean_abs_shap": 0.0489,
+          "logreg_std_coef": 0.0504,
+          "gb_perm_roc_drop": -0.0042
+        },
+        {
+          "feature": "high_sugar_habit",
+          "label_ru": "Избыток простых сахаров / сладкого (0/1)",
+          "mean_abs_shap": 0.0368,
+          "logreg_std_coef": -0.0378,
+          "gb_perm_roc_drop": 0.0024
+        },
+        {
+          "feature": "activity_minutes_day",
+          "label_ru": "Умеренная/активная нагрузка и ходьба (мин/день)",
+          "mean_abs_shap": 0.0291,
+          "logreg_std_coef": -0.0388,
+          "gb_perm_roc_drop": -0.0005
+        },
+        {
+          "feature": "sedentary_hours_day",
+          "label_ru": "Сидячее время (ч/день)",
+          "mean_abs_shap": 0.0107,
+          "logreg_std_coef": 0.0172,
+          "gb_perm_roc_drop": -0.0182
+        },
+        {
+          "feature": "protein_adequacy_score",
+          "label_ru": "Достаточность белка в рационе (0–2)",
+          "mean_abs_shap": 0.0104,
+          "logreg_std_coef": -0.0124,
+          "gb_perm_roc_drop": -0.0067
+        },
+        {
+          "feature": "sleep_hours",
+          "label_ru": "Средняя длительность сна (ч/сут)",
+          "mean_abs_shap": 0.01,
+          "logreg_std_coef": 0.0166,
+          "gb_perm_roc_drop": -0.0005
+        },
+        {
+          "feature": "vitd_diet_proxy",
+          "label_ru": "Пищевые источники витамина D (0–2)",
+          "mean_abs_shap": 0.0009,
+          "logreg_std_coef": 0.0011,
+          "gb_perm_roc_drop": -0.0097
+        }
+      ]
+    },
+    "HGB": {
+      "code": "HGB",
+      "title_ru": "Риск сниженного гемоглобина",
+      "cohort_description": "Взрослые 18+ лет без текущей беременности (CBC_J)",
+      "threshold_clinical": "< 130 г/л (мужчины) / < 120 г/л (женщины)",
+      "n_total": 5224,
+      "n_train": 4179,
+      "n_test": 1045,
+      "positive_count": 544,
+      "positive_rate": 0.1041,
+      "optimal_f1_threshold": 0.1033,
+      "logreg": {
+        "roc_auc": 0.6067,
+        "pr_auc": 0.1312,
+        "f1": 0.2076,
+        "brier_score": 0.0931,
+        "mean_pred_prob": 0.1043,
+        "test_pos_rate": 0.1043,
+        "calibration_bins": [
+          {
+            "bin": 1,
+            "mean_pred": 0.0465,
+            "observed_rate": 0.0239
+          },
+          {
+            "bin": 2,
+            "mean_pred": 0.0716,
+            "observed_rate": 0.0861
+          },
+          {
+            "bin": 3,
+            "mean_pred": 0.0966,
+            "observed_rate": 0.1531
+          },
+          {
+            "bin": 4,
+            "mean_pred": 0.1246,
+            "observed_rate": 0.1435
+          },
+          {
+            "bin": 5,
+            "mean_pred": 0.182,
+            "observed_rate": 0.1148
+          }
+        ]
+      },
+      "hist_gradient_boosting": {
+        "roc_auc": 0.6606,
+        "pr_auc": 0.1782,
+        "f1": 0.2356,
+        "brier_score": 0.0919,
+        "optimal_threshold": 0.146
+      },
+      "top_features": [
+        {
+          "feature": "age_years",
+          "label_ru": "Возраст (лет)",
+          "mean_abs_shap": 0.3012,
+          "logreg_std_coef": 0.3538,
+          "gb_perm_roc_drop": 0.1081
+        },
+        {
+          "feature": "is_female",
+          "label_ru": "Женский пол (0/1)",
+          "mean_abs_shap": 0.1748,
+          "logreg_std_coef": 0.1749,
+          "gb_perm_roc_drop": 0.0935
+        },
+        {
+          "feature": "water_glasses_day",
+          "label_ru": "Чистая вода (стаканов по 250 мл/день)",
+          "mean_abs_shap": 0.1204,
+          "logreg_std_coef": -0.1547,
+          "gb_perm_roc_drop": -0.0038
+        },
+        {
+          "feature": "fiber_plant_score",
+          "label_ru": "Доля клетчатки и растительной пищи (0–2)",
+          "mean_abs_shap": 0.106,
+          "logreg_std_coef": -0.1378,
+          "gb_perm_roc_drop": -0.0034
+        },
+        {
+          "feature": "high_sugar_habit",
+          "label_ru": "Избыток простых сахаров / сладкого (0/1)",
+          "mean_abs_shap": 0.0848,
+          "logreg_std_coef": -0.0848,
+          "gb_perm_roc_drop": 0.0009
+        },
+        {
+          "feature": "protein_adequacy_score",
+          "label_ru": "Достаточность белка в рационе (0–2)",
+          "mean_abs_shap": 0.0728,
+          "logreg_std_coef": -0.0811,
+          "gb_perm_roc_drop": -0.0011
+        },
+        {
+          "feature": "activity_minutes_day",
+          "label_ru": "Умеренная/активная нагрузка и ходьба (мин/день)",
+          "mean_abs_shap": 0.055,
+          "logreg_std_coef": -0.071,
+          "gb_perm_roc_drop": -0.0078
+        },
+        {
+          "feature": "sleep_hours",
+          "label_ru": "Средняя длительность сна (ч/сут)",
+          "mean_abs_shap": 0.0505,
+          "logreg_std_coef": 0.0682,
+          "gb_perm_roc_drop": 0.0044
+        },
+        {
+          "feature": "vitd_diet_proxy",
+          "label_ru": "Пищевые источники витамина D (0–2)",
+          "mean_abs_shap": 0.0435,
+          "logreg_std_coef": -0.0575,
+          "gb_perm_roc_drop": 0.0042
+        },
+        {
+          "feature": "stress_score",
+          "label_ru": "Уровень стресса / дистресса (шкала 1–5, прокси PHQ-9)",
+          "mean_abs_shap": 0.0317,
+          "logreg_std_coef": 0.0392,
+          "gb_perm_roc_drop": 0.0074
+        },
+        {
+          "feature": "sleep_irregular_or_short",
+          "label_ru": "Короткий (<6.5 ч) или рваный сон / дневная сонливость",
+          "mean_abs_shap": 0.0255,
+          "logreg_std_coef": 0.0252,
+          "gb_perm_roc_drop": -0.0026
+        },
+        {
+          "feature": "sedentary_hours_day",
+          "label_ru": "Сидячее время (ч/день)",
+          "mean_abs_shap": 0.014,
+          "logreg_std_coef": 0.0175,
+          "gb_perm_roc_drop": 0.0009
+        },
+        {
+          "feature": "iron_rich_diet_proxy",
+          "label_ru": "Пищевые источники железа и витамина C (0–2)",
+          "mean_abs_shap": 0.0025,
+          "logreg_std_coef": 0.003,
+          "gb_perm_roc_drop": -0.0012
+        }
+      ]
+    },
+    "VITD": {
+      "code": "VITD",
+      "title_ru": "Риск дефицита витамина D (25-OH)",
+      "cohort_description": "Взрослые 18+ лет (VID_J)",
+      "threshold_clinical": "< 20 нг/мл (50 нмоль/л)",
+      "n_total": 5225,
+      "n_train": 4180,
+      "n_test": 1045,
+      "positive_count": 1542,
+      "positive_rate": 0.2951,
+      "optimal_f1_threshold": 0.2398,
+      "logreg": {
+        "roc_auc": 0.6834,
+        "pr_auc": 0.4422,
+        "f1": 0.5177,
+        "brier_score": 0.1909,
+        "mean_pred_prob": 0.2923,
+        "test_pos_rate": 0.2947,
+        "calibration_bins": [
+          {
+            "bin": 1,
+            "mean_pred": 0.1333,
+            "observed_rate": 0.11
+          },
+          {
+            "bin": 2,
+            "mean_pred": 0.2041,
+            "observed_rate": 0.2105
+          },
+          {
+            "bin": 3,
+            "mean_pred": 0.272,
+            "observed_rate": 0.3158
+          },
+          {
+            "bin": 4,
+            "mean_pred": 0.3585,
+            "observed_rate": 0.3254
+          },
+          {
+            "bin": 5,
+            "mean_pred": 0.4939,
+            "observed_rate": 0.512
+          }
+        ]
+      },
+      "hist_gradient_boosting": {
+        "roc_auc": 0.6642,
+        "pr_auc": 0.4266,
+        "f1": 0.5058,
+        "brier_score": 0.1955,
+        "optimal_threshold": 0.2405
+      },
+      "top_features": [
+        {
+          "feature": "age_years",
+          "label_ru": "Возраст (лет)",
+          "mean_abs_shap": 0.5308,
+          "logreg_std_coef": -0.5845,
+          "gb_perm_roc_drop": 0.1137
+        },
+        {
+          "feature": "vitd_diet_proxy",
+          "label_ru": "Пищевые источники витамина D (0–2)",
+          "mean_abs_shap": 0.1405,
+          "logreg_std_coef": -0.1716,
+          "gb_perm_roc_drop": 0.0141
+        },
+        {
+          "feature": "sleep_irregular_or_short",
+          "label_ru": "Короткий (<6.5 ч) или рваный сон / дневная сонливость",
+          "mean_abs_shap": 0.1243,
+          "logreg_std_coef": 0.1245,
+          "gb_perm_roc_drop": 0.0028
+        },
+        {
+          "feature": "water_glasses_day",
+          "label_ru": "Чистая вода (стаканов по 250 мл/день)",
+          "mean_abs_shap": 0.1208,
+          "logreg_std_coef": -0.1527,
+          "gb_perm_roc_drop": 0.0135
+        },
+        {
+          "feature": "is_female",
+          "label_ru": "Женский пол (0/1)",
+          "mean_abs_shap": 0.1074,
+          "logreg_std_coef": -0.1074,
+          "gb_perm_roc_drop": -0.0007
+        },
+        {
+          "feature": "activity_minutes_day",
+          "label_ru": "Умеренная/активная нагрузка и ходьба (мин/день)",
+          "mean_abs_shap": 0.0902,
+          "logreg_std_coef": -0.12,
+          "gb_perm_roc_drop": 0.0174
+        },
+        {
+          "feature": "iron_rich_diet_proxy",
+          "label_ru": "Пищевые источники железа и витамина C (0–2)",
+          "mean_abs_shap": 0.0864,
+          "logreg_std_coef": -0.1071,
+          "gb_perm_roc_drop": -0.0014
+        },
+        {
+          "feature": "sleep_hours",
+          "label_ru": "Средняя длительность сна (ч/сут)",
+          "mean_abs_shap": 0.0509,
+          "logreg_std_coef": -0.0676,
+          "gb_perm_roc_drop": -0.0012
+        },
+        {
+          "feature": "fiber_plant_score",
+          "label_ru": "Доля клетчатки и растительной пищи (0–2)",
+          "mean_abs_shap": 0.0309,
+          "logreg_std_coef": 0.039,
+          "gb_perm_roc_drop": 0.0026
+        },
+        {
+          "feature": "protein_adequacy_score",
+          "label_ru": "Достаточность белка в рационе (0–2)",
+          "mean_abs_shap": 0.025,
+          "logreg_std_coef": -0.0285,
+          "gb_perm_roc_drop": 0.0
+        },
+        {
+          "feature": "high_sugar_habit",
+          "label_ru": "Избыток простых сахаров / сладкого (0/1)",
+          "mean_abs_shap": 0.0184,
+          "logreg_std_coef": 0.0185,
+          "gb_perm_roc_drop": -0.0013
+        },
+        {
+          "feature": "sedentary_hours_day",
+          "label_ru": "Сидячее время (ч/день)",
+          "mean_abs_shap": 0.0123,
+          "logreg_std_coef": 0.0161,
+          "gb_perm_roc_drop": -0.0026
+        },
+        {
+          "feature": "stress_score",
+          "label_ru": "Уровень стресса / дистресса (шкала 1–5, прокси PHQ-9)",
+          "mean_abs_shap": 0.0055,
+          "logreg_std_coef": -0.0067,
+          "gb_perm_roc_drop": -0.0
+        }
+      ]
+    }
+  },
+  "artifact_size_kb": 5.65,
+  "inference_peak_kb": 1265.29,
+  "inference_latency_ms": 43.02
+}

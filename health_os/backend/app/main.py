@@ -16,6 +16,8 @@ from app.config import FRONTEND_DIST_DIR, settings
 from app.database import get_db, init_models
 from app.demo_seed import delete_all_user_data, ensure_demo_user, get_user_tz
 from app.models import DailyCheckin, DoctorOrder, LabResult, User, XPEvent
+from app.routers import dashboard, focus, ml_risks, orders
+from app.services.ml_service import MODEL_ARTIFACT_PATH, get_process_rss_mb, is_ml_loaded, load_ml_bundle
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 log = logging.getLogger("health_os.api")
@@ -24,6 +26,9 @@ log = logging.getLogger("health_os.api")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await init_models()
+    if MODEL_ARTIFACT_PATH.exists():
+        load_ml_bundle()
+        log.info("Loaded NHANES ML models into memory (RSS=%.2f MB)", get_process_rss_mb())
     yield
 
 
@@ -84,6 +89,9 @@ async def healthcheck(db: AsyncSession = Depends(get_db)):
         "service": "medlab-health-os",
         "database": "neon_postgresql" if settings.is_postgres else "sqlite_local",
         "frontend_built": FRONTEND_DIST_DIR.exists(),
+        "ml_models_loaded": is_ml_loaded(),
+        "rss_memory_mb": get_process_rss_mb(),
+        "render_free_limit_mb": 512,
         "pid": os.getpid(),
     }
 
@@ -188,6 +196,12 @@ async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depe
 async def delete_me(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     await delete_all_user_data(db, user.id)
     return {"deleted": True, "user_id": user.id}
+
+
+app.include_router(dashboard.router)
+app.include_router(orders.router)
+app.include_router(focus.router)
+app.include_router(ml_risks.router)
 
 
 # Раздача собранного React SPA (Mini App + браузерная версия) из одного Render-сервиса

@@ -110,8 +110,8 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
     prev_date = (today - timedelta(days=120)).isoformat()
     curr_date = (today - timedelta(days=14)).isoformat()
     synthetic_labs = [
-        (prev_date, "FERR", 11.2, "нг/мл"),
-        (curr_date, "FERR", 18.4, "нг/мл"),
+        (prev_date, "FERRITIN", 11.2, "мкг/л"),
+        (curr_date, "FERRITIN", 18.4, "мкг/л"),
         (prev_date, "HGB", 116.0, "г/л"),
         (curr_date, "HGB", 124.0, "г/л"),
         (prev_date, "VITD", 16.5, "нг/мл"),
