@@ -1,3 +1,5 @@
+import { cleanUiText } from "./cleanText.js";
+
 const TOKEN_KEY = "medlab_health_os_token";
 
 export function getStoredToken() {
@@ -25,11 +27,84 @@ async function request(path, options = {}) {
   const res = await fetch(path, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.detail || `Ошибка запроса (${res.status})`);
+    const err = new Error(
+      cleanUiText(data.detail || `Ошибка запроса (${res.status})`, {
+        preserveNewlines: false,
+      })
+    );
     err.status = res.status;
     throw err;
   }
   return data;
+}
+
+function normalizeCoachMessage(msg) {
+  if (!msg || typeof msg !== "object") return msg;
+  const copy = { ...msg };
+  if (copy.role === "assistant" && typeof copy.content === "string") {
+    copy.content = cleanUiText(copy.content);
+  }
+  if (copy.structured && typeof copy.structured === "object") {
+    const s = { ...copy.structured };
+    delete s.provider;
+    if (s.understood) s.understood = cleanUiText(s.understood);
+    if (s.why_context) s.why_context = cleanUiText(s.why_context);
+    if (s.follow_up) s.follow_up = cleanUiText(s.follow_up);
+    if (s.disclaimer) s.disclaimer = cleanUiText(s.disclaimer);
+    const rawOpts = Array.isArray(s.options)
+      ? s.options
+      : Array.isArray(s.suggestions)
+      ? s.suggestions
+      : [];
+    s.options = rawOpts.map((opt, idx) => ({
+      id: opt.id || `opt-${idx + 1}`,
+      title: cleanUiText(opt.title || "", { preserveNewlines: false }),
+      description: cleanUiText(opt.description || opt.detail || ""),
+      category: opt.category || "nutrition",
+      quick_recipe:
+        opt.quick_recipe && typeof opt.quick_recipe === "object"
+          ? {
+              ingredients: Array.isArray(opt.quick_recipe.ingredients)
+                ? opt.quick_recipe.ingredients.map((x) =>
+                    cleanUiText(x, { preserveNewlines: false })
+                  )
+                : [],
+              steps: Array.isArray(opt.quick_recipe.steps)
+                ? opt.quick_recipe.steps.map((x) =>
+                    cleanUiText(x, { preserveNewlines: false })
+                  )
+                : [],
+            }
+          : null,
+      steps: Array.isArray(opt.steps)
+        ? opt.steps.map((x) => cleanUiText(x, { preserveNewlines: false }))
+        : [],
+    }));
+    copy.structured = s;
+  }
+  return copy;
+}
+
+function sanitizeLabPayload(payload) {
+  if (!payload || typeof payload !== "object") return payload;
+  const copy = { ...payload };
+  delete copy.provider;
+  if (copy.notice) copy.notice = cleanUiText(copy.notice);
+  if (copy.disclaimer) copy.disclaimer = cleanUiText(copy.disclaimer);
+  if (copy.title) copy.title = cleanUiText(copy.title, { preserveNewlines: false });
+  if (copy.memo) copy.memo = cleanUiText(copy.memo);
+  if (copy.clinical_summary && typeof copy.clinical_summary === "object") {
+    copy.clinical_summary = {
+      ...copy.clinical_summary,
+      explanation: cleanUiText(copy.clinical_summary.explanation || ""),
+      connections: cleanUiText(copy.clinical_summary.connections || ""),
+      specialist: cleanUiText(copy.clinical_summary.specialist || "", {
+        preserveNewlines: false,
+      }),
+      sources: cleanUiText(copy.clinical_summary.sources || ""),
+    };
+  }
+  return copy;
 }
 
 export const api = {
@@ -89,7 +164,7 @@ export const api = {
   deleteOrder: (orderId) =>
     request(`/api/orders/${orderId}`, { method: "DELETE" }),
 
-  // Умный таймер фокуса
+  // Таймер фокуса
   getFocusPresets: () => request("/api/focus/presets"),
   startFocus: (payload) =>
     request("/api/focus/start", {
@@ -106,39 +181,85 @@ export const api = {
   getMlRisks: () => request("/api/ml/risks"),
   getMlModelInfo: () => request("/api/ml/model-info"),
 
-  // ИИ-коуч и умные кнопки тяги
-  getCoachHistory: () => request("/api/coach/history"),
-  sendCoachMessage: (payload) =>
-    request("/api/coach/message", {
+  // Коуч MedLab и кнопки быстрой тяги
+  getCoachHistory: async () => {
+    const data = await request("/api/coach/history");
+    return {
+      ...data,
+      craving_buttons: Array.isArray(data.craving_buttons)
+        ? data.craving_buttons.map((b) => ({
+            ...b,
+            emoji: "",
+            label: cleanUiText(b.label || "", { preserveNewlines: false }),
+          }))
+        : [],
+      context_badges: Array.isArray(data.context_badges)
+        ? data.context_badges.map((b) => cleanUiText(b, { preserveNewlines: false }))
+        : [],
+      messages: Array.isArray(data.messages)
+        ? data.messages.map(normalizeCoachMessage)
+        : [],
+    };
+  },
+  sendCoachMessage: async (payload) => {
+    const data = await request("/api/coach/message", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
-  markCoachDone: (messageId) =>
-    request(`/api/coach/messages/${messageId}/done`, { method: "POST" }),
+    });
+    return {
+      ...data,
+      user_message: normalizeCoachMessage(data.user_message),
+      assistant_message: normalizeCoachMessage(data.assistant_message),
+    };
+  },
+  markCoachDone: async (messageId) => {
+    const data = await request(`/api/coach/messages/${messageId}/done`, {
+      method: "POST",
+    });
+    return {
+      ...data,
+      message: normalizeCoachMessage(data.message),
+    };
+  },
   clearCoachHistory: () =>
     request("/api/coach/history", { method: "DELETE" }),
 
-  // Вкладка «Анализы» (28 маркеров, ручная проверка, светофор, Было/Стало, Шпаргалка врачу)
-  getLabsOverview: (lang) =>
-    request(`/api/labs/overview${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`),
-  parseLabBlank: (payload) =>
-    request("/api/labs/parse", {
+  // Вкладка «Анализы»
+  getLabsOverview: async (lang) => {
+    const data = await request(
+      `/api/labs/overview${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`
+    );
+    return sanitizeLabPayload(data);
+  },
+  parseLabBlank: async (payload) => {
+    const data = await request("/api/labs/parse", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
-  loadDemoLabDraft: (presetId, lang) =>
-    request("/api/labs/demo-draft", {
+    });
+    return sanitizeLabPayload(data);
+  },
+  loadDemoLabDraft: async (presetId, lang) => {
+    const data = await request("/api/labs/demo-draft", {
       method: "POST",
       body: JSON.stringify({ preset_id: presetId, lang }),
-    }),
-  confirmLabs: (payload) =>
-    request("/api/labs/confirm", {
+    });
+    return sanitizeLabPayload(data);
+  },
+  confirmLabs: async (payload) => {
+    const data = await request("/api/labs/confirm", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
-  generateDoctorMemo: (payload = {}) =>
-    request("/api/labs/memo", {
+    });
+    return {
+      ...data,
+      overview: sanitizeLabPayload(data.overview),
+    };
+  },
+  generateDoctorMemo: async (payload = {}) => {
+    const data = await request("/api/labs/memo", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
+    });
+    return sanitizeLabPayload(data);
+  },
 };

@@ -6,6 +6,8 @@ import DoctorOrdersCard from "./components/DoctorOrdersCard.jsx";
 import FocusTimerCard from "./components/FocusTimerCard.jsx";
 import HealthRings from "./components/HealthRings.jsx";
 import LabsTab from "./components/LabsTab.jsx";
+import MascotRabbit from "./components/MascotRabbit.jsx";
+import MedLabLogo from "./components/MedLabLogo.jsx";
 import MlRisksCard from "./components/MlRisksCard.jsx";
 import { api, getStoredToken, setStoredToken } from "./lib/api.js";
 import {
@@ -16,11 +18,80 @@ import {
   initTelegramWebApp,
 } from "./lib/telegram.js";
 
+function TabIcon({ id }) {
+  if (id === "home") {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="12" cy="12" r="8.5" />
+        <circle cx="12" cy="12" r="4" />
+      </svg>
+    );
+  }
+  if (id === "coach") {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 1 1 21 12Z" />
+      </svg>
+    );
+  }
+  if (id === "labs") {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M9 3h6" />
+        <path d="M10 3v5.4L5.2 17a2.5 2.5 0 0 0 2.2 3.7h9.2a2.5 2.5 0 0 0 2.2-3.7L14 8.4V3" />
+        <path d="M7.5 14h9" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="8" r="3.8" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
+    </svg>
+  );
+}
+
 const TABS = [
-  { id: "home", label: "Главная", icon: "◎" },
-  { id: "coach", label: "Коуч", icon: "✦" },
-  { id: "labs", label: "Анализы", icon: "🧪" },
-  { id: "profile", label: "Профиль", icon: "⚙" },
+  { id: "home", label: "Главная" },
+  { id: "coach", label: "Коуч" },
+  { id: "labs", label: "Анализы" },
+  { id: "profile", label: "Профиль" },
 ];
 
 const TIMEZONE_OPTIONS = [
@@ -47,12 +118,13 @@ export default function App() {
   const [activeSphere, setActiveSphere] = useState(null);
   const [externalOrderStart, setExternalOrderStart] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [celebrateSignal, setCelebrateSignal] = useState(0);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
     setTimeout(() => {
       setToast((curr) => (curr === msg ? "" : curr));
-    }, 3200);
+    }, 3000);
   }, []);
 
   const loadAllUserData = useCallback(async () => {
@@ -78,7 +150,7 @@ export default function App() {
         const h = await api.health();
         if (!cancelled) setHealth(h);
       } catch {
-        // Сервер может ещё просыпаться
+        // Сервер может ещё запускаться
       }
 
       const initData = getTelegramInitData();
@@ -119,6 +191,7 @@ export default function App() {
       const res = await api.loginDemo();
       setStoredToken(res.token);
       await loadAllUserData();
+      setCelebrateSignal((n) => n + 1);
       hapticNotify("success");
     } catch (err) {
       setError(err.message);
@@ -137,7 +210,7 @@ export default function App() {
       setStoredToken(res.token);
       await loadAllUserData();
       hapticNotify("success");
-      showToast("Демо-данные сброшены к исходному набору.");
+      showToast("Демо-данные восстановлены.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -202,7 +275,7 @@ export default function App() {
       const res = await fn(payload);
       setDashboard(res.dashboard);
       setActiveSphere(null);
-      // Обновляем ML-риски и профиль в фоне
+      setCelebrateSignal((n) => n + 1);
       api.getMlRisks().then(setMlData).catch(() => {});
       api.getMe().then(setProfile).catch(() => {});
       showToast(
@@ -230,10 +303,10 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950 px-6">
-        <div className="text-center space-y-3">
-          <div className="w-10 h-10 mx-auto rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
-          <p className="text-sm text-slate-400">Загружаем MedLab Health OS…</p>
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F7F9] px-6">
+        <div className="text-center space-y-3 flex flex-col items-center">
+          <MascotRabbit state="thinking" size={64} interactive={false} />
+          <p className="text-xs text-slate-500">Загрузка MedLab…</p>
         </div>
       </div>
     );
@@ -241,77 +314,109 @@ export default function App() {
 
   if (!profile || !dashboard) {
     return (
-      <div className="min-h-screen flex flex-col justify-between bg-slate-950 px-5 py-8 max-w-md mx-auto">
-        <div className="space-y-6 mt-6">
-          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 text-xs font-medium text-emerald-300">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            MedLab Health OS · Sprint 2
-          </div>
+      <div className="min-h-screen flex flex-col justify-between bg-[#F6F7F9] px-5 py-7 max-w-md mx-auto">
+        <div className="space-y-6 mt-2 animate-fade-in">
+          <MedLabLogo size="md" subtitle="Дневник привычек и показателей здоровья" />
 
-          <div className="space-y-2">
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              Ежедневный помощник сохранения здоровья
-            </h1>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              4 кольца привычек за пару минут в день, умный таймер фокуса, назначения врача и ML-оценка рисков дефицитов без диагнозов и подсчёта калорий.
-            </p>
-          </div>
-
-          {error && (
-            <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3.5 text-xs text-rose-200">
-              {error}
+          <div className="surface-card p-5 space-y-4">
+            <div className="flex items-center gap-3.5">
+              <div className="rounded-2xl bg-[#F6F7F9] border border-[#E5E7EB] p-1.5">
+                <MascotRabbit state="idle" size={72} />
+              </div>
+              <div className="space-y-1">
+                <h1 className="text-lg font-semibold tracking-tight text-slate-900 leading-snug">
+                  Спокойный контроль здоровья каждый день
+                </h1>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Четыре сферы привычек, таймер фокуса, разбор анализов и советы по вашему профилю без подсчёта калорий.
+                </p>
+              </div>
             </div>
-          )}
 
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
+            {error && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">
+                {error}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={handleDemoLogin}
               disabled={busy}
-              className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] transition-all py-3.5 px-4 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 disabled:opacity-60"
+              className="tactile-btn w-full rounded-xl bg-[#0F766E] hover:bg-[#115E59] py-3.5 px-4 text-sm font-semibold text-white disabled:opacity-60"
             >
-              {busy ? "Открываем демо-профиль…" : "Открыть демо-вход (1 нажатие)"}
+              {busy ? "Вход…" : "Войти в демо"}
             </button>
             <p className="text-[11px] text-slate-400 text-center leading-snug">
-              Для проверки с любого телефона или браузера без регистрации. Все данные в демо-профиле синтетические.
+              Открывает готовый синтетический профиль для проверки всех четырёх вкладок с телефона или браузера.
             </p>
           </div>
         </div>
 
-        <footer className="pt-6 border-t border-slate-900 flex items-center justify-between text-[11px] text-slate-500">
+        <footer className="pt-5 border-t border-[#E5E7EB] flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
           <span>
-            БД:{" "}
-            <strong className="text-slate-300">
+            База:{" "}
+            <strong className="font-medium text-slate-700">
               {health?.database === "neon_postgresql" ? "Neon PostgreSQL" : "SQLite"}
             </strong>
           </span>
-          <span>{tgVersion ? `TG WebApp v${tgVersion}` : "Браузерный режим"}</span>
+          <span>{tgVersion ? `Telegram v${tgVersion}` : "Браузерный режим"}</span>
         </footer>
       </div>
     );
   }
 
+  const activeTabMeta = TABS.find((t) => t.id === activeTab) || TABS[0];
+
   return (
-    <div className="min-h-screen bg-slate-950 pb-24 max-w-md mx-auto px-4 pt-4 space-y-4">
+    <div className="min-h-screen bg-[#F6F7F9] pb-24 max-w-md mx-auto px-4 pt-3.5 space-y-3.5">
+      {/* Чистая шапка приложения с логотипом MedLab */}
+      <header className="flex items-center justify-between gap-2 px-0.5 pb-0.5">
+        <MedLabLogo size="sm" />
+        <span className="rounded-full bg-white border border-[#E5E7EB] px-2.5 py-1 text-[11px] font-medium text-slate-600">
+          {activeTabMeta.label}
+        </span>
+      </header>
+
       {toast && (
-        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-sm rounded-xl bg-emerald-500 text-slate-950 px-4 py-2.5 text-xs font-semibold shadow-xl text-center">
-          {toast}
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-40 w-[90%] max-w-sm rounded-xl bg-white border border-[#0F766E]/35 text-slate-900 px-4 py-2.5 text-xs font-medium shadow-sm flex items-center justify-center gap-2 tabular-nums animate-fade-in">
+          <span className="w-2 h-2 rounded-full bg-[#0F766E] shrink-0" />
+          <span>{toast}</span>
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-2">
+        <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 flex items-center justify-between gap-2">
           <span>{error}</span>
-          <button type="button" onClick={() => setError("")} className="text-rose-300">
-            ✕
+          <button
+            type="button"
+            aria-label="Закрыть"
+            onClick={() => setError("")}
+            className="tactile-btn rounded-md p-1 text-rose-500 hover:text-rose-700"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+            >
+              <path d="M4 4L12 12M12 4L4 12" />
+            </svg>
           </button>
         </div>
       )}
 
       {/* ВКЛАДКА 1: ГЛАВНАЯ */}
       {activeTab === "home" && (
-        <div className="space-y-4">
-          <DisciplineBanner profile={profile} dashboard={dashboard} />
+        <div key="tab-home" className="space-y-3.5 animate-fade-in">
+          <DisciplineBanner
+            profile={profile}
+            dashboard={dashboard}
+            celebrateSignal={celebrateSignal}
+          />
 
           <HealthRings
             rings={dashboard.rings}
@@ -323,7 +428,10 @@ export default function App() {
             focusInfo={focusInfo}
             externalOrderStart={externalOrderStart}
             onClearExternalOrder={() => setExternalOrderStart(null)}
-            onCompleted={loadAllUserData}
+            onCompleted={() => {
+              setCelebrateSignal((n) => n + 1);
+              loadAllUserData();
+            }}
           />
 
           <DoctorOrdersCard
@@ -332,82 +440,109 @@ export default function App() {
             onStartTimerForOrder={(order) => setExternalOrderStart(order)}
           />
 
-          <MlRisksCard mlData={mlData} onRefresh={() => api.getMlRisks().then(setMlData).catch(() => {})} />
+          <MlRisksCard
+            mlData={mlData}
+            onRefresh={() => api.getMlRisks().then(setMlData).catch(() => {})}
+          />
         </div>
       )}
 
-      {/* ВКЛАДКА 2: ЖИВОЙ ИИ-КОУЧ И 5 КНОПОК ТЯГИ */}
+      {/* ВКЛАДКА 2: КОУЧ MEDLAB */}
       {activeTab === "coach" && (
-        <CoachTab
-          onXpEarned={(xp) => {
-            loadAllUserData();
-            showToast(xp > 0 ? `Отлично! Начислено +${xp} XP` : "Выполнение отмечено!");
-          }}
-        />
+        <div key="tab-coach" className="animate-fade-in">
+          <CoachTab
+            onXpEarned={(xp) => {
+              setCelebrateSignal((n) => n + 1);
+              loadAllUserData();
+              showToast(
+                xp > 0
+                  ? `Шаг отмечен (+${xp} XP)`
+                  : "Шаг отмечен в дневнике"
+              );
+            }}
+          />
+        </div>
       )}
 
-      {/* ВКЛАДКА 3: АНАЛИЗЫ (28 маркеров, ручная проверка, светофор, Было / Стало, Шпаргалка врачу) */}
+      {/* ВКЛАДКА 3: АНАЛИЗЫ */}
       {activeTab === "labs" && (
-        <LabsTab
-          profile={profile}
-          onProfileUpdated={loadAllUserData}
-          onLabsSaved={loadAllUserData}
-          showToast={showToast}
-        />
+        <div key="tab-labs" className="animate-fade-in">
+          <LabsTab
+            profile={profile}
+            onProfileUpdated={loadAllUserData}
+            onLabsSaved={() => {
+              setCelebrateSignal((n) => n + 1);
+              loadAllUserData();
+            }}
+            showToast={showToast}
+          />
+        </div>
       )}
 
       {/* ВКЛАДКА 4: ПРОФИЛЬ */}
       {activeTab === "profile" && (
-        <section className="space-y-3 mt-1">
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
-            <div className="flex items-center justify-between">
+        <section key="tab-profile" className="space-y-3 animate-fade-in">
+          <div className="surface-card p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-white">{profile.first_name}</h2>
-                <p className="text-xs text-slate-400">
-                  ID: {profile.user_id} · {profile.gender === "f" ? "Жен." : "Муж."}, {profile.age} лет
+                <h2 className="text-base font-semibold text-slate-900">
+                  {profile.first_name}
+                </h2>
+                <p className="text-xs text-slate-500 tabular-nums mt-0.5">
+                  ID {profile.user_id} ·{" "}
+                  {profile.gender === "f" ? "Женский" : "Мужской"},{" "}
+                  {profile.age} лет
                 </p>
               </div>
               <span
-                className={`rounded-lg px-2 py-1 text-[11px] font-medium border ${
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium border ${
                   profile.is_demo
-                    ? "bg-amber-500/15 border-amber-500/30 text-amber-300"
-                    : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                    ? "bg-[#F6F7F9] border-[#E5E7EB] text-slate-600"
+                    : "bg-[#F0FDFA] border-[#CCFBF1] text-[#0F766E]"
                 }`}
               >
-                {profile.is_demo ? "Синтетическое демо" : "Telegram-аккаунт"}
+                {profile.is_demo ? "Демо-профиль" : "Telegram"}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+            <div className="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-[#E5E7EB]">
               <div className="space-y-1">
-                <label className="text-[11px] text-slate-400 block">Язык анализов и шпаргалки:</label>
+                <label className="text-xs text-slate-500 block">
+                  Язык анализов:
+                </label>
                 <select
                   value={profile.lang || "ru"}
                   disabled={busy}
                   onChange={(e) =>
                     handleProfileUpdate(
                       { lang: e.target.value },
-                      `Язык профиля: ${e.target.value === "kk" ? "Қазақша" : "Русский"}`
+                      `Язык анализов: ${
+                        e.target.value === "kk" ? "Қазақша" : "Русский"
+                      }`
                     )
                   }
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white"
+                  className="w-full rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-2.5 py-2 text-xs text-slate-900"
                 >
-                  <option value="ru">🇷🇺 Русский</option>
-                  <option value="kk">🇰🇿 Қазақша</option>
+                  <option value="ru">Русский</option>
+                  <option value="kk">Қазақша</option>
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] text-slate-400 block">Пол (для норм анализов):</label>
+                <label className="text-xs text-slate-500 block">
+                  Пол для норм:
+                </label>
                 <select
                   value={profile.gender || "f"}
                   disabled={busy}
                   onChange={(e) =>
                     handleProfileUpdate(
                       { gender: e.target.value },
-                      `Референсные нормы: ${e.target.value === "m" ? "Мужские" : "Женские"}`
+                      `Нормы анализов: ${
+                        e.target.value === "m" ? "Мужские" : "Женские"
+                      }`
                     )
                   }
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white"
+                  className="w-full rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-2.5 py-2 text-xs text-slate-900"
                 >
                   <option value="f">Женский</option>
                   <option value="m">Мужской</option>
@@ -415,15 +550,15 @@ export default function App() {
               </div>
             </div>
 
-            <div className="space-y-1.5 pt-2 border-t border-slate-800">
-              <label className="text-xs text-slate-400 block">
-                Часовой пояс (для стриков, дневного лимита XP и напоминаний):
+            <div className="space-y-1.5 pt-2.5 border-t border-[#E5E7EB]">
+              <label className="text-xs text-slate-500 block">
+                Часовой пояс (для серий отметок и дневного лимита XP):
               </label>
               <select
                 value={profile.timezone}
                 disabled={busy}
                 onChange={(e) => handleTimezoneChange(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-xs text-white"
+                className="w-full rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-3 py-2 text-xs text-slate-900"
               >
                 {TIMEZONE_OPTIONS.map((tz) => (
                   <option key={tz} value={tz}>
@@ -433,25 +568,27 @@ export default function App() {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
-              <div className="rounded-xl bg-slate-950 border border-slate-800 p-2.5">
-                <div className="text-slate-400">База данных</div>
-                <div className="text-slate-200 font-medium mt-0.5">
-                  {health?.database === "neon_postgresql" ? "Neon PostgreSQL" : "SQLite"}
+            <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+              <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-2.5">
+                <div className="text-[11px] text-slate-500">База данных</div>
+                <div className="text-slate-900 font-medium mt-0.5">
+                  {health?.database === "neon_postgresql"
+                    ? "Neon PostgreSQL"
+                    : "SQLite"}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-950 border border-slate-800 p-2.5">
-                <div className="text-slate-400">ML-модель</div>
-                <div className="text-emerald-300 font-medium mt-0.5">
+              <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-2.5">
+                <div className="text-[11px] text-slate-500">Оценка рисков</div>
+                <div className="text-[#0F766E] font-medium mt-0.5">
                   {health?.ml_models_loaded ? "NHANES активна" : "Загрузка…"}
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Управление сессией и приватностью
+          <div className="surface-card p-4 space-y-2.5">
+            <h3 className="text-xs font-semibold text-slate-500">
+              Сессия и данные
             </h3>
 
             {profile.is_demo && (
@@ -459,18 +596,18 @@ export default function App() {
                 type="button"
                 disabled={busy}
                 onClick={handleDemoReset}
-                className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 text-xs font-semibold text-amber-300 transition"
+                className="tactile-btn w-full rounded-xl bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] py-2.5 text-xs font-medium text-slate-800"
               >
-                ↻ Сбросить синтетические демо-данные
+                Сбросить демо
               </button>
             )}
 
             <button
               type="button"
               onClick={handleLogout}
-              className="w-full rounded-xl bg-slate-800/70 hover:bg-slate-800 py-2.5 text-xs font-medium text-slate-200 transition"
+              className="tactile-btn w-full rounded-xl bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] py-2.5 text-xs font-medium text-slate-700"
             >
-              Выйти из сессии
+              Выйти
             </button>
 
             {!confirmDelete ? (
@@ -480,28 +617,28 @@ export default function App() {
                   hapticImpact("medium");
                   setConfirmDelete(true);
                 }}
-                className="w-full rounded-xl bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 py-2.5 text-xs font-semibold text-rose-300 transition"
+                className="tactile-btn w-full rounded-xl bg-rose-50 hover:bg-rose-100/70 border border-rose-200 py-2.5 text-xs font-semibold text-rose-700"
               >
-                🗑 Удалить все мои данные (/delete)
+                Удалить данные
               </button>
             ) : (
-              <div className="rounded-xl bg-rose-500/10 border border-rose-500/40 p-3 space-y-2">
-                <p className="text-xs text-rose-200">
-                  Удалить профиль, чек-ины, XP, назначения и анализы из базы данных безвозвратно?
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 space-y-2.5 animate-fade-in">
+                <p className="text-xs text-rose-800 leading-snug">
+                  Удалить профиль, отметки дня, историю коуча, назначения и анализы без возможности восстановления?
                 </p>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={handleDeleteMe}
-                    className="flex-1 rounded-lg bg-rose-500 py-2 text-xs font-semibold text-white"
+                    className="tactile-btn flex-1 rounded-lg bg-rose-600 hover:bg-rose-700 py-2 text-xs font-semibold text-white"
                   >
-                    Да, удалить всё
+                    Удалить
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="flex-1 rounded-lg bg-slate-800 py-2 text-xs text-slate-200"
+                    className="tactile-btn flex-1 rounded-lg bg-white border border-[#E5E7EB] py-2 text-xs font-medium text-slate-700"
                   >
                     Отмена
                   </button>
@@ -521,12 +658,16 @@ export default function App() {
         onClose={() => setActiveSphere(null)}
         onSaveSleep={(p) => handleCheckinSave(api.checkinSleep, p, "Сон")}
         onSaveStress={(p) => handleCheckinSave(api.checkinStress, p, "Стресс")}
-        onSaveNutrition={(p) => handleCheckinSave(api.checkinNutrition, p, "Питание")}
-        onSaveActivity={(p) => handleCheckinSave(api.checkinActivity, p, "Активность")}
+        onSaveNutrition={(p) =>
+          handleCheckinSave(api.checkinNutrition, p, "Питание")
+        }
+        onSaveActivity={(p) =>
+          handleCheckinSave(api.checkinActivity, p, "Активность")
+        }
       />
 
       {/* Нижняя навигация (4 вкладки) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 bg-slate-950/95 backdrop-blur border-t border-slate-800 px-3 py-2">
+      <nav className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur border-t border-[#E5E7EB] px-3 py-1.5">
         <div className="max-w-md mx-auto grid grid-cols-4 gap-1">
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
@@ -538,14 +679,16 @@ export default function App() {
                   hapticImpact("light");
                   setActiveTab(tab.id);
                 }}
-                className={`flex flex-col items-center justify-center rounded-xl py-1.5 transition-all ${
+                className={`tactile-btn flex flex-col items-center justify-center rounded-xl py-1.5 border ${
                   active
-                    ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                    : "text-slate-400 hover:text-slate-200 border border-transparent"
+                    ? "bg-[#F0FDFA] text-[#0F766E] border-[#CCFBF1]"
+                    : "text-slate-500 hover:text-slate-800 border-transparent"
                 }`}
               >
-                <span className="text-sm leading-none">{tab.icon}</span>
-                <span className="text-[11px] font-medium mt-1">{tab.label}</span>
+                <TabIcon id={tab.id} />
+                <span className="text-[11px] font-medium mt-1">
+                  {tab.label}
+                </span>
               </button>
             );
           })}

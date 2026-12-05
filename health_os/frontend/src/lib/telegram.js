@@ -12,10 +12,10 @@ export function initTelegramWebApp() {
     tg.ready();
     tg.expand();
     if (typeof tg.setHeaderColor === "function") {
-      tg.setHeaderColor("#020617");
+      tg.setHeaderColor("#F6F7F9");
     }
     if (typeof tg.setBackgroundColor === "function") {
-      tg.setBackgroundColor("#020617");
+      tg.setBackgroundColor("#F6F7F9");
     }
   } catch {
     // Игнорируем различия старых версий клиентов Telegram

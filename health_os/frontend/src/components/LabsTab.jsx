@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api.js";
+import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact, hapticNotify } from "../lib/telegram.js";
+import MascotRabbit from "./MascotRabbit.jsx";
 
 function parseLocalNumber(raw) {
   if (raw === null || raw === undefined) return null;
@@ -16,31 +18,68 @@ function parseLocalNumber(raw) {
 
 function evalLiveStatus(num, norms) {
   if (num === null || !Array.isArray(norms) || norms.length < 4) {
-    return { code: "unknown", emoji: "⚪" };
+    return "unknown";
   }
   const [glo, ghi, ylo, yhi] = norms;
-  if (num >= glo && num <= ghi) return { code: "green", emoji: "🟢" };
-  if (num >= ylo && num <= yhi) return { code: "yellow", emoji: "🟡" };
-  return { code: "red", emoji: "🔴" };
+  if (num >= glo && num <= ghi) return "green";
+  if (num >= ylo && num <= yhi) return "yellow";
+  return "red";
 }
 
-function statusBorderClass(code) {
-  if (code === "red") return "border-rose-500/45 bg-rose-950/35";
-  if (code === "yellow") return "border-amber-500/40 bg-amber-950/25";
-  if (code === "green") return "border-emerald-500/30 bg-slate-950/80";
-  return "border-slate-700 bg-slate-950";
+function StatusDot({ code }) {
+  const color =
+    code === "red"
+      ? "bg-rose-500"
+      : code === "yellow"
+      ? "bg-amber-500"
+      : code === "green"
+      ? "bg-[#0F766E]"
+      : "bg-slate-300";
+  return <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${color}`} />;
+}
+
+function statusCardClass(code) {
+  if (code === "red") return "border-rose-200 bg-rose-50/60";
+  if (code === "yellow") return "border-amber-200 bg-amber-50/60";
+  if (code === "green") return "border-[#CCFBF1] bg-[#F0FDFA]/50";
+  return "border-[#E5E7EB] bg-[#F6F7F9]";
+}
+
+function formatSourceLabel(sourceType, isKk) {
+  const mapRu = {
+    pdf_text: "PDF",
+    pdf_vision: "Скан PDF",
+    image: "Фото",
+    text: "Текст",
+    demo: "Демо",
+  };
+  const mapKk = {
+    pdf_text: "PDF",
+    pdf_vision: "PDF скан",
+    image: "Фото",
+    text: "Мәтін",
+    demo: "Демо",
+  };
+  const dict = isKk ? mapKk : mapRu;
+  return dict[sourceType] || (isKk ? "Черновик" : "Черновик");
 }
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Не удалось прочитать выбранный файл."));
+    reader.onerror = () =>
+      reject(new Error("Не удалось прочитать выбранный файл."));
     reader.readAsDataURL(file);
   });
 }
 
-export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showToast }) {
+export default function LabsTab({
+  profile,
+  onProfileUpdated,
+  onLabsSaved,
+  showToast,
+}) {
   const [lang, setLang] = useState(profile?.lang === "kk" ? "kk" : "ru");
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
@@ -113,7 +152,10 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
     setDraftInputs(initialMap);
     setMemoResult(null);
     setTimeout(() => {
-      reviewCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      reviewCardRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
     }, 80);
   }
 
@@ -126,7 +168,7 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
       await api.updateProfile({ lang: nextLang });
       onProfileUpdated?.();
     } catch {
-      // Локальный переключатель всё равно обновит обзор на выбранном языке
+      // Локальный переключатель обновляет данные на выбранном языке
     }
   }
 
@@ -135,14 +177,15 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
     e.target.value = "";
     if (!file) return;
 
-    const maxBytes = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
-      ? 15 * 1024 * 1024
-      : 10 * 1024 * 1024;
+    const maxBytes =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+        ? 15 * 1024 * 1024
+        : 10 * 1024 * 1024;
     if (file.size > maxBytes) {
       setError(
         isKk
           ? "Файл тым үлкен (сурет — 10 МБ дейін, PDF — 15 МБ дейін)."
-          : "Файл слишком большой (фото — до 10 МБ, PDF — до 15 МБ)."
+          : "Файл превышает допустимый размер (фото — до 10 МБ, PDF — до 15 МБ)."
       );
       hapticNotify("error");
       return;
@@ -268,11 +311,11 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
       showToast?.(
         res.xp_gained > 0
           ? isKk
-            ? `Neon базасына сақталды (${res.saved_count} маркер, +${res.xp_gained} XP)`
-            : `Сохранено в Neon (${res.saved_count} пок., +${res.xp_gained} XP)`
+            ? `Сақталды (${res.saved_count} көрсеткіш, +${res.xp_gained} XP)`
+            : `Анализы сохранены (${res.saved_count} пок., +${res.xp_gained} XP)`
           : isKk
-          ? `Neon базасында жаңартылды (${res.saved_count} маркер)`
-          : `Обновлено в Neon (${res.saved_count} пок.)`
+          ? `Жаңартылды (${res.saved_count} көрсеткіш)`
+          : `Показатели обновлены (${res.saved_count} пок.)`
       );
     } catch (err) {
       setError(err.message);
@@ -301,11 +344,13 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
   async function handleCopyMemo() {
     if (!memoResult?.memo) return;
     try {
-      await navigator.clipboard.writeText(`${memoResult.title}\n\n${memoResult.memo}\n\n${memoResult.disclaimer}`);
+      await navigator.clipboard.writeText(
+        `${memoResult.title}\n\n${memoResult.memo}\n\n${memoResult.disclaimer}`
+      );
       hapticImpact("light");
-      showToast?.(isKk ? "Шпаргалка көшірілді!" : "Шпаргалка скопирована в буфер!");
+      showToast?.(isKk ? "Мәтін көшірілді" : "Текст скопирован");
     } catch {
-      // Fallback ignored
+      // Игнорируем ограничения буфера обмена
     }
   }
 
@@ -321,8 +366,8 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
       onProfileUpdated?.();
       showToast?.(
         isKk
-          ? "Шектеу дәрігер тағайындауларына қосылды"
-          : "Добавлено в назначения и ограничения для коуча"
+          ? "Шектеу тағайындауларға қосылды"
+          : "Правило добавлено в ограничения"
       );
     } catch (err) {
       setError(err.message);
@@ -333,26 +378,32 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
 
   return (
     <section className="space-y-3.5 pb-6">
-      {/* 1. Шапка + переключатель RU / ҚАЗ */}
-      <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4 space-y-2.5">
+      {/* 1. Шапка + переключатель РУС / ҚАЗ */}
+      <div className="surface-card p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-white">
-              {isKk ? "🧪 Ағзаны тексеру (28 көрсеткіш)" : "🧪 Проверка организма (28 маркеров)"}
+            <h2 className="text-base font-semibold text-slate-900">
+              {isKk ? "Зертханалық талдаулар" : "Лабораторные анализы"}
             </h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
               {isKk
-                ? `Референстер: ${profile?.gender === "m" ? "Ер" : "Әйел"}, ${profile?.age || 20} жас · PyMuPDF + Claude Haiku Vision`
-                : `Нормы: ${profile?.gender === "m" ? "Муж." : "Жен."}, ${profile?.age || 20} лет · PyMuPDF + Claude Haiku Vision`}
+                ? `28 көрсеткіш · референстер: ${
+                    profile?.gender === "m" ? "Ер" : "Әйел"
+                  }, ${profile?.age || 20} жас`
+                : `28 показателей · нормы: ${
+                    profile?.gender === "m" ? "Муж." : "Жен."
+                  }, ${profile?.age || 20} лет`}
             </p>
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-950 border border-slate-800 p-0.5 shrink-0">
+          <div className="inline-flex rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => handleSwitchLang("ru")}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                !isKk ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-slate-200"
+              className={`tactile-btn rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                !isKk
+                  ? "bg-white text-[#0F766E] border border-[#E5E7EB]"
+                  : "text-slate-500 hover:text-slate-800 border border-transparent"
               }`}
             >
               РУС
@@ -360,8 +411,10 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
             <button
               type="button"
               onClick={() => handleSwitchLang("kk")}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                isKk ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-slate-200"
+              className={`tactile-btn rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                isKk
+                  ? "bg-white text-[#0F766E] border border-[#E5E7EB]"
+                  : "text-slate-500 hover:text-slate-800 border border-transparent"
               }`}
             >
               ҚАЗ
@@ -369,13 +422,12 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
           </div>
         </div>
 
-        <div className="rounded-xl bg-slate-950/90 border border-slate-800/90 px-3 py-2 text-[11px] text-slate-300 leading-snug">
+        <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] px-3 py-2 text-xs text-slate-600 leading-snug">
           {isKk
-            ? "🔒 Бланк файлдары дискіге жазылмайды — тек жедел жадта (BytesIO) өңделеді. Сақтау алдында барлық сандарды қолмен тексеріп, түзете аласыз."
-            : "🔒 Фото и PDF обрабатываются строго в оперативной памяти (BytesIO, без записи на диск). Перед сохранением в БД вы проверяете и правите каждую цифру."}
+            ? "Файлдар дискіге жазылмай, тек жедел жадта өңделеді. Сақтау алдында әр санды қолмен тексересіз."
+            : "Файлы обрабатываются только в оперативной памяти без сохранения на диск. Перед записью вы проверяете каждое значение."}
         </div>
 
-        {/* Загрузка фото / PDF + текстовый ввод + демо-наборы */}
         <input
           ref={fileInputRef}
           type="file"
@@ -384,55 +436,70 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
           className="hidden"
         />
 
-        <div className="grid grid-cols-2 gap-2 pt-0.5">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             disabled={parsing}
             onClick={() => fileInputRef.current?.click()}
-            className="col-span-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-60 py-3 px-4 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/15 transition"
+            className="tactile-btn col-span-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 py-3 px-4 text-xs font-semibold text-white"
           >
             {parsing
               ? isKk
-                ? "⏳ Бланк жадта талдануда…"
-                : "⏳ Разбираем бланк в памяти…"
+                ? "Өңделуде…"
+                : "Обработка…"
               : isKk
-              ? "📸 Фото немесе PDF бланк жүктеу"
-              : "📸 Загрузить фото или PDF бланка"}
+              ? "Бланк жүктеу"
+              : "Загрузить бланк"}
           </button>
 
           <button
             type="button"
             disabled={parsing}
             onClick={() => setShowTextEntry((v) => !v)}
-            className="rounded-xl bg-slate-950 hover:border-slate-700 border border-slate-800 py-2 px-3 text-[11px] font-medium text-slate-200 transition"
+            className="tactile-btn rounded-xl bg-[#F6F7F9] hover:bg-slate-200/60 border border-[#E5E7EB] py-2 px-3 text-xs font-medium text-slate-700"
           >
-            {isKk ? "✍️ Мәтінмен енгізу" : "✍️ Ввести текстом"}
+            {isKk ? "Мәтінмен енгізу" : "Ввести текстом"}
           </button>
 
-          <button
-            type="button"
-            disabled={parsing}
-            onClick={() => handleLoadDemoDraft("student_deficiency")}
-            className="rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 py-2 px-3 text-[11px] font-medium text-sky-200 transition"
-          >
-            {isKk ? "⚡ Демо-бланк (Тексеру)" : "⚡ Демо-бланк (Проверка)"}
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              disabled={parsing}
+              onClick={() => handleLoadDemoDraft("student_deficiency")}
+              className="tactile-btn rounded-xl bg-[#F0FDFA] hover:bg-[#CCFBF1]/60 border border-[#CCFBF1] py-2 px-2 text-xs font-medium text-[#0F766E] tabular-nums"
+            >
+              {isKk ? "Демо 1" : "Демо 1"}
+            </button>
+            <button
+              type="button"
+              disabled={parsing}
+              onClick={() => handleLoadDemoDraft("student_followup")}
+              className="tactile-btn rounded-xl bg-[#F6F7F9] hover:bg-slate-200/60 border border-[#E5E7EB] py-2 px-2 text-xs font-medium text-slate-700 tabular-nums"
+            >
+              {isKk ? "Демо 2" : "Демо 2"}
+            </button>
+          </div>
         </div>
 
-        {/* Второй демо-набор для мгновенной демонстрации «Было / Стало» без файла */}
-        <button
-          type="button"
-          disabled={parsing}
-          onClick={() => handleLoadDemoDraft("student_followup")}
-          className="w-full rounded-xl bg-slate-950/70 hover:bg-slate-900 border border-slate-800 py-1.5 px-3 text-[11px] text-slate-400 hover:text-slate-200 transition"
-        >
+        <p className="text-[11px] text-slate-400">
           {isKk
-            ? "📈 Демо-жиынтық №2 («Қазір» — оң динамиканы тексеру)"
-            : "📈 Открыть демо-бланк №2 («Стало» — для проверки динамики без файла)"}
-        </button>
+            ? "Демо 1 және Демо 2 жиынтықтары файл жүктемей-ақ динамиканы тексеруге мүмкіндік береді."
+            : "Демо 1 и Демо 2 позволяют проверить экран правки и динамику показателей без загрузки файла."}
+        </p>
+
+        {parsing && (
+          <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] px-3 py-2 flex items-center gap-2.5 text-xs text-slate-600 animate-fade-in">
+            <MascotRabbit state="thinking" size={38} interactive={false} />
+            <span>
+              {isKk
+                ? "Бланк жедел жадта талдануда…"
+                : "Разбираем показатели в оперативной памяти…"}
+            </span>
+          </div>
+        )}
 
         {showTextEntry && (
-          <form onSubmit={handleTextParse} className="space-y-2 pt-1">
+          <form onSubmit={handleTextParse} className="space-y-2 pt-1 animate-fade-in">
             <textarea
               rows={2}
               value={rawText}
@@ -442,92 +509,96 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
                   ? "Мысалы: гемоглобин 112, ферритин 9,4*, ТТГ 5,2 H, D дәрумені 16"
                   : "Например: гемоглобин 112, ферритин 9,4*, ТТГ 5,2 H, витамин D 16"
               }
-              className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-400 focus:outline-none p-2.5 text-xs text-white placeholder:text-slate-500"
+              className="w-full rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none p-2.5 text-xs text-slate-900 placeholder:text-slate-400"
             />
             <button
               type="submit"
               disabled={parsing || !rawText.trim()}
-              className="w-full rounded-xl bg-emerald-500/90 hover:bg-emerald-400 disabled:opacity-50 py-2 text-xs font-bold text-slate-950"
+              className="tactile-btn w-full rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 py-2 text-xs font-semibold text-white"
             >
-              {isKk ? "Сандарды тану және тексеру экранына өту" : "Распознать и перейти к ручной проверке"}
+              {isKk ? "Мәтінді тексеру" : "Проверить текст"}
             </button>
           </form>
         )}
       </div>
 
       {error && (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/35 px-3.5 py-2.5 text-xs text-rose-200">
+        <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700">
           {error}
         </div>
       )}
 
-      {/* 2. ЭКРАН РУЧНОЙ ПРОВЕРКИ И ПРАВКИ ЦИФР ПЕРЕД СОХРАНЕНИЕМ В NEON */}
+      {/* 2. ЭКРАН РУЧНОЙ ПРОВЕРКИ ЦИФР */}
       {draft && (
         <div
           ref={reviewCardRef}
-          className="rounded-2xl bg-slate-900 border-2 border-emerald-500/55 p-4 space-y-3 shadow-xl shadow-emerald-950/30"
+          className="surface-card border-[#0F766E]/50 p-4 space-y-3 animate-fade-in"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                {isKk ? "ҚАДАМ 2 · ҚОЛМЕН ТЕКСЕРУ" : "ШАГ 2 · РУЧНАЯ ПРОВЕРКА ЦИФР"}
+              <span className="inline-flex items-center rounded-md bg-[#F0FDFA] border border-[#CCFBF1] px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                {isKk ? "Қолмен тексеру" : "Проверка значений"}
               </span>
-              <h3 className="text-sm font-bold text-white mt-1.5">
+              <h3 className="text-sm font-semibold text-slate-900 mt-1.5">
                 {isKk
-                  ? "Сақтау алдында танылған мәндерді тексеріңіз"
-                  : "Проверьте и при необходимости поправьте цифры"}
+                  ? "Сақтау алдында сандарды тексеріңіз"
+                  : "Проверьте и при необходимости исправьте цифры"}
               </h3>
             </div>
-            <span className="rounded-md bg-slate-950 border border-slate-800 px-2 py-0.5 text-[10px] text-slate-400">
-              {draft.source_type}
+            <span className="rounded-md bg-[#F6F7F9] border border-[#E5E7EB] px-2 py-0.5 text-[11px] text-slate-500">
+              {formatSourceLabel(draft.source_type, isKk)}
             </span>
           </div>
 
           {draft.notice && (
-            <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-[11px] text-amber-200 whitespace-pre-line">
-              {draft.notice}
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-800 whitespace-pre-line">
+              {cleanUiText(draft.notice)}
             </div>
           )}
 
           {/* Дата сдачи анализа */}
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2">
-            <label className="text-xs text-slate-300 font-medium">
-              {isKk ? "Талдау тапсырылған күн:" : "Дата сдачи бланка:"}
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] px-3 py-2">
+            <label className="text-xs text-slate-600 font-medium">
+              {isKk ? "Тапсырылған күні:" : "Дата сдачи бланка:"}
             </label>
             <input
               type="date"
               value={draftDate}
               onChange={(e) => setDraftDate(e.target.value)}
-              className="rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 text-xs text-white"
+              className="rounded-lg bg-white border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-2.5 py-1 text-xs text-slate-900 tabular-nums"
             />
           </div>
 
-          {/* Список распознанных показателей с живым редактированием */}
+          {/* Список распознанных показателей */}
           <div className="space-y-2 max-h-[340px] overflow-y-auto pr-0.5">
             {draftEntries.length === 0 ? (
-              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs text-slate-400 text-center">
+              <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-3 text-xs text-slate-500 text-center">
                 {isKk
-                  ? "Төмендегі тізімнен қажетті көрсеткіштерді қолмен қосыңыз."
-                  : "Добавьте нужные показатели вручную через селектор ниже."}
+                  ? "Төмендегі тізімнен қажетті көрсеткіштерді қосыңыз."
+                  : "Добавьте нужные показатели через список ниже."}
               </div>
             ) : (
               draftEntries.map(([code, rawVal]) => {
                 const meta = catalogByCode[code];
                 const parsedNum = parseLocalNumber(rawVal);
-                const live = evalLiveStatus(parsedNum, meta?.norms);
+                const statusCode = evalLiveStatus(parsedNum, meta?.norms);
                 return (
                   <div
                     key={code}
-                    className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 ${statusBorderClass(
-                      live.code
+                    className={`rounded-xl border p-2.5 flex items-center justify-between gap-2 ${statusCardClass(
+                      statusCode
                     )}`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-white truncate">
-                        {live.emoji} {code} · {meta?.name || code}
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 truncate">
+                        <StatusDot code={statusCode} />
+                        <span className="truncate">
+                          {code} · {meta?.name || code}
+                        </span>
                       </div>
-                      <div className="text-[10px] text-slate-400">
-                        {isKk ? "Қалыпты:" : "Норма:"} {meta?.range || "—"} {meta?.unit || ""}
+                      <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                        {isKk ? "Қалыпты:" : "Норма:"} {meta?.range || "—"}{" "}
+                        {meta?.unit || ""}
                       </div>
                     </div>
 
@@ -537,20 +608,33 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
                         inputMode="decimal"
                         value={rawVal}
                         onChange={(e) =>
-                          setDraftInputs((prev) => ({ ...prev, [code]: e.target.value }))
+                          setDraftInputs((prev) => ({
+                            ...prev,
+                            [code]: e.target.value,
+                          }))
                         }
-                        className="w-20 rounded-lg bg-slate-900 border border-slate-700 focus:border-emerald-400 focus:outline-none px-2 py-1 text-right text-xs font-bold text-white"
+                        className="w-20 rounded-lg bg-white border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-2 py-1 text-right text-xs font-semibold text-slate-900 tabular-nums"
                       />
-                      <span className="text-[10px] text-slate-400 w-12 truncate">
+                      <span className="text-[11px] text-slate-500 w-12 truncate">
                         {meta?.unit || ""}
                       </span>
                       <button
                         type="button"
+                        aria-label={isKk ? "Өшіру" : "Убрать"}
                         onClick={() => handleRemoveDraftMarker(code)}
-                        title={isKk ? "Өшіру" : "Убрать"}
-                        className="rounded-lg bg-slate-900 hover:bg-rose-500/20 border border-slate-800 px-2 py-1 text-xs text-slate-400 hover:text-rose-300"
+                        className="tactile-btn rounded-lg bg-white hover:bg-rose-50 border border-[#E5E7EB] p-1.5 text-slate-400 hover:text-rose-600"
                       >
-                        ✕
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                        >
+                          <path d="M4 4L12 12M12 4L4 12" />
+                        </svg>
                       </button>
                     </div>
                   </div>
@@ -561,15 +645,17 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
 
           {/* Ручное добавление любого из 28 маркеров */}
           {availableToAdd.length > 0 && (
-            <div className="rounded-xl bg-slate-950 border border-slate-800 p-2.5 space-y-2">
-              <div className="text-[11px] font-medium text-slate-300">
-                {isKk ? "+ Көрсеткішті қолмен қосу:" : "+ Добавить показатель из 28 базовых:"}
+            <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-2.5 space-y-2">
+              <div className="text-xs font-medium text-slate-600">
+                {isKk
+                  ? "Көрсеткішті қолмен қосу:"
+                  : "Добавить показатель из списка:"}
               </div>
               <div className="flex items-center gap-1.5">
                 <select
                   value={addCode}
                   onChange={(e) => setAddCode(e.target.value)}
-                  className="flex-1 min-w-0 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-xs text-white"
+                  className="flex-1 min-w-0 rounded-lg bg-white border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-2 py-1.5 text-xs text-slate-900"
                 >
                   {availableToAdd.map((m) => (
                     <option key={m.code} value={m.code}>
@@ -583,28 +669,30 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
                   value={addValue}
                   onChange={(e) => setAddValue(e.target.value)}
                   placeholder="0.0"
-                  className="w-20 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-xs text-white"
+                  className="w-20 rounded-lg bg-white border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-2 py-1.5 text-xs text-slate-900 tabular-nums"
                 />
                 <button
                   type="button"
                   onClick={handleAddManualMarker}
-                  className="rounded-lg bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 shrink-0"
+                  className="tactile-btn rounded-lg bg-white hover:bg-slate-50 border border-[#E5E7EB] px-2.5 py-1.5 text-xs font-semibold text-[#0F766E] shrink-0"
                 >
-                  +
+                  {isKk ? "Қосу" : "Добавить"}
                 </button>
               </div>
             </div>
           )}
 
-          {/* Дополнительные (не базовые) показатели с бланка */}
           {Array.isArray(draft.extra_markers) && draft.extra_markers.length > 0 && (
-            <div className="rounded-xl bg-slate-950 border border-slate-800 p-2.5 space-y-1">
-              <div className="text-[11px] font-semibold text-slate-300">
-                {isKk ? "➕ Бланктегі қосымша көрсеткіштер:" : "➕ Дополнительные показатели из бланка:"}
+            <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-2.5 space-y-1">
+              <div className="text-xs font-semibold text-slate-700">
+                {isKk
+                  ? "Бланктегі қосымша көрсеткіштер:"
+                  : "Дополнительные показатели из бланка:"}
               </div>
               {draft.extra_markers.map((ex, i) => (
-                <div key={i} className="text-[11px] text-slate-400">
-                  • {ex.name}: <span className="text-slate-200">{ex.value}</span>
+                <div key={i} className="text-xs text-slate-600 tabular-nums">
+                  • {ex.name}:{" "}
+                  <span className="font-medium text-slate-900">{ex.value}</span>
                 </div>
               ))}
             </div>
@@ -615,21 +703,21 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
               type="button"
               disabled={saving}
               onClick={handleConfirmSave}
-              className="flex-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 py-2.5 px-3 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition"
+              className="tactile-btn flex-1 rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 py-2.5 px-3 text-xs font-semibold text-white"
             >
               {saving
                 ? isKk
                   ? "Сақталуда…"
-                  : "Сохраняем в Neon…"
+                  : "Сохранение…"
                 : isKk
-                ? "💾 Растау және Neon-ға сақтау (+25 XP)"
-                : "💾 Подтвердить и сохранить в Neon (+25 XP)"}
+                ? "Сақтау"
+                : "Сохранить"}
             </button>
             <button
               type="button"
               disabled={saving}
               onClick={() => setDraft(null)}
-              className="rounded-xl bg-slate-800 hover:bg-slate-700 py-2.5 px-3.5 text-xs font-medium text-slate-200"
+              className="tactile-btn rounded-xl bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] py-2.5 px-3.5 text-xs font-medium text-slate-700"
             >
               {isKk ? "Болдырмау" : "Отмена"}
             </button>
@@ -637,76 +725,92 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
         </div>
       )}
 
-      {/* 3. СОХРАНЁННЫЕ ДАННЫЕ ИЗ NEON: СВЕТОФОР, ГРУППЫ, БЫЛО / СТАЛО, ШПАРГАЛКА ВРАЧУ */}
+      {/* 3. СОХРАНЁННЫЕ РЕЗУЛЬТАТЫ: СВЕТОФОР, ДИНАМИКА, ПРАВИЛА, ШПАРГАЛКА ВРАЧУ */}
       {loading ? (
-        <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-5 text-center text-xs text-slate-400">
-          {isKk ? "Талдау тарихы жүктелуде…" : "Загружаем результаты анализов из базы…"}
+        <div className="surface-card p-5 text-center text-xs text-slate-500">
+          {isKk
+            ? "Талдау тарихы жүктелуде…"
+            : "Загрузка сохранённых результатов…"}
         </div>
       ) : !overview || overview.counts?.total === 0 ? (
-        <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 text-center space-y-2">
-          <div className="text-sm font-semibold text-white">
-            {isKk ? "Әзірге сақталған талдаулар жоқ" : "Сохранённых анализов пока нет"}
-          </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+        <div className="surface-card p-6 text-center space-y-2.5 flex flex-col items-center">
+          <MascotRabbit
+            state={parsing ? "thinking" : "idle"}
+            size={68}
+          />
+          <div className="text-sm font-semibold text-slate-900">
             {isKk
-              ? "Жоғарыдан фото/PDF жүктеңіз немесе «Демо-бланк» батырмасын басып, тексеру экранын сынап көріңіз."
-              : "Загрузите фото/PDF бланка выше или нажмите «Демо-бланк», чтобы пройти экран проверки и увидеть светофор."}
+              ? "Сақталған талдаулар әзірге жоқ"
+              : "Сохранённых анализов пока нет"}
+          </div>
+          <p className="text-xs text-slate-500 leading-relaxed max-w-xs">
+            {isKk
+              ? "Жоғарыдан фото немесе PDF жүктеңіз, не тексеру экранын көру үшін «Демо 1» батырмасын таңдаңыз."
+              : "Загрузите фото или PDF бланка выше либо откройте «Демо 1», чтобы проверить распознавание и светофор."}
           </p>
         </div>
       ) : (
         <>
           {/* Сводка светофора */}
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white">
-                {isKk ? "🚦 Бағдаршам" : "🚦 Светофор показателей"}
+          <div className="surface-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {isKk ? "Көрсеткіштер күйі" : "Сводка показателей"}
               </h3>
               {overview.latest_taken_at && (
-                <span className="text-[11px] text-slate-400">
-                  {isKk ? "Соңғы күн:" : "Актуально на:"} {overview.latest_taken_at}
+                <span className="text-xs text-slate-500 tabular-nums">
+                  {isKk ? "Күні:" : "Дата:"} {overview.latest_taken_at}
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-rose-950/45 border border-rose-500/35 p-2.5">
-                <div className="text-base font-extrabold text-rose-300">{overview.counts.red}</div>
-                <div className="text-[10px] text-rose-200/90 mt-0.5">
-                  {isKk ? "🔴 Назар аудару" : "🔴 Внимание"}
+            <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
+              <div className="rounded-xl bg-rose-50/70 border border-rose-200 p-2.5">
+                <div className="text-base font-semibold text-rose-700">
+                  {overview.counts.red}
+                </div>
+                <div className="text-[11px] text-rose-700/80 mt-0.5">
+                  {isKk ? "Назар аудару" : "Внимание"}
                 </div>
               </div>
-              <div className="rounded-xl bg-amber-950/35 border border-amber-500/35 p-2.5">
-                <div className="text-base font-extrabold text-amber-300">{overview.counts.yellow}</div>
-                <div className="text-[10px] text-amber-200/90 mt-0.5">
-                  {isKk ? "🟡 Шекаралық" : "🟡 Погранично"}
+              <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-2.5">
+                <div className="text-base font-semibold text-amber-800">
+                  {overview.counts.yellow}
+                </div>
+                <div className="text-[11px] text-amber-800/80 mt-0.5">
+                  {isKk ? "Шекаралық" : "Погранично"}
                 </div>
               </div>
-              <div className="rounded-xl bg-emerald-950/35 border border-emerald-500/30 p-2.5">
-                <div className="text-base font-extrabold text-emerald-300">{overview.counts.green}</div>
-                <div className="text-[10px] text-emerald-200/90 mt-0.5">
-                  {isKk ? "🟢 Қалыпты" : "🟢 В норме"}
+              <div className="rounded-xl bg-[#F0FDFA] border border-[#CCFBF1] p-2.5">
+                <div className="text-base font-semibold text-[#0F766E]">
+                  {overview.counts.green}
+                </div>
+                <div className="text-[11px] text-[#0F766E] mt-0.5">
+                  {isKk ? "Қалыпты" : "В норме"}
                 </div>
               </div>
             </div>
 
-            {/* Группы маркеров: отклонения сверху, норма свёрнута (MAIN_PROJECT.md §9) */}
+            {/* Группы маркеров: отклонения сверху, норма сворачивается */}
             <div className="space-y-2.5 pt-1">
               {overview.grouped.map((grp) => {
                 const normalsExpanded = Boolean(openNormalGroups[grp.group]);
                 return (
                   <div
                     key={grp.group}
-                    className="rounded-xl bg-slate-950/90 border border-slate-800/90 p-3 space-y-2"
+                    className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-3 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-100">{grp.title}</span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-xs font-semibold text-slate-900">
+                        {cleanUiText(grp.title, { preserveNewlines: false })}
+                      </span>
+                      <span className="text-[11px] text-slate-500 tabular-nums">
                         {grp.deviations_count > 0
                           ? isKk
                             ? `Ауытқу: ${grp.deviations_count}`
                             : `Отклонений: ${grp.deviations_count}`
                           : isKk
-                          ? "Барлығы қалыпты"
+                          ? "Қалыпты"
                           : "Все в норме"}
                       </span>
                     </div>
@@ -714,27 +818,38 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
                     {grp.deviations.map((m) => (
                       <div
                         key={m.code}
-                        className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 ${statusBorderClass(
+                        className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 ${statusCardClass(
                           m.status_code
                         )}`}
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-white">
-                            {m.status_emoji} {m.name}{" "}
-                            <span className="text-[10px] text-slate-400">({m.code})</span>
+                          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                            <StatusDot code={m.status_code} />
+                            <span className="truncate">
+                              {m.name}{" "}
+                              <span className="text-[11px] font-normal text-slate-500">
+                                ({m.code})
+                              </span>
+                            </span>
                           </div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
                             {isKk ? "Қалыпты" : "Норма"}: {m.range} {m.unit} ·{" "}
-                            {isKk ? `қайта тапсыру ~${m.retest_weeks} апта` : `контроль ~${m.retest_weeks} нед.`}
+                            {isKk
+                              ? `бақылау ~${m.retest_weeks} апта`
+                              : `контроль ~${m.retest_weeks} нед.`}
                           </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-xs font-extrabold text-white">
-                            {m.value_fmt} <span className="font-normal text-slate-300">{m.unit}</span>
+                        <div className="text-right shrink-0 tabular-nums">
+                          <div className="text-xs font-semibold text-slate-900">
+                            {m.value_fmt}{" "}
+                            <span className="font-normal text-slate-500">
+                              {m.unit}
+                            </span>
                           </div>
                           {m.prev && (
-                            <div className="text-[10px] text-slate-300">
-                              {isKk ? "бұрын" : "было"} {m.prev.value_fmt} {m.prev.arrow}
+                            <div className="text-[11px] text-slate-500">
+                              {isKk ? "бұрын" : "было"} {m.prev.value_fmt}{" "}
+                              {m.prev.arrow}
                             </div>
                           )}
                         </div>
@@ -751,31 +866,39 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
                               [grp.group]: !prev[grp.group],
                             }))
                           }
-                          className="w-full text-left rounded-lg bg-slate-900/90 hover:bg-slate-900 px-2.5 py-1.5 text-[11px] text-emerald-300/90 flex items-center justify-between"
+                          className="tactile-btn w-full text-left rounded-lg bg-white hover:bg-slate-50 border border-[#E5E7EB] px-2.5 py-1.5 text-xs font-medium text-[#0F766E] flex items-center justify-between"
                         >
                           <span>
                             {normalsExpanded
                               ? isKk
-                                ? `🟢 Қалыпты көрсеткіштерді жасыру (${grp.normals_count})`
-                                : `🟢 Свернуть показатели в норме (${grp.normals_count})`
+                                ? "Қалыптыны жасыру"
+                                : "Скрыть норму"
                               : isKk
-                              ? `🟢 Қалыпты көрсеткіштерді көрсету (${grp.normals_count})`
-                              : `🟢 Показать показатели в норме (${grp.normals_count})`}
+                              ? "Қалыптыны көрсету"
+                              : "Показать норму"}
                           </span>
-                          <span>{normalsExpanded ? "▴" : "▾"}</span>
+                          <span className="text-[11px] text-slate-400 tabular-nums">
+                            {grp.normals_count}
+                          </span>
                         </button>
 
                         {normalsExpanded && (
-                          <div className="space-y-1.5 mt-2">
+                          <div className="space-y-1.5 mt-2 animate-fade-in">
                             {grp.normals.map((m) => (
                               <div
                                 key={m.code}
-                                className="rounded-lg bg-slate-900/60 border border-slate-800 px-2.5 py-1.5 flex items-center justify-between text-xs"
+                                className="rounded-lg bg-white border border-[#E5E7EB] px-2.5 py-1.5 flex items-center justify-between text-xs tabular-nums"
                               >
-                                <span className="text-slate-200 truncate">
-                                  🟢 {m.name} <span className="text-[10px] text-slate-500">({m.range})</span>
+                                <span className="flex items-center gap-2 text-slate-700 truncate">
+                                  <StatusDot code="green" />
+                                  <span className="truncate">
+                                    {m.name}{" "}
+                                    <span className="text-[11px] text-slate-400">
+                                      ({m.range})
+                                    </span>
+                                  </span>
                                 </span>
-                                <span className="font-semibold text-emerald-300 shrink-0 ml-2">
+                                <span className="font-semibold text-[#0F766E] shrink-0 ml-2">
                                   {m.value_fmt} {m.unit}
                                 </span>
                               </div>
@@ -791,181 +914,203 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
           </div>
 
           {/* Динамика «Было / Стало» */}
-          {Array.isArray(overview.before_after) && overview.before_after.length > 0 && (
-            <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-2.5">
-              <div>
-                <h3 className="text-sm font-bold text-white">
-                  {isKk ? "📈 Болды / Қазір (Динамика)" : "📈 Было / Стало (Динамика)"}
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  {isKk
-                    ? "Әр көрсеткіш бойынша соңғы екі талдау күні салыстырылады"
-                    : "Сравнение двух последних дат сдачи по каждому показателю"}
-                </p>
-              </div>
+          {Array.isArray(overview.before_after) &&
+            overview.before_after.length > 0 && (
+              <div className="surface-card p-4 space-y-2.5">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {isKk ? "Болды / Қазір" : "Было / Стало"}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {isKk
+                      ? "Соңғы екі талдау күнін салыстыру"
+                      : "Сравнение двух последних дат сдачи по показателям"}
+                  </p>
+                </div>
 
-              <div className="space-y-2">
-                {overview.before_after.map((item) => (
-                  <div
-                    key={item.code}
-                    className="rounded-xl bg-slate-950 border border-slate-800 p-3 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-white truncate">
-                        {item.name} <span className="text-[10px] text-slate-400">({item.unit})</span>
+                <div className="space-y-2">
+                  {overview.before_after.map((item) => (
+                    <div
+                      key={item.code}
+                      className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-3 flex items-center justify-between gap-2 tabular-nums"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 truncate">
+                          {item.name}{" "}
+                          <span className="text-[11px] font-normal text-slate-500">
+                            ({item.unit})
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {item.prev_date} → {item.curr_date}
+                        </div>
                       </div>
-                      <div className="text-[10px] text-slate-500">
-                        {item.prev_date} → {item.curr_date}
+
+                      <div className="text-right shrink-0">
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                          <StatusDot code={item.prev_status_code} />
+                          <span>{item.prev_value_fmt}</span>
+                          <span className="text-slate-400">→</span>
+                          <StatusDot code={item.curr_status_code} />
+                          <span>{item.curr_value_fmt}</span>
+                          <span className="text-slate-500">{item.arrow}</span>
+                        </div>
+                        <div
+                          className={`text-[11px] font-medium ${
+                            item.improved ? "text-[#0F766E]" : "text-amber-700"
+                          }`}
+                        >
+                          {item.delta > 0 ? `+${item.delta}` : item.delta}{" "}
+                          {item.unit}
+                        </div>
                       </div>
                     </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
-                    <div className="text-right shrink-0">
-                      <div className="text-xs font-bold text-slate-100">
-                        {item.prev_value_fmt} {item.prev_status_emoji} → {item.curr_value_fmt}{" "}
-                        {item.curr_status_emoji} {item.arrow}
+          {/* Правила «Флаг анализа -> Фокус коуча и ограничения» */}
+          {Array.isArray(overview.coach_rules) &&
+            overview.coach_rules.length > 0 && (
+              <div className="surface-card p-4 space-y-2.5">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {isKk
+                      ? "Режим мен тамақтануға бағдар"
+                      : "Связь с рекомендациями коуча"}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {isKk
+                      ? "Коуч осы көрсеткіштерді ескеріп, мәзір мен режимді бейімдейді"
+                      : "Отклонения автоматически учитываются в советах коуча"}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  {overview.coach_rules.map((rule) => (
+                    <div
+                      key={rule.code}
+                      className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-900">
+                          {cleanUiText(rule.title, { preserveNewlines: false })}
+                        </span>
+                        <span className="rounded bg-white border border-[#E5E7EB] px-1.5 py-0.5 text-[10px] font-medium text-slate-600 tabular-nums">
+                          {rule.markers}
+                        </span>
                       </div>
-                      <span
-                        className={`inline-block text-[10px] font-medium ${
-                          item.improved ? "text-emerald-300" : "text-amber-300"
-                        }`}
-                      >
-                        {item.delta > 0 ? `+${item.delta}` : item.delta} {item.unit}
-                      </span>
+                      <p className="text-xs text-slate-600 leading-snug">
+                        {cleanUiText(rule.detail, { preserveNewlines: false })}
+                      </p>
+                      {rule.suggested_order && (
+                        <button
+                          type="button"
+                          disabled={Boolean(addedRules[rule.code])}
+                          onClick={() => handleAddOrderFromRule(rule)}
+                          className={`tactile-btn rounded-lg px-3 py-1.5 text-xs font-semibold border ${
+                            addedRules[rule.code]
+                              ? "bg-[#F0FDFA] border-[#CCFBF1] text-[#0F766E]"
+                              : "bg-white hover:bg-slate-50 border-[#E5E7EB] text-[#0F766E]"
+                          }`}
+                        >
+                          {addedRules[rule.code]
+                            ? isKk
+                              ? "Қосылды"
+                              : "Добавлено"
+                            : isKk
+                            ? "Шектеуге қосу"
+                            : "В ограничения"}
+                        </button>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Правила «Флаг анализа -> Фокус ИИ-коуча и Ограничения» */}
-          {Array.isArray(overview.coach_rules) && overview.coach_rules.length > 0 && (
-            <div className="rounded-2xl bg-slate-900/90 border border-emerald-500/25 p-4 space-y-2.5">
-              <div>
-                <h3 className="text-sm font-bold text-emerald-300">
-                  {isKk
-                    ? "✦ Талдау → ИИ-коуч фокусы мен шектеулер"
-                    : "✦ Связь с ИИ-коучем (правила «флаг → фокус»)"}
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  {isKk
-                    ? "Коуч осы маркерлерді ескеріп, тамақтану мен режим ұсыныстарын бейімдейді"
-                    : "Эти отклонения уже учитываются в ответах коуча и 5 кнопках тяги"}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                {overview.coach_rules.map((rule) => (
-                  <div
-                    key={rule.code}
-                    className="rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-white">{rule.title}</span>
-                      <span className="rounded bg-slate-900 border border-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300">
-                        {rule.markers}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-300 leading-snug">{rule.detail}</p>
-                    {rule.suggested_order && (
-                      <button
-                        type="button"
-                        disabled={Boolean(addedRules[rule.code])}
-                        onClick={() => handleAddOrderFromRule(rule)}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                          addedRules[rule.code]
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-slate-800 hover:bg-slate-700 text-emerald-300"
-                        }`}
-                      >
-                        {addedRules[rule.code]
-                          ? isKk
-                            ? "✓ Тағайындауларға қосылды"
-                            : "✓ Добавлено в назначения"
-                          : isKk
-                          ? "+ Басты экрандағы шектеулерге қосу"
-                          : "+ Закрепить как ограничение на Главной"}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Генератор «Шпаргалки врачу» (с фиксом мкХБ/мл и ББҚ для ҚАЗ) */}
-          <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-white">
-                  {isKk ? "🩺 Дәрігерге шпаргалка" : "🩺 Шпаргалка врачу"}
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  {isKk
-                    ? "Қабылдауға дайындық: ауытқулар, 3–4 нақты сұрақ және маман"
-                    : "Краткая сводка отклонений, 3–4 практических вопроса к приёму и профильный врач"}
-                </p>
-              </div>
+          {/* Шпаргалка врачу */}
+          <div className="surface-card p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {isKk ? "Дәрігерге шпаргалка" : "Шпаргалка врачу"}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {isKk
+                  ? "Қабылдауға дайындық: ауытқулар, нақты сұрақтар және бейінді маман"
+                  : "Сводка отклонений, практические вопросы к приёму и профильный врач"}
+              </p>
             </div>
 
             <button
               type="button"
               disabled={memoLoading}
               onClick={handleGenerateMemo}
-              className="w-full rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] disabled:opacity-60 py-2.5 px-4 text-xs font-bold text-slate-950 transition"
+              className="tactile-btn w-full rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 py-2.5 px-4 text-xs font-semibold text-white"
             >
               {memoLoading
                 ? isKk
-                  ? "⏳ Шпаргалка дайындалуда…"
-                  : "⏳ Готовим шпаргалку врачу…"
+                  ? "Дайындалуда…"
+                  : "Подготовка…"
                 : isKk
-                ? "🩺 Дәрігерге шпаргалка құрастыру (ҚАЗ)"
-                : "🩺 Сформировать «Шпаргалку врачу»"}
+                ? "Шпаргалка құру"
+                : "Собрать шпаргалку"}
             </button>
 
             {memoResult && (
-              <div className="rounded-xl bg-slate-950 border border-sky-500/35 p-3.5 space-y-2.5">
+              <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-3.5 space-y-2.5 animate-fade-in">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-sky-300">{memoResult.title}</span>
+                  <span className="text-xs font-semibold text-[#0F766E]">
+                    {memoResult.title}
+                  </span>
                   <button
                     type="button"
                     onClick={handleCopyMemo}
-                    className="rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 px-2.5 py-1 text-[10px] font-medium text-slate-200"
+                    className="tactile-btn rounded-lg bg-white hover:bg-slate-50 border border-[#E5E7EB] px-2.5 py-1 text-xs font-medium text-slate-700"
                   >
                     {isKk ? "Көшіру" : "Скопировать"}
                   </button>
                 </div>
-                <div className="text-xs text-slate-200 whitespace-pre-line leading-relaxed">
+                <div className="text-xs text-slate-800 whitespace-pre-line leading-relaxed tabular-nums">
                   {memoResult.memo}
                 </div>
-                <div className="pt-2 border-t border-slate-800 text-[10px] text-slate-400">
+                <div className="pt-2 border-t border-[#E5E7EB] text-[11px] text-slate-500">
                   {memoResult.disclaimer}
                 </div>
               </div>
             )}
 
-            {/* Справочное объяснение, взаимосвязи и источники */}
+            {/* Справочное объяснение */}
             {overview.clinical_summary?.explanation && (
-              <div className="pt-1 border-t border-slate-800/80">
-                <button
-                  type="button"
-                  onClick={() => setShowClinicalNotes((v) => !v)}
-                  className="w-full text-left text-xs font-semibold text-slate-300 hover:text-white flex items-center justify-between py-1"
-                >
-                  <span>
+              <div className="pt-2 border-t border-[#E5E7EB] space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-slate-600">
                     {isKk
-                      ? "📚 Физиологиялық түсіндірме және дереккөздер"
-                      : "📚 Справочный разбор, взаимосвязи и источники"}
+                      ? "Физиологиялық түсіндірме мен дереккөздер"
+                      : "Справочный разбор и источники"}
                   </span>
-                  <span>{showClinicalNotes ? "▴" : "▾"}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowClinicalNotes((v) => !v)}
+                    className="tactile-btn rounded-lg bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] px-2.5 py-1 text-xs font-medium text-slate-700 shrink-0"
+                  >
+                    {showClinicalNotes
+                      ? isKk
+                        ? "Анықтаманы жасыру"
+                        : "Скрыть справку"
+                      : isKk
+                      ? "Анықтаманы ашу"
+                      : "Открыть справку"}
+                  </button>
+                </div>
 
                 {showClinicalNotes && (
-                  <div className="mt-2 rounded-xl bg-slate-950 border border-slate-800 p-3 space-y-2 text-xs text-slate-300 leading-relaxed">
+                  <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-3 space-y-2 text-xs text-slate-700 leading-relaxed animate-fade-in">
                     <p>{overview.clinical_summary.explanation}</p>
                     {overview.clinical_summary.connections && (
-                      <p className="text-slate-300">
-                        <strong className="text-white">
+                      <p>
+                        <strong className="font-semibold text-slate-900">
                           {isKk ? "Көрсеткіштер байланысы: " : "Взаимосвязи: "}
                         </strong>
                         {overview.clinical_summary.connections}
@@ -973,14 +1118,14 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
                     )}
                     {overview.clinical_summary.specialist && (
                       <p>
-                        <strong className="text-white">
-                          {isKk ? "Қай дәрігерге: " : "К какому врачу: "}
+                        <strong className="font-semibold text-slate-900">
+                          {isKk ? "Қай дәрігерге: " : "Профильный врач: "}
                         </strong>
                         {overview.clinical_summary.specialist}
                       </p>
                     )}
                     {overview.clinical_summary.sources && (
-                      <div className="pt-1.5 border-t border-slate-800 text-[11px] text-slate-400 whitespace-pre-line">
+                      <div className="pt-1.5 border-t border-[#E5E7EB] text-[11px] text-slate-500 whitespace-pre-line">
                         {overview.clinical_summary.sources}
                       </div>
                     )}
@@ -989,7 +1134,9 @@ export default function LabsTab({ profile, onProfileUpdated, onLabsSaved, showTo
               </div>
             )}
 
-            <p className="text-[10px] text-slate-500 leading-snug">{overview.disclaimer}</p>
+            <p className="text-[11px] text-slate-400 leading-snug">
+              {cleanUiText(overview.disclaimer, { preserveNewlines: false })}
+            </p>
           </div>
         </>
       )}

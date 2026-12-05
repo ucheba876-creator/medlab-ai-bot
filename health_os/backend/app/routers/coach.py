@@ -1,4 +1,5 @@
 import json
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -22,24 +23,67 @@ router = APIRouter(prefix="/api/coach", tags=["ai coach"])
 COACH_DONE_XP = 15
 COACH_DONE_DAILY_LIMIT = 3
 
+_LEGACY_MODEL_RE = re.compile(
+    r"\b(?:gemini(?:\s+flash)?|claude(?:\s+haiku)?|haiku(?:\s*5[.-]5)?|chatgpt|gpt-?\d*|openai|anthropic)\b",
+    re.IGNORECASE,
+)
+
 
 class CoachMessageRequest(BaseModel):
     message: str | None = Field(default=None, max_length=1000)
     craving_code: str | None = Field(default=None, max_length=32)
 
 
+def _normalize_stored_payload(payload: dict | None) -> dict | None:
+    if not isinstance(payload, dict):
+        return None
+    cleaned = dict(payload)
+    # Полностью убираем внутренние названия моделей из ответов API (включая старую историю БД)
+    cleaned.pop("provider", None)
+
+    for field in ("understood", "why_context", "follow_up", "disclaimer"):
+        if isinstance(cleaned.get(field), str):
+            cleaned[field] = _LEGACY_MODEL_RE.sub("MedLab", cleaned[field])
+
+    # Совместимость со старыми записями истории, где были только suggestions
+    if "options" not in cleaned or not isinstance(cleaned.get("options"), list):
+        legacy_sugg = cleaned.get("suggestions")
+        if isinstance(legacy_sugg, list):
+            cleaned["options"] = [
+                {
+                    "id": f"opt-{idx + 1}",
+                    "title": s.get("title", ""),
+                    "description": s.get("description") or s.get("detail") or "",
+                    "category": s.get("category", "nutrition"),
+                    "quick_recipe": s.get("quick_recipe"),
+                    "steps": s.get("steps") or [],
+                }
+                for idx, s in enumerate(legacy_sugg)
+                if isinstance(s, dict) and s.get("title")
+            ]
+        else:
+            cleaned["options"] = []
+
+    if not cleaned.get("is_emergency") and isinstance(cleaned.get("disclaimer"), str):
+        if "Обсудите питание, самочувствие и результаты анализов с врачом" in cleaned["disclaimer"]:
+            cleaned["disclaimer"] = ""
+
+    return cleaned
+
+
 def _serialize_msg(row: CoachMessage) -> dict:
     payload = None
     if row.role == "assistant" and row.payload_json:
         try:
-            payload = json.loads(row.payload_json)
+            payload = _normalize_stored_payload(json.loads(row.payload_json))
         except Exception:
             payload = None
+    content_out = _LEGACY_MODEL_RE.sub("MedLab", row.content or "")
     return {
         "id": row.id,
         "role": row.role,
         "craving_code": row.craving_code,
-        "content": row.content,
+        "content": content_out,
         "structured": payload,
         "action_done": row.action_done,
         "created_at": row.created_at.isoformat() if row.created_at else None,
@@ -84,7 +128,7 @@ async def send_coach_message(
     raw_msg = (payload.message or "").strip()
     if craving_code and not raw_msg:
         btn = CRAVING_BY_CODE[craving_code]
-        display_user_text = f"{btn['emoji']} {btn['label']}"
+        display_user_text = f"{btn.get('emoji', '')} {btn['label']}".strip()
         llm_query_text = btn["prompt"]
     elif raw_msg:
         display_user_text = raw_msg
@@ -92,7 +136,7 @@ async def send_coach_message(
     else:
         raise HTTPException(status_code=400, detail="Введите сообщение или выберите кнопку быстрой тяги.")
 
-    # Генерируем ответ коуча (до-LLM триаж / Gemini Flash / Claude Haiku / фолбэк) ДО вставки новой реплики в историю
+    # Генерируем ответ единой системы MedLab ДО вставки новой реплики в историю
     structured = await generate_coach_reply(db, user, llm_query_text, craving_code=craving_code)
 
     user_row = CoachMessage(
@@ -105,9 +149,11 @@ async def send_coach_message(
     db.add(user_row)
     await db.flush()
 
-    summary_lines = [structured["understood"], structured["why_context"]]
-    for s in structured.get("suggestions", []):
-        summary_lines.append(f"• {s['title']}: {s['detail']}")
+    summary_lines = [structured.get("understood", ""), structured.get("why_context", "")]
+    for opt in structured.get("options", []):
+        summary_lines.append(f"• {opt['title']}: {opt['description']}")
+    if structured.get("follow_up"):
+        summary_lines.append(structured["follow_up"])
     assistant_text = "\n".join(x for x in summary_lines if x)
 
     assistant_row = CoachMessage(
@@ -125,6 +171,7 @@ async def send_coach_message(
     return {
         "user_message": _serialize_msg(user_row),
         "assistant_message": _serialize_msg(assistant_row),
+        "options": structured.get("options", []),
     }
 
 

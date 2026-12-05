@@ -3,34 +3,59 @@
 @tailwind utilities;
 
 @layer base {
+  html,
   body {
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
-    background-color: #020617;
+    background-color: #F6F7F9;
+    color: #0F172A;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+@layer components {
+  .surface-card {
+    background-color: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 1rem;
+  }
+
+  .tactile-btn {
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease,
+      opacity 0.16s ease;
+  }
+
+  .tactile-btn:active:not(:disabled) {
+    transform: scale(0.98);
   }
 }
 
 .ring-progress {
-  transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes gentle-glow {
-  0%, 100% {
-    box-shadow: 0 0 18px rgba(245, 158, 11, 0.24);
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
-  50% {
-    box-shadow: 0 0 28px rgba(245, 158, 11, 0.42);
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-.badge-warm-glow {
-  animation: gentle-glow 3.2s ease-in-out infinite;
+.animate-fade-in {
+  animation: fade-in-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes sheet-up {
   from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -40,4 +65,265 @@
 
 .animate-sheet-up {
   animation: sheet-up 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* =========================================================
+   Маскот MedLab — Белый лабораторный кролик (5 состояний)
+   ========================================================= */
+
+@keyframes mascot-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mascot-enter {
+  animation: mascot-enter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mascot-part {
+  transform-box: fill-box;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
+}
+
+.mascot-ear-left {
+  transform-box: fill-box;
+  transform-origin: 65% 92%;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mascot-ear-right {
+  transform-box: fill-box;
+  transform-origin: 35% 92%;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mascot-body-group {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.35s ease;
+}
+
+/* 1. IDLE: мягкое дыхание + редкое моргание */
+@keyframes mascot-breathe {
+  0%, 100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-1.6px) scaleY(1.012);
+  }
+}
+
+@keyframes mascot-blink {
+  0%, 93%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes mascot-ear-idle-left {
+  0%, 84%, 100% {
+    transform: rotate(0deg);
+  }
+  89% {
+    transform: rotate(-3.5deg);
+  }
+  93% {
+    transform: rotate(0deg);
+  }
+}
+
+.mascot-state-idle .mascot-body-group {
+  animation: mascot-breathe 3.6s ease-in-out infinite;
+}
+
+.mascot-state-idle .mascot-eyes-open {
+  transform-box: fill-box;
+  transform-origin: 50% 55%;
+  animation: mascot-blink 4.8s ease-in-out infinite;
+}
+
+.mascot-state-idle .mascot-ear-left {
+  animation: mascot-ear-idle-left 6.4s ease-in-out infinite;
+}
+
+/* 2. HAPPY: короткий пружинистый подпрыг + живое движение ушей */
+@keyframes mascot-hop {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  18% {
+    transform: translateY(2px) scale(1.03, 0.96);
+  }
+  45% {
+    transform: translateY(-7px) scale(0.98, 1.03);
+  }
+  68% {
+    transform: translateY(0.5px) scale(1.01, 0.99);
+  }
+  84% {
+    transform: translateY(-2.5px) scale(1, 1.01);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes mascot-shadow-hop {
+  0%, 100% {
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+  45% {
+    transform: scaleX(0.82);
+    opacity: 0.55;
+  }
+}
+
+@keyframes mascot-ear-perk-left {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-9deg) translateY(-1px);
+  }
+  65% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes mascot-ear-perk-right {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(9deg) translateY(-1px);
+  }
+  65% {
+    transform: rotate(-3deg);
+  }
+}
+
+.mascot-state-happy .mascot-body-group {
+  animation: mascot-hop 0.82s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.mascot-state-happy .mascot-ground-shadow {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: mascot-shadow-hop 0.82s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.mascot-state-happy .mascot-ear-left {
+  animation: mascot-ear-perk-left 0.82s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.mascot-state-happy .mascot-ear-right {
+  animation: mascot-ear-perk-right 0.82s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+/* 3. THINKING: переводит взгляд и слегка шевелит ушами */
+@keyframes mascot-gaze {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-2px, -1.4px);
+  }
+  65% {
+    transform: translate(2.2px, -1.2px);
+  }
+}
+
+@keyframes mascot-think-ear-left {
+  0%, 100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(-8deg);
+  }
+}
+
+@keyframes mascot-think-ear-right {
+  0%, 100% {
+    transform: rotate(5deg);
+  }
+  50% {
+    transform: rotate(1deg);
+  }
+}
+
+.mascot-state-thinking .mascot-pupils {
+  animation: mascot-gaze 2.4s ease-in-out infinite;
+}
+
+.mascot-state-thinking .mascot-ear-left {
+  animation: mascot-think-ear-left 2.2s ease-in-out infinite;
+}
+
+.mascot-state-thinking .mascot-ear-right {
+  animation: mascot-think-ear-right 2.2s ease-in-out infinite;
+}
+
+.mascot-state-thinking .mascot-body-group {
+  animation: mascot-breathe 2.8s ease-in-out infinite;
+}
+
+/* 4. SLEEPY: прикрытые веки и медленное ровное дыхание */
+@keyframes mascot-sleep-breathe {
+  0%, 100% {
+    transform: translateY(0.5px) scaleY(0.995);
+  }
+  50% {
+    transform: translateY(-1.2px) scaleY(1.008);
+  }
+}
+
+.mascot-state-sleepy .mascot-body-group {
+  animation: mascot-sleep-breathe 4.6s ease-in-out infinite;
+}
+
+.mascot-state-sleepy .mascot-ear-left {
+  transform: rotate(-7deg) translateY(1px);
+}
+
+.mascot-state-sleepy .mascot-ear-right {
+  transform: rotate(7deg) translateY(1px);
+}
+
+/* 5. COOLING: приглушённый оттенок и опущенные уши */
+.mascot-state-cooling .mascot-body-group {
+  filter: saturate(0.68) brightness(0.985);
+}
+
+.mascot-state-cooling .mascot-ear-left {
+  transform: rotate(-22deg) translateY(2.5px);
+}
+
+.mascot-state-cooling .mascot-ear-right {
+  transform: rotate(22deg) translateY(2.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-state-idle .mascot-body-group,
+  .mascot-state-idle .mascot-eyes-open,
+  .mascot-state-idle .mascot-ear-left,
+  .mascot-state-happy .mascot-body-group,
+  .mascot-state-happy .mascot-ear-left,
+  .mascot-state-happy .mascot-ear-right,
+  .mascot-state-thinking .mascot-pupils,
+  .mascot-state-thinking .mascot-ear-left,
+  .mascot-state-thinking .mascot-ear-right,
+  .mascot-state-sleepy .mascot-body-group {
+    animation: none;
+  }
 }
