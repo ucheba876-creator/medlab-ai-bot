@@ -17,7 +17,7 @@ from app.config import FRONTEND_DIST_DIR, settings
 from app.database import AsyncSessionLocal, get_db, init_models
 from app.demo_seed import delete_all_user_data, ensure_demo_user, get_user_tz
 from app.models import DailyCheckin, DoctorOrder, LabResult, User, XPEvent
-from app.routers import coach, dashboard, focus, ml_risks, orders
+from app.routers import coach, dashboard, focus, labs, ml_risks, orders
 from app.services.ml_service import MODEL_ARTIFACT_PATH, get_process_rss_mb, is_ml_loaded, load_ml_bundle
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -216,6 +216,7 @@ app.include_router(orders.router)
 app.include_router(focus.router)
 app.include_router(ml_risks.router)
 app.include_router(coach.router)
+app.include_router(labs.router)
 
 
 # Раздача собранного React SPA (Mini App + браузерная версия) из одного Render-сервиса

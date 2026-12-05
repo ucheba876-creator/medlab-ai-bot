@@ -5,6 +5,7 @@ import DisciplineBanner from "./components/DisciplineBanner.jsx";
 import DoctorOrdersCard from "./components/DoctorOrdersCard.jsx";
 import FocusTimerCard from "./components/FocusTimerCard.jsx";
 import HealthRings from "./components/HealthRings.jsx";
+import LabsTab from "./components/LabsTab.jsx";
 import MlRisksCard from "./components/MlRisksCard.jsx";
 import { api, getStoredToken, setStoredToken } from "./lib/api.js";
 import {
@@ -180,6 +181,20 @@ export default function App() {
     }
   }
 
+  async function handleProfileUpdate(patch, toastMsg) {
+    hapticImpact("light");
+    setBusy(true);
+    try {
+      await api.updateProfile(patch);
+      await loadAllUserData();
+      if (toastMsg) showToast(toastMsg);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleCheckinSave(fn, payload, sphereLabel) {
     setBusy(true);
     setError("");
@@ -331,21 +346,14 @@ export default function App() {
         />
       )}
 
-      {/* ВКЛАДКА 3: АНАЛИЗЫ (заглушка к следующему этапу) */}
+      {/* ВКЛАДКА 3: АНАЛИЗЫ (28 маркеров, ручная проверка, светофор, Было / Стало, Шпаргалка врачу) */}
       {activeTab === "labs" && (
-        <section className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-3 mt-2">
-          <div className="inline-flex rounded-full bg-sky-500/10 border border-sky-500/30 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-            Следующий этап Спринта 2
-          </div>
-          <h2 className="text-lg font-bold text-white">🧪 Проверка организма (28 маркеров)</h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            На этом экране подключается вынесенный из КТ 3 парсер фото/PDF (<strong>Claude Haiku 5.5 Vision + PyMuPDF</strong>), экран ручной проверки значений, светофор, динамика «Было / Стало» и шпаргалка врачу.
-          </p>
-          <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs text-slate-300">
-            В вашей БД уже загружено маркеров для контекста коуча:{" "}
-            <strong className="text-sky-400">{profile.lab_markers_count}</strong>
-          </div>
-        </section>
+        <LabsTab
+          profile={profile}
+          onProfileUpdated={loadAllUserData}
+          onLabsSaved={loadAllUserData}
+          showToast={showToast}
+        />
       )}
 
       {/* ВКЛАДКА 4: ПРОФИЛЬ */}
@@ -368,6 +376,43 @@ export default function App() {
               >
                 {profile.is_demo ? "Синтетическое демо" : "Telegram-аккаунт"}
               </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-400 block">Язык анализов и шпаргалки:</label>
+                <select
+                  value={profile.lang || "ru"}
+                  disabled={busy}
+                  onChange={(e) =>
+                    handleProfileUpdate(
+                      { lang: e.target.value },
+                      `Язык профиля: ${e.target.value === "kk" ? "Қазақша" : "Русский"}`
+                    )
+                  }
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white"
+                >
+                  <option value="ru">🇷🇺 Русский</option>
+                  <option value="kk">🇰🇿 Қазақша</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-400 block">Пол (для норм анализов):</label>
+                <select
+                  value={profile.gender || "f"}
+                  disabled={busy}
+                  onChange={(e) =>
+                    handleProfileUpdate(
+                      { gender: e.target.value },
+                      `Референсные нормы: ${e.target.value === "m" ? "Мужские" : "Женские"}`
+                    )
+                  }
+                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white"
+                >
+                  <option value="f">Женский</option>
+                  <option value="m">Мужской</option>
+                </select>
+              </div>
             </div>
 
             <div className="space-y-1.5 pt-2 border-t border-slate-800">

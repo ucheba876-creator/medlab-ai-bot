@@ -48,6 +48,11 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ timezone }),
     }),
+  updateProfile: (payload) =>
+    request("/api/me/profile", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
 
   // Главный экран и чек-ины
   getDashboard: () => request("/api/dashboard"),
@@ -112,4 +117,28 @@ export const api = {
     request(`/api/coach/messages/${messageId}/done`, { method: "POST" }),
   clearCoachHistory: () =>
     request("/api/coach/history", { method: "DELETE" }),
+
+  // Вкладка «Анализы» (28 маркеров, ручная проверка, светофор, Было/Стало, Шпаргалка врачу)
+  getLabsOverview: (lang) =>
+    request(`/api/labs/overview${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`),
+  parseLabBlank: (payload) =>
+    request("/api/labs/parse", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  loadDemoLabDraft: (presetId, lang) =>
+    request("/api/labs/demo-draft", {
+      method: "POST",
+      body: JSON.stringify({ preset_id: presetId, lang }),
+    }),
+  confirmLabs: (payload) =>
+    request("/api/labs/confirm", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  generateDoctorMemo: (payload = {}) =>
+    request("/api/labs/memo", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

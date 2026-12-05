@@ -49,6 +49,13 @@ class TimezoneUpdateRequest(BaseModel):
     timezone: str = Field(..., min_length=3, max_length=64)
 
 
+class ProfileSettingsUpdateRequest(BaseModel):
+    lang: str | None = Field(default=None, pattern="^(ru|kk)$")
+    gender: str | None = Field(default=None, pattern="^(f|m)$")
+    age: int | None = Field(default=None, ge=14, le=90)
+    allergies: str | None = Field(default=None, max_length=255)
+
+
 async def _get_or_create_today_checkin(db: AsyncSession, user: User) -> tuple[DailyCheckin, str]:
     today_str = local_today(user.timezone).isoformat()
     checkin = await db.scalar(
@@ -78,6 +85,31 @@ async def update_timezone(
     user.timezone = payload.timezone.strip()
     await db.commit()
     return await build_dashboard_state(db, user)
+
+
+@router.patch("/me/profile")
+async def update_profile_settings(
+    payload: ProfileSettingsUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if payload.lang is not None:
+        user.lang = payload.lang
+    if payload.gender is not None:
+        user.gender = payload.gender
+    if payload.age is not None:
+        user.age = payload.age
+    if payload.allergies is not None:
+        user.allergies = payload.allergies.strip()
+    await db.commit()
+    return {
+        "user_id": user.id,
+        "lang": user.lang,
+        "gender": user.gender,
+        "age": user.age,
+        "allergies": user.allergies,
+        "timezone": user.timezone,
+    }
 
 
 @router.post("/checkins/sleep")
