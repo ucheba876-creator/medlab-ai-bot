@@ -100,4 +100,16 @@ export const api = {
   // ML-модель NHANES
   getMlRisks: () => request("/api/ml/risks"),
   getMlModelInfo: () => request("/api/ml/model-info"),
+
+  // ИИ-коуч и умные кнопки тяги
+  getCoachHistory: () => request("/api/coach/history"),
+  sendCoachMessage: (payload) =>
+    request("/api/coach/message", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  markCoachDone: (messageId) =>
+    request(`/api/coach/messages/${messageId}/done`, { method: "POST" }),
+  clearCoachHistory: () =>
+    request("/api/coach/history", { method: "DELETE" }),
 };

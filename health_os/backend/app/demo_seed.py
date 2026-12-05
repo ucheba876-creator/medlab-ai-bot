@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import DailyCheckin, DoctorOrder, FocusSession, LabResult, User, XPEvent
+from app.models import CoachMessage, DailyCheckin, DoctorOrder, FocusSession, LabResult, User, XPEvent
 
 DEMO_USER_ID = 999001
 
@@ -24,6 +24,7 @@ async def delete_all_user_data(db: AsyncSession, user_id: int) -> None:
     await db.execute(delete(DoctorOrder).where(DoctorOrder.user_id == user_id))
     await db.execute(delete(FocusSession).where(FocusSession.user_id == user_id))
     await db.execute(delete(LabResult).where(LabResult.user_id == user_id))
+    await db.execute(delete(CoachMessage).where(CoachMessage.user_id == user_id))
     await db.execute(delete(User).where(User.id == user_id))
     await db.commit()
 

@@ -1,9 +1,10 @@
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 import logging
 import os
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,10 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import create_session_token, get_current_user, verify_telegram_init_data
 from app.config import FRONTEND_DIST_DIR, settings
-from app.database import get_db, init_models
+from app.database import AsyncSessionLocal, get_db, init_models
 from app.demo_seed import delete_all_user_data, ensure_demo_user, get_user_tz
 from app.models import DailyCheckin, DoctorOrder, LabResult, User, XPEvent
-from app.routers import dashboard, focus, ml_risks, orders
+from app.routers import coach, dashboard, focus, ml_risks, orders
 from app.services.ml_service import MODEL_ARTIFACT_PATH, get_process_rss_mb, is_ml_loaded, load_ml_bundle
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -80,12 +81,24 @@ def _serialize_user(user: User) -> dict:
     }
 
 
-@app.get("/health")
-@app.get("/api/health")
-async def healthcheck(db: AsyncSession = Depends(get_db)):
-    await db.execute(select(1))
+@app.api_route("/health", methods=["GET", "HEAD"])
+@app.api_route("/api/health", methods=["GET", "HEAD"])
+async def healthcheck(request: Request):
+    # Для HEAD-пингов UptimeRobot / cron-job.org мгновенно отдаём 200 OK (без 405 и без лишнего пробуждения Neon)
+    if request.method == "HEAD":
+        return Response(status_code=200)
+
+    db_ok = True
+    try:
+        async with AsyncSessionLocal() as db:
+            await asyncio.wait_for(db.execute(select(1)), timeout=4.0)
+    except Exception as exc:
+        log.warning("Healthcheck DB probe warning: %s", exc)
+        db_ok = False
+
     return {
         "status": "ok",
+        "db_reachable": db_ok,
         "service": "medlab-health-os",
         "database": "neon_postgresql" if settings.is_postgres else "sqlite_local",
         "frontend_built": FRONTEND_DIST_DIR.exists(),
@@ -202,6 +215,7 @@ app.include_router(dashboard.router)
 app.include_router(orders.router)
 app.include_router(focus.router)
 app.include_router(ml_risks.router)
+app.include_router(coach.router)
 
 
 # Раздача собранного React SPA (Mini App + браузерная версия) из одного Render-сервиса
@@ -210,10 +224,12 @@ if FRONTEND_DIST_DIR.exists():
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
 
-    @app.get("/{full_path:path}")
-    async def serve_spa(full_path: str):
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
+    async def serve_spa(full_path: str, request: Request):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="API route not found")
+        if request.method == "HEAD":
+            return Response(status_code=200)
         candidate = (FRONTEND_DIST_DIR / full_path).resolve()
         if full_path and candidate.is_file() and str(candidate).startswith(str(FRONTEND_DIST_DIR.resolve())):
             return FileResponse(str(candidate))

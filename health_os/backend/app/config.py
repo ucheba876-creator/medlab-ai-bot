@@ -20,9 +20,16 @@ class Settings(BaseSettings):
     database_url: str = ""
     app_secret_key: str = "medlab-health-os-dev-secret-change-in-prod"
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-flash-latest"
     anthropic_api_key: str = ""
+    claude_api_key: str = ""
+    claude_model: str = "claude-haiku-5-5"
     cron_secret: str = "health-os-cron-secret"
     port: int = 10000
+
+    @property
+    def effective_anthropic_key(self) -> str:
+        return (self.anthropic_api_key or self.claude_api_key or "").strip()
 
     @property
     def is_postgres(self) -> bool:
@@ -52,7 +59,7 @@ class Settings(BaseSettings):
         clean_url = urlunsplit(
             (parts.scheme, parts.netloc, parts.path, urlencode(filtered_query), parts.fragment)
         )
-        return clean_url, {"ssl": "require"}
+        return clean_url, {"ssl": "require", "timeout": 8}
 
 
 settings = Settings()

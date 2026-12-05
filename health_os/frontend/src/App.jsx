@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import CheckinModals from "./components/CheckinModals.jsx";
+import CoachTab from "./components/CoachTab.jsx";
 import DisciplineBanner from "./components/DisciplineBanner.jsx";
 import DoctorOrdersCard from "./components/DoctorOrdersCard.jsx";
 import FocusTimerCard from "./components/FocusTimerCard.jsx";
@@ -320,33 +321,14 @@ export default function App() {
         </div>
       )}
 
-      {/* ВКЛАДКА 2: КОУЧ (заглушка к следующему этапу) */}
+      {/* ВКЛАДКА 2: ЖИВОЙ ИИ-КОУЧ И 5 КНОПОК ТЯГИ */}
       {activeTab === "coach" && (
-        <section className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 space-y-3 mt-2">
-          <div className="inline-flex rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-            Следующий этап Спринта 2
-          </div>
-          <h2 className="text-lg font-bold text-white">✦ ИИ-коуч и умные кнопки тяги</h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Здесь появится живой коуч на <strong>Gemini Flash</strong> (с резервным фолбэком на <strong>Claude Haiku 5.5</strong>), фильтром безопасности до LLM (`103 / 112`) и 5 кнопками в одно нажатие:
-          </p>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {[
-              "🍫 Хочу сладкого",
-              "🥨 Хочу солёного",
-              "🥑 Хочу жирного",
-              "🥕 Хочу хрустящего",
-              "🏃 Перекусить на бегу",
-            ].map((b) => (
-              <span
-                key={b}
-                className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-1.5 text-xs text-slate-300"
-              >
-                {b}
-              </span>
-            ))}
-          </div>
-        </section>
+        <CoachTab
+          onXpEarned={(xp) => {
+            loadAllUserData();
+            showToast(xp > 0 ? `Отлично! Начислено +${xp} XP` : "Выполнение отмечено!");
+          }}
+        />
       )}
 
       {/* ВКЛАДКА 3: АНАЛИЗЫ (заглушка к следующему этапу) */}
