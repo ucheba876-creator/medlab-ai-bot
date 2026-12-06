@@ -52,7 +52,9 @@ export default function CheckinModals({
     if (!sphere) return;
     setBedtime(todayCheckin?.sleep_bedtime || "23:30");
     setWaketime(todayCheckin?.sleep_waketime || "07:15");
-    setSleepHours(todayCheckin?.sleep_hours ? String(todayCheckin.sleep_hours) : "");
+    setSleepHours(
+      todayCheckin?.sleep_hours ? String(todayCheckin.sleep_hours) : ""
+    );
     setStressLevel(todayCheckin?.stress_level || 2);
     setStressReason(todayCheckin?.stress_reason || "");
     setMealTags(todayCheckin?.meals_tags || []);
@@ -72,15 +74,15 @@ export default function CheckinModals({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 backdrop-blur-[2px] p-3"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-3"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-3xl bg-white border border-[#E5E7EB] p-5 space-y-4 max-h-[85vh] overflow-y-auto animate-sheet-up"
+        className="w-full max-w-md rounded-3xl bg-app-card border border-app-line p-5 space-y-4 max-h-[85vh] overflow-y-auto animate-sheet-up shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-slate-900">
+          <h3 className="text-base font-semibold text-ink">
             {sphere === "sleep" && "Режим сна"}
             {sphere === "stress" && "Уровень стресса"}
             {sphere === "nutrition" && "Питание и вода"}
@@ -89,7 +91,7 @@ export default function CheckinModals({
           <button
             type="button"
             onClick={onClose}
-            className="tactile-btn rounded-lg bg-[#F6F7F9] hover:bg-slate-200/70 border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-slate-700"
+            className="btn-secondary rounded-lg px-3 py-1.5 text-xs"
           >
             Закрыть
           </button>
@@ -106,7 +108,7 @@ export default function CheckinModals({
                   hapticImpact("medium");
                   onSaveSleep({ action: "bedtime" });
                 }}
-                className="tactile-btn rounded-xl bg-[#F6F7F9] hover:bg-slate-100 border border-[#E5E7EB] py-2.5 text-xs font-medium text-slate-800"
+                className="btn-secondary rounded-xl py-2.5 text-xs"
               >
                 Отметить отбой
               </button>
@@ -117,7 +119,7 @@ export default function CheckinModals({
                   hapticImpact("medium");
                   onSaveSleep({ action: "wake" });
                 }}
-                className="tactile-btn rounded-xl bg-[#F0FDFA] hover:bg-[#CCFBF1]/60 border border-[#CCFBF1] py-2.5 text-xs font-medium text-[#0F766E]"
+                className="tactile-btn rounded-xl bg-brand-soft border border-brand-border py-2.5 text-xs font-semibold text-brand"
               >
                 Отметить подъём
               </button>
@@ -125,45 +127,48 @@ export default function CheckinModals({
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <label className="space-y-1">
-                <span className="text-slate-500">Отбой</span>
+                <span className="text-ink-muted">Отбой</span>
                 <input
                   type="time"
                   value={bedtime}
                   onChange={(e) => setBedtime(e.target.value)}
-                  className="w-full rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-3 py-2 text-slate-900 tabular-nums"
+                  className="input-field w-full px-3 py-2 tabular-nums"
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-slate-500">Подъём</span>
+                <span className="text-ink-muted">Подъём</span>
                 <input
                   type="time"
                   value={waketime}
                   onChange={(e) => setWaketime(e.target.value)}
-                  className="w-full rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-3 py-2 text-slate-900 tabular-nums"
+                  className="input-field w-full px-3 py-2 tabular-nums"
                 />
               </label>
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-xs text-slate-500">Длительность сна:</span>
+              <span className="text-xs text-ink-muted">Длительность сна:</span>
               <div className="flex flex-wrap gap-1.5 tabular-nums">
-                {[5.5, 6.5, 7.0, 7.5, 8.0, 9.0].map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    onClick={() => {
-                      hapticSelection();
-                      setSleepHours(String(h));
-                    }}
-                    className={`tactile-btn rounded-lg px-2.5 py-1.5 text-xs font-medium border ${
-                      sleepHours === String(h)
-                        ? "bg-[#0F766E] text-white border-[#0F766E]"
-                        : "bg-[#F6F7F9] text-slate-700 border-[#E5E7EB]"
-                    }`}
-                  >
-                    {h} ч
-                  </button>
-                ))}
+                {[5.5, 6.5, 7.0, 7.5, 8.0, 9.0].map((h) => {
+                  const active = sleepHours === String(h);
+                  return (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => {
+                        hapticSelection();
+                        setSleepHours(String(h));
+                      }}
+                      className={`tactile-btn rounded-lg px-2.5 py-1.5 text-xs font-medium border ${
+                        active
+                          ? "bg-brand text-brand-on border-brand"
+                          : "bg-app-subtle text-ink-secondary border-app-line hover:border-app-strong"
+                      }`}
+                    >
+                      {h} ч
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -181,7 +186,7 @@ export default function CheckinModals({
                   : { sleep_bedtime: bedtime, sleep_waketime: waketime };
                 onSaveSleep(payload);
               }}
-              className="tactile-btn w-full rounded-xl bg-[#0F766E] hover:bg-[#115E59] py-3 text-sm font-semibold text-white disabled:opacity-60"
+              className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
             >
               {busy ? "Сохранение…" : "Отметить сон"}
             </button>
@@ -204,8 +209,8 @@ export default function CheckinModals({
                     }}
                     className={`tactile-btn flex flex-col items-center rounded-xl py-2.5 px-1 border ${
                       active
-                        ? "bg-[#F0FDFA] border-[#0F766E] text-[#0F766E]"
-                        : "bg-[#F6F7F9] border-[#E5E7EB] text-slate-600"
+                        ? "bg-brand-soft border-brand text-brand"
+                        : "bg-app-subtle border-app-line text-ink-secondary"
                     }`}
                   >
                     <span className="text-base font-semibold tabular-nums">
@@ -220,7 +225,7 @@ export default function CheckinModals({
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-xs text-slate-500">Основной фактор:</span>
+              <span className="text-xs text-ink-muted">Основной фактор:</span>
               <div className="flex flex-wrap gap-1.5">
                 {STRESS_REASONS.map((reason) => (
                   <button
@@ -232,8 +237,8 @@ export default function CheckinModals({
                     }}
                     className={`tactile-btn rounded-lg px-2.5 py-1.5 text-xs border ${
                       stressReason === reason
-                        ? "bg-[#F0FDFA] border-[#0F766E] text-[#0F766E] font-medium"
-                        : "bg-[#F6F7F9] border-[#E5E7EB] text-slate-700"
+                        ? "bg-brand-soft border-brand text-brand font-medium"
+                        : "bg-app-subtle border-app-line text-ink-secondary"
                     }`}
                   >
                     {reason}
@@ -245,7 +250,7 @@ export default function CheckinModals({
                 placeholder="Короткая заметка о состоянии"
                 value={stressReason}
                 onChange={(e) => setStressReason(e.target.value)}
-                className="w-full rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 mt-2"
+                className="input-field w-full px-3 py-2 text-xs mt-2"
               />
             </div>
 
@@ -259,7 +264,7 @@ export default function CheckinModals({
                   stress_reason: stressReason,
                 });
               }}
-              className="tactile-btn w-full rounded-xl bg-[#0F766E] hover:bg-[#115E59] py-3 text-sm font-semibold text-white disabled:opacity-60"
+              className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
             >
               {busy ? "Сохранение…" : "Сохранить"}
             </button>
@@ -270,7 +275,7 @@ export default function CheckinModals({
         {sphere === "nutrition" && (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-ink-muted">
                 Что было в рационе сегодня (без подсчёта калорий):
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -283,8 +288,8 @@ export default function CheckinModals({
                       onClick={() => toggleTag(tag.id)}
                       className={`tactile-btn rounded-xl px-3 py-1.5 text-xs font-medium border ${
                         active
-                          ? "bg-[#0F766E] border-[#0F766E] text-white"
-                          : "bg-[#F6F7F9] border-[#E5E7EB] text-slate-700"
+                          ? "bg-brand border-brand text-brand-on"
+                          : "bg-app-subtle border-app-line text-ink-secondary"
                       }`}
                     >
                       {tag.label}
@@ -294,10 +299,10 @@ export default function CheckinModals({
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] p-3 flex items-center justify-between">
+            <div className="sub-panel p-3 flex items-center justify-between">
               <div>
-                <div className="text-xs font-semibold text-slate-900">Вода сегодня</div>
-                <div className="text-[11px] text-slate-500 tabular-nums">
+                <div className="text-xs font-semibold text-ink">Вода сегодня</div>
+                <div className="text-[11px] text-ink-muted tabular-nums">
                   Стаканы по 250 мл
                 </div>
               </div>
@@ -309,11 +314,11 @@ export default function CheckinModals({
                     hapticSelection();
                     setWaterGlasses((w) => Math.max(0, w - 1));
                   }}
-                  className="tactile-btn w-8 h-8 rounded-lg bg-white border border-[#E5E7EB] text-slate-700 font-semibold"
+                  className="tactile-btn w-8 h-8 rounded-lg bg-app-card border border-app-line text-ink font-semibold"
                 >
                   −
                 </button>
-                <span className="text-base font-semibold text-[#0F766E] w-6 text-center tabular-nums">
+                <span className="text-base font-bold text-brand w-6 text-center tabular-nums">
                   {waterGlasses}
                 </span>
                 <button
@@ -323,7 +328,7 @@ export default function CheckinModals({
                     hapticSelection();
                     setWaterGlasses((w) => Math.min(16, w + 1));
                   }}
-                  className="tactile-btn w-8 h-8 rounded-lg bg-white border border-[#E5E7EB] text-slate-700 font-semibold"
+                  className="tactile-btn w-8 h-8 rounded-lg bg-app-card border border-app-line text-ink font-semibold"
                 >
                   +
                 </button>
@@ -340,7 +345,7 @@ export default function CheckinModals({
                   water_glasses: waterGlasses,
                 });
               }}
-              className="tactile-btn w-full rounded-xl bg-[#0F766E] hover:bg-[#115E59] py-3 text-sm font-semibold text-white disabled:opacity-60"
+              className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
             >
               {busy ? "Сохранение…" : "Сохранить"}
             </button>
@@ -350,20 +355,20 @@ export default function CheckinModals({
         {/* АКТИВНОСТЬ */}
         {sphere === "activity" && (
           <div className="space-y-3">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-ink-muted">
               Выберите вариант разминки или добавьте свою активность:
             </p>
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
               {(activityLibrary || []).map((card) => (
                 <div
                   key={card.code}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] px-3 py-2.5"
+                  className="sub-panel flex items-center justify-between gap-2 px-3 py-2.5"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-slate-900 truncate">
+                    <div className="text-xs font-medium text-ink truncate">
                       {card.title}
                     </div>
-                    <div className="text-[11px] text-slate-500 tabular-nums">
+                    <div className="text-[11px] text-ink-muted tabular-nums">
                       {card.minutes} мин
                     </div>
                   </div>
@@ -377,7 +382,7 @@ export default function CheckinModals({
                         activity_done: true,
                       });
                     }}
-                    className="tactile-btn shrink-0 rounded-lg bg-[#0F766E] hover:bg-[#115E59] px-3 py-1.5 text-xs font-medium text-white"
+                    className="btn-primary shrink-0 rounded-lg px-3 py-1.5 text-xs"
                   >
                     Отметить
                   </button>
@@ -385,13 +390,13 @@ export default function CheckinModals({
               ))}
             </div>
 
-            <div className="pt-2 border-t border-[#E5E7EB] flex gap-2">
+            <div className="pt-2 border-t border-app-line flex gap-2">
               <input
                 type="text"
                 placeholder="Своя активность"
                 value={customActTitle}
                 onChange={(e) => setCustomActTitle(e.target.value)}
-                className="flex-1 rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400"
+                className="input-field flex-1 px-3 py-2 text-xs"
               />
               <input
                 type="number"
@@ -401,7 +406,7 @@ export default function CheckinModals({
                 onChange={(e) =>
                   setCustomActMinutes(Number(e.target.value) || 10)
                 }
-                className="w-16 rounded-xl bg-[#F6F7F9] border border-[#E5E7EB] focus:border-[#0F766E] focus:outline-none px-2 py-2 text-xs text-slate-900 text-center tabular-nums"
+                className="input-field w-16 px-2 py-2 text-xs text-center tabular-nums"
               />
               <button
                 type="button"
@@ -414,7 +419,7 @@ export default function CheckinModals({
                     activity_done: true,
                   });
                 }}
-                className="tactile-btn rounded-xl bg-[#0F766E] hover:bg-[#115E59] px-3 py-2 text-xs font-medium text-white"
+                className="btn-primary rounded-xl px-3 py-2 text-xs"
               >
                 Добавить
               </button>

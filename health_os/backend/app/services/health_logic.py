@@ -1,11 +1,22 @@
 import json
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.demo_seed import get_user_tz
-from app.models import DailyCheckin, FocusSession, User, XPEvent
+from app.models import DailyCheckin, FocusSession, LabResult, User, XPEvent
+from app.services.clinical_markers import (
+    LIFESTYLE_CODES,
+    MARKERS,
+    marker_direction,
+    marker_name,
+    marker_panel,
+    marker_status_code,
+    normalize_gender,
+    panel_title,
+)
 
 # Библиотека из 9 карточек безопасной активности без шагомера (MAIN_PROJECT.md §2)
 ACTIVITY_LIBRARY = [
@@ -75,16 +86,124 @@ def calc_sleep_hours(bedtime: str | None, waketime: str | None) -> float | None:
         return None
 
 
-def compute_rings_and_index(checkin: DailyCheckin | None, breathing_done_today: bool = False) -> dict:
-    """Прозрачная формула 4 колец (0..100) и общего Индекса здоровья (MAIN_PROJECT.md §2, §10)."""
+def build_lifestyle_lab_focus(
+    latest_lifestyle_vals: dict[str, float],
+    gender: str | None,
+) -> dict[str, Any] | None:
+    """Формирует мягкий бытовой приоритет для «Фокуса дня» ТОЛЬКО по lifestyle-маркерам."""
+    if not latest_lifestyle_vals:
+        return None
+    gk = normalize_gender(gender)
+
+    def is_low(c: str) -> bool:
+        return c in latest_lifestyle_vals and marker_direction(c, gk, latest_lifestyle_vals[c]) == "low"
+
+    def is_high(c: str) -> bool:
+        return c in latest_lifestyle_vals and marker_direction(c, gk, latest_lifestyle_vals[c]) == "high"
+
+    def is_dev(c: str) -> bool:
+        return c in latest_lifestyle_vals and marker_status_code(c, gk, latest_lifestyle_vals[c]) != "green"
+
+    energy_hits = [c for c in ("FERRITIN", "IRON", "HGB", "VITB12", "FOLATE") if is_low(c)]
+    if energy_hits:
+        names = ", ".join(marker_name(c, "ru").lower() for c in energy_hits[:2])
+        return {
+            "panel": "energy_iron",
+            "panel_title": panel_title("energy_iron", "ru"),
+            "markers": energy_hits,
+            "markers_label": names,
+            "hint": "включите белковое блюдо со свежими овощами и не запивайте основные приёмы пищи крепким чаем или кофе",
+        }
+
+    sleep_hits = [c for c in ("VITD", "MG") if is_low(c)] + (["CORT"] if is_high("CORT") else [])
+    if sleep_hits:
+        names = ", ".join(marker_name(c, "ru").lower() for c in sleep_hits[:2])
+        if "VITD" in sleep_hits and len(sleep_hits) == 1:
+            hint = "выделите 15–20 минут на прогулку при дневном свете и поддержите рацион рыбой или яйцами"
+        else:
+            hint = "отложите телефон за 30 минут до сна и добавьте в рацион простые источники магния (гречку, орехи или зелень)"
+        return {
+            "panel": "sleep_stress_thyroid",
+            "panel_title": panel_title("sleep_stress_thyroid", "ru"),
+            "markers": sleep_hits,
+            "markers_label": names,
+            "hint": hint,
+        }
+
+    sugar_hits = [c for c in ("GLU", "HBA1C", "INS") if is_high(c)]
+    lipid_hits = [c for c in ("CHOL", "LDL", "TG", "UA") if is_high(c)] + (["HDL"] if is_low("HDL") else [])
+    if sugar_hits or lipid_hits:
+        combined = sugar_hits + [c for c in lipid_hits if c not in sugar_hits]
+        names = ", ".join(marker_name(c, "ru").lower() for c in combined[:2])
+        if sugar_hits:
+            hint = "держите ровный режим питания без сладких напитков и быстрых углеводов во второй половине дня"
+        elif "UA" in lipid_hits and len(lipid_hits) == 1:
+            hint = "поддержите спокойный питьевой режим чистой водой без сладкой газировки"
+        else:
+            hint = "отдайте приоритет запечённым или отварным блюдам и овощам вместо жареного"
+        return {
+            "panel": "metabolism_nutrition",
+            "panel_title": panel_title("metabolism_nutrition", "ru"),
+            "markers": combined,
+            "markers_label": names,
+            "hint": hint,
+        }
+
+    rec_hits = [c for c in ("ZN", "K", "NA", "CK") if is_dev(c)]
+    if rec_hits:
+        names = ", ".join(marker_name(c, "ru").lower() for c in rec_hits[:2])
+        hint = (
+            "выберите мягкое восстановление без силовых перегрузок и поддержите водный баланс"
+            if is_high("CK")
+            else "поддержите водно-минеральный баланс чистой водой и домашней едой без избытка соли"
+        )
+        return {
+            "panel": "immunity_recovery",
+            "panel_title": panel_title("immunity_recovery", "ru"),
+            "markers": rec_hits,
+            "markers_label": names,
+            "hint": hint,
+        }
+
+    # Если есть редкое отклонение вверх в прочих lifestyle-маркерах (например, высокий HGB/IRON)
+    other_lifestyle = [c for c in LIFESTYLE_CODES if is_dev(c)]
+    if other_lifestyle:
+        first = other_lifestyle[0]
+        p_code = marker_panel(first)
+        return {
+            "panel": p_code,
+            "panel_title": panel_title(p_code, "ru"),
+            "markers": other_lifestyle,
+            "markers_label": marker_name(first, "ru").lower(),
+            "hint": "поддерживайте спокойный питьевой режим и ровный график сна и питания",
+        }
+
+    return None
+
+
+def compute_rings_and_index(
+    checkin: DailyCheckin | None,
+    breathing_done_today: bool = False,
+    lifestyle_lab_focus: dict[str, Any] | None = None,
+) -> dict:
+    """Прозрачная формула 4 колец (0..100), Индекса здоровья и «Фокуса дня»."""
+    lab_hint = lifestyle_lab_focus["hint"] if lifestyle_lab_focus else ""
+    lab_label = lifestyle_lab_focus["markers_label"] if lifestyle_lab_focus else ""
+
     if not checkin:
+        if lifestyle_lab_focus:
+            goal = (
+                f"Отметьте сон и самочувствие за минуту, а с учётом анализов ({lab_label}) сегодня {lab_hint}."
+            )
+        else:
+            goal = "Начните с короткой отметки сна и самочувствия — это займёт меньше минуты."
         return {
             "sleep": 0,
             "stress": 0,
             "nutrition": 0,
             "activity": 0,
             "health_index": 0,
-            "dynamic_goal": "Начните с короткой отметки сна и самочувствия — это займёт меньше минуты.",
+            "dynamic_goal": goal,
         }
 
     # 1. Кольцо сна (0..100)
@@ -100,7 +219,7 @@ def compute_rings_and_index(checkin: DailyCheckin | None, breathing_done_today: 
     elif 5.0 <= sh < 6.0:
         sleep_ring = 55
     else:
-        sleep_ring = 40  # Честная отметка недосыпа даёт базовый прогресс, не 0
+        sleep_ring = 40
 
     # 2. Кольцо стресса / баланса (0..100)
     sl = checkin.stress_level
@@ -145,15 +264,27 @@ def compute_rings_and_index(checkin: DailyCheckin | None, breathing_done_today: 
         0.30 * sleep_ring + 0.25 * stress_ring + 0.25 * nutrition_ring + 0.20 * activity_ring
     )
 
-    # Динамическая бережная цель дня (MAIN_PROJECT.md §4 п.7)
+    # Динамический бережный «Фокус дня» с мягким учётом lifestyle-анализов
     if sh is not None and sh < 6.0:
-        dynamic_goal = "Мало сна прошлой ночью — сегодня щадящий режим: 5 стаканов воды и ранний отбой без перегрузок."
+        if lifestyle_lab_focus:
+            dynamic_goal = (
+                f"Мало сна прошлой ночью — держите щадящий темп и ранний отбой, а с учётом анализов ({lab_label}) {lab_hint}."
+            )
+        else:
+            dynamic_goal = "Мало сна прошлой ночью — сегодня щадящий режим: 5 стаканов воды и ранний отбой без перегрузок."
     elif sl is not None and sl >= 4:
-        dynamic_goal = "Высокая нагрузка сегодня: сделайте 2 минуты дыхания и короткую прогулку без телефона."
+        if lifestyle_lab_focus:
+            dynamic_goal = (
+                f"Высокая нагрузка сегодня: сделайте 2 минуты спокойного дыхания, а с учётом анализов ({lab_label}) {lab_hint}."
+            )
+        else:
+            dynamic_goal = "Высокая нагрузка сегодня: сделайте 2 минуты дыхания и короткую прогулку без телефона."
+    elif lifestyle_lab_focus:
+        dynamic_goal = f"С учётом ваших показателей ({lab_label}) мягкий ориентир на сегодня: {lab_hint}."
     elif activity_ring == 0:
         dynamic_goal = "Добавьте 10–15 минут лёгкой разминки или прогулки, чтобы поддержать тонус."
     else:
-        dynamic_goal = "Отличный ритм! Поддержите водный баланс и спокойный вечер без экранов за 20 минут до сна."
+        dynamic_goal = "Ровный ритм. Поддержите водный баланс и спокойный вечер без экранов за 20 минут до сна."
 
     return {
         "sleep": sleep_ring,
@@ -253,7 +384,6 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
     today_iso = today.isoformat()
     window_start = (today - timedelta(days=13)).isoformat()
 
-    # Текущий чек-ин
     today_checkin = await db.scalar(
         select(DailyCheckin).where(
             DailyCheckin.user_id == user.id,
@@ -261,7 +391,6 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
         )
     )
 
-    # Был ли антистресс-таймер сегодня
     day_start_utc = datetime.combine(today, datetime.min.time(), tzinfo=get_user_tz(user.timezone))
     breathing_done = bool(
         await db.scalar(
@@ -274,9 +403,27 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
         )
     )
 
-    rings = compute_rings_and_index(today_checkin, breathing_done_today=breathing_done)
+    # Загружаем последние значения ТОЛЬКО lifestyle-маркеров для мягкого ориентира «Фокус дня»
+    lifestyle_rows = (
+        await db.scalars(
+            select(LabResult)
+            .where(LabResult.user_id == user.id, LabResult.marker_code.in_(LIFESTYLE_CODES))
+            .order_by(LabResult.taken_at.desc(), LabResult.id.desc())
+        )
+    ).all()
+    latest_lifestyle_vals: dict[str, float] = {}
+    for row in lifestyle_rows:
+        if row.marker_code in MARKERS and row.marker_code not in latest_lifestyle_vals:
+            latest_lifestyle_vals[row.marker_code] = float(row.value)
 
-    # 14-дневное окно XP одним SQL-запросом (MAIN_PROJECT.md §5)
+    lifestyle_lab_focus = build_lifestyle_lab_focus(latest_lifestyle_vals, user.gender)
+
+    rings = compute_rings_and_index(
+        today_checkin,
+        breathing_done_today=breathing_done,
+        lifestyle_lab_focus=lifestyle_lab_focus,
+    )
+
     xp_14d = int(
         await db.scalar(
             select(func.coalesce(func.sum(XPEvent.xp), 0)).where(
@@ -287,7 +434,6 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
         or 0
     )
 
-    # Даты активности для стрика и «температуры» значка
     checkin_rows = (
         await db.execute(
             select(DailyCheckin.date, DailyCheckin.sleep_hours)
@@ -338,6 +484,7 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
         },
         "health_index": rings["health_index"],
         "dynamic_goal": rings["dynamic_goal"],
+        "lab_focus": lifestyle_lab_focus,
         "streak_days": streak_days,
         "sleep_streak_days": sleep_streak_days,
         "xp_14d": xp_14d,

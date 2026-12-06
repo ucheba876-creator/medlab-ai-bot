@@ -92,7 +92,29 @@ function sanitizeLabPayload(payload) {
   if (copy.notice) copy.notice = cleanUiText(copy.notice);
   if (copy.disclaimer) copy.disclaimer = cleanUiText(copy.disclaimer);
   if (copy.title) copy.title = cleanUiText(copy.title, { preserveNewlines: false });
+  if (copy.patient_line) {
+    copy.patient_line = cleanUiText(copy.patient_line, { preserveNewlines: false });
+  }
   if (copy.memo) copy.memo = cleanUiText(copy.memo);
+  if (Array.isArray(copy.blocks)) {
+    copy.blocks = copy.blocks.map((b) => ({
+      ...b,
+      title: cleanUiText(b.title || "", { preserveNewlines: false }),
+      empty_note: b.empty_note
+        ? cleanUiText(b.empty_note, { preserveNewlines: false })
+        : "",
+      lines: Array.isArray(b.lines)
+        ? b.lines.map((ln) => cleanUiText(ln, { preserveNewlines: false }))
+        : undefined,
+      items: Array.isArray(b.items)
+        ? b.items.map((it) =>
+            typeof it === "string"
+              ? cleanUiText(it, { preserveNewlines: false })
+              : it
+          )
+        : [],
+    }));
+  }
   if (copy.clinical_summary && typeof copy.clinical_summary === "object") {
     copy.clinical_summary = {
       ...copy.clinical_summary,

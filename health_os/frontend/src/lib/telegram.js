@@ -5,21 +5,32 @@ export function getTelegramWebApp() {
   return null;
 }
 
-export function initTelegramWebApp() {
+export function syncTelegramThemeColors(theme = "light") {
+  const tg = getTelegramWebApp();
+  if (!tg) return;
+  const bg = theme === "dark" ? "#111412" : "#F2F3F0";
+  try {
+    if (typeof tg.setHeaderColor === "function") {
+      tg.setHeaderColor(bg);
+    }
+    if (typeof tg.setBackgroundColor === "function") {
+      tg.setBackgroundColor(bg);
+    }
+  } catch {
+    // Старые клиенты Telegram могут не поддерживать смену цвета шапки
+  }
+}
+
+export function initTelegramWebApp(theme = "light") {
   const tg = getTelegramWebApp();
   if (!tg) return null;
   try {
     tg.ready();
     tg.expand();
-    if (typeof tg.setHeaderColor === "function") {
-      tg.setHeaderColor("#F6F7F9");
-    }
-    if (typeof tg.setBackgroundColor === "function") {
-      tg.setBackgroundColor("#F6F7F9");
-    }
   } catch {
-    // Игнорируем различия старых версий клиентов Telegram
+    // Игнорируем различия версий клиентов
   }
+  syncTelegramThemeColors(theme);
   return tg;
 }
 

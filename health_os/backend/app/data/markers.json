@@ -1,4 +1,51 @@
 {
+  "panels": {
+    "energy_iron": {
+      "ru": "Энергия и железо",
+      "kk": "Энергия және темір",
+      "subtitle_ru": "Запасы железа, гемоглобин, витамины B12 и B9, индексы эритроцитов",
+      "subtitle_kk": "Темір қоры, гемоглобин, B12 мен B9 дәрумендері, эритроцит индекстері",
+      "order": 1,
+      "collapsed_by_default": false,
+      "is_doctor_block": false
+    },
+    "sleep_stress_thyroid": {
+      "ru": "Сон, стресс и щитовидка",
+      "kk": "Ұйқы, стресс және қалқанша без",
+      "subtitle_ru": "Витамин D, магний, утренний кортизол и гормоны щитовидной железы",
+      "subtitle_kk": "D дәрумені, магний, таңертеңгі кортизол және қалқанша без гормондары",
+      "order": 2,
+      "collapsed_by_default": false,
+      "is_doctor_block": false
+    },
+    "metabolism_nutrition": {
+      "ru": "Обмен и питание",
+      "kk": "Зат алмасу және тамақтану",
+      "subtitle_ru": "Глюкоза, HbA1c, инсулин, липидный спектр и мочевая кислота",
+      "subtitle_kk": "Глюкоза, HbA1c, инсулин, липидтік спектр және зәр қышқылы",
+      "order": 3,
+      "collapsed_by_default": false,
+      "is_doctor_block": false
+    },
+    "immunity_recovery": {
+      "ru": "Иммунитет и восстановление",
+      "kk": "Иммунитет және қалпына келу",
+      "subtitle_ru": "Цинк, маркеры воспаления, электролиты и мышечное восстановление",
+      "subtitle_kk": "Мырыш, қабыну маркерлері, электролиттер және бұлшықет қалпына келуі",
+      "order": 4,
+      "collapsed_by_default": false,
+      "is_doctor_block": false
+    },
+    "doctor_checkup": {
+      "ru": "Базовый чекап (для врача)",
+      "kk": "Базалық чекап (дәрігер үшін)",
+      "subtitle_ru": "Печёночные и почечные пробы, белковый обмен и тромбоциты для очного разбора",
+      "subtitle_kk": "Бауыр мен бүйрек сынамалары, ақуыз алмасуы және тромбоциттер",
+      "order": 5,
+      "collapsed_by_default": true,
+      "is_doctor_block": true
+    }
+  },
   "groups": {
     "cbc": {
       "ru": "Общий анализ крови (ОАК)",
@@ -6,13 +53,13 @@
       "order": 1
     },
     "vitamins": {
-      "ru": "Обмен железа и витамины",
-      "kk": "Темір алмасуы және дәрумендер",
+      "ru": "Обмен железа, витамины и минералы",
+      "kk": "Темір алмасуы, дәрумендер мен минералдар",
       "order": 2
     },
     "metabolic": {
-      "ru": "Углеводный обмен",
-      "kk": "Көмірсу алмасуы",
+      "ru": "Углеводный и пуриновый обмен",
+      "kk": "Көмірсу және пурин алмасуы",
       "order": 3
     },
     "liver": {
@@ -21,13 +68,13 @@
       "order": 4
     },
     "kidney": {
-      "ru": "Почки",
-      "kk": "Бүйрек қызметі",
+      "ru": "Почки и электролиты",
+      "kk": "Бүйрек және электролиттер",
       "order": 5
     },
     "protein": {
-      "ru": "Белковый обмен",
-      "kk": "Ақуыз алмасуы",
+      "ru": "Белковый обмен и мышцы",
+      "kk": "Ақуыз алмасуы және бұлшықеттер",
       "order": 6
     },
     "lipids": {
@@ -41,72 +88,20 @@
       "order": 8
     },
     "thyroid": {
-      "ru": "Щитовидная железа",
-      "kk": "Қалқанша без",
+      "ru": "Щитовидная железа и стресс-ось",
+      "kk": "Қалқанша без және стресс осі",
       "order": 9
     }
   },
   "markers": {
-    "HGB": {
-      "unit": "г/л",
-      "unit_kk": "г/л",
-      "kk": "Гемоглобин",
-      "ru": "Гемоглобин",
-      "group": "cbc",
-      "retest_weeks": 6,
-      "norms": { "m": [130, 160, 120, 170], "f": [120, 140, 110, 150] }
-    },
-    "RBC": {
-      "unit": "×10¹²/л",
-      "unit_kk": "×10¹²/л",
-      "kk": "Эритроциттер",
-      "ru": "Эритроциты",
-      "group": "cbc",
-      "retest_weeks": 6,
-      "norms": { "m": [4.3, 5.7, 4.0, 6.1], "f": [3.8, 5.1, 3.5, 5.5] }
-    },
-    "MCV": {
-      "unit": "фл",
-      "unit_kk": "фл",
-      "kk": "Эритроциттердің орташа көлемі (MCV)",
-      "ru": "Средний объём эритроцита (MCV)",
-      "group": "cbc",
-      "retest_weeks": 6,
-      "norms": { "m": [80, 100, 75, 105], "f": [80, 100, 75, 105] }
-    },
-    "WBC": {
-      "unit": "×10⁹/л",
-      "unit_kk": "×10⁹/л",
-      "kk": "Лейкоциттер",
-      "ru": "Лейкоциты",
-      "group": "cbc",
-      "retest_weeks": 2,
-      "norms": { "m": [4.0, 9.0, 3.0, 11.0], "f": [4.0, 9.0, 3.0, 11.0] }
-    },
-    "PLT": {
-      "unit": "×10⁹/л",
-      "unit_kk": "×10⁹/л",
-      "kk": "Тромбоциттер",
-      "ru": "Тромбоциты",
-      "group": "cbc",
-      "retest_weeks": 3,
-      "norms": { "m": [180, 320, 150, 400], "f": [180, 320, 150, 400] }
-    },
-    "ESR": {
-      "unit": "мм/ч",
-      "unit_kk": "мм/сағ",
-      "kk": "ЭТЖ",
-      "ru": "СОЭ",
-      "group": "cbc",
-      "retest_weeks": 2,
-      "norms": { "m": [0, 10, 0, 20], "f": [0, 15, 0, 25] }
-    },
     "FERRITIN": {
       "unit": "мкг/л",
       "unit_kk": "мкг/л",
       "kk": "Ферритин",
       "ru": "Ферритин",
       "group": "vitamins",
+      "panel": "energy_iron",
+      "coach_role": "lifestyle",
       "retest_weeks": 8,
       "norms": { "m": [30, 300, 15, 400], "f": [30, 150, 15, 200] }
     },
@@ -116,17 +111,21 @@
       "kk": "Сарысулық темір",
       "ru": "Сывороточное железо",
       "group": "vitamins",
+      "panel": "energy_iron",
+      "coach_role": "lifestyle",
       "retest_weeks": 6,
       "norms": { "m": [11.6, 31.3, 9.0, 35.0], "f": [9.0, 30.4, 7.0, 34.0] }
     },
-    "VITD": {
-      "unit": "нг/мл",
-      "unit_kk": "нг/мл",
-      "kk": "D дәрумені (25-OH)",
-      "ru": "Витамин D (25-OH)",
-      "group": "vitamins",
-      "retest_weeks": 12,
-      "norms": { "m": [30, 100, 20, 100], "f": [30, 100, 20, 100] }
+    "HGB": {
+      "unit": "г/л",
+      "unit_kk": "г/л",
+      "kk": "Гемоглобин",
+      "ru": "Гемоглобин",
+      "group": "cbc",
+      "panel": "energy_iron",
+      "coach_role": "lifestyle",
+      "retest_weeks": 6,
+      "norms": { "m": [130, 160, 120, 170], "f": [120, 140, 110, 150] }
     },
     "VITB12": {
       "unit": "пг/мл",
@@ -134,6 +133,8 @@
       "kk": "B12 дәрумені",
       "ru": "Витамин B12",
       "group": "vitamins",
+      "panel": "energy_iron",
+      "coach_role": "lifestyle",
       "retest_weeks": 8,
       "norms": { "m": [190, 900, 150, 1100], "f": [190, 900, 150, 1100] }
     },
@@ -143,143 +144,65 @@
       "kk": "Фолий қышқылы (B9)",
       "ru": "Фолиевая кислота (B9)",
       "group": "vitamins",
+      "panel": "energy_iron",
+      "coach_role": "lifestyle",
       "retest_weeks": 8,
       "norms": { "m": [3.1, 20.5, 2.0, 25.0], "f": [3.1, 20.5, 2.0, 25.0] }
     },
-    "GLU": {
-      "unit": "ммоль/л",
-      "unit_kk": "ммоль/л",
-      "kk": "Глюкоза",
-      "ru": "Глюкоза",
-      "group": "metabolic",
-      "retest_weeks": 4,
-      "norms": { "m": [3.9, 5.5, 3.3, 6.9], "f": [3.9, 5.5, 3.3, 6.9] }
-    },
-    "HBA1C": {
-      "unit": "%",
-      "unit_kk": "%",
-      "kk": "Гликирленген гемоглобин (HbA1c)",
-      "ru": "Гликированный гемоглобин (HbA1c)",
-      "group": "metabolic",
-      "retest_weeks": 12,
-      "norms": { "m": [4.0, 5.6, 3.8, 6.4], "f": [4.0, 5.6, 3.8, 6.4] }
-    },
-    "ALT": {
-      "unit": "Ед/л",
-      "unit_kk": "Бірл/л",
-      "kk": "АЛТ",
-      "ru": "АЛТ",
-      "group": "liver",
-      "retest_weeks": 4,
-      "norms": { "m": [0, 41, 0, 80], "f": [0, 33, 0, 66] }
-    },
-    "AST": {
-      "unit": "Ед/л",
-      "unit_kk": "Бірл/л",
-      "kk": "АСТ",
-      "ru": "АСТ",
-      "group": "liver",
-      "retest_weeks": 4,
-      "norms": { "m": [0, 40, 0, 80], "f": [0, 32, 0, 64] }
-    },
-    "TBIL": {
-      "unit": "мкмоль/л",
-      "unit_kk": "мкмоль/л",
-      "kk": "Жалпы билирубин",
-      "ru": "Общий билирубин",
-      "group": "liver",
-      "retest_weeks": 4,
-      "norms": { "m": [3.4, 20.5, 2.0, 34.0], "f": [3.4, 20.5, 2.0, 34.0] }
-    },
-    "DBIL": {
-      "unit": "мкмоль/л",
-      "unit_kk": "мкмоль/л",
-      "kk": "Тікелей билирубин",
-      "ru": "Прямой билирубин",
-      "group": "liver",
-      "retest_weeks": 4,
-      "norms": { "m": [0.0, 5.1, 0.0, 8.5], "f": [0.0, 5.1, 0.0, 8.5] }
-    },
-    "CREAT": {
-      "unit": "мкмоль/л",
-      "unit_kk": "мкмоль/л",
-      "kk": "Креатинин",
-      "ru": "Креатинин",
-      "group": "kidney",
-      "retest_weeks": 4,
-      "norms": { "m": [62, 106, 53, 130], "f": [44, 80, 38, 105] }
-    },
-    "UREA": {
-      "unit": "ммоль/л",
-      "unit_kk": "ммоль/л",
-      "kk": "Мочевина",
-      "ru": "Мочевина",
-      "group": "kidney",
-      "retest_weeks": 4,
-      "norms": { "m": [2.5, 8.3, 2.0, 11.0], "f": [2.5, 8.3, 2.0, 11.0] }
-    },
-    "TP": {
-      "unit": "г/л",
-      "unit_kk": "г/л",
-      "kk": "Жалпы ақуыз",
-      "ru": "Общий белок",
-      "group": "protein",
+    "RBC": {
+      "unit": "×10¹²/л",
+      "unit_kk": "×10¹²/л",
+      "kk": "Эритроциттер",
+      "ru": "Эритроциты",
+      "group": "cbc",
+      "panel": "energy_iron",
+      "coach_role": "clinical_only",
       "retest_weeks": 6,
-      "norms": { "m": [64, 83, 58, 88], "f": [64, 83, 58, 88] }
+      "norms": { "m": [4.3, 5.7, 4.0, 6.1], "f": [3.8, 5.1, 3.5, 5.5] }
     },
-    "ALB": {
-      "unit": "г/л",
-      "unit_kk": "г/л",
-      "kk": "Альбумин",
-      "ru": "Альбумин",
-      "group": "protein",
+    "MCV": {
+      "unit": "фл",
+      "unit_kk": "фл",
+      "kk": "Эритроциттердің орташа көлемі (MCV)",
+      "ru": "Средний объём эритроцита (MCV)",
+      "group": "cbc",
+      "panel": "energy_iron",
+      "coach_role": "clinical_only",
       "retest_weeks": 6,
-      "norms": { "m": [35, 52, 30, 55], "f": [35, 52, 30, 55] }
+      "norms": { "m": [80, 100, 75, 105], "f": [80, 100, 75, 105] }
     },
-    "CHOL": {
+    "VITD": {
+      "unit": "нг/мл",
+      "unit_kk": "нг/мл",
+      "kk": "D дәрумені (25-OH)",
+      "ru": "Витамин D (25-OH)",
+      "group": "vitamins",
+      "panel": "sleep_stress_thyroid",
+      "coach_role": "lifestyle",
+      "retest_weeks": 12,
+      "norms": { "m": [30, 100, 20, 100], "f": [30, 100, 20, 100] }
+    },
+    "MG": {
       "unit": "ммоль/л",
       "unit_kk": "ммоль/л",
-      "kk": "Жалпы холестерин",
-      "ru": "Общий холестерин",
-      "group": "lipids",
-      "retest_weeks": 12,
-      "norms": { "m": [3.0, 5.2, 2.5, 6.2], "f": [3.0, 5.2, 2.5, 6.2] }
+      "kk": "Магний",
+      "ru": "Магний",
+      "group": "vitamins",
+      "panel": "sleep_stress_thyroid",
+      "coach_role": "lifestyle",
+      "retest_weeks": 6,
+      "norms": { "m": [0.66, 1.07, 0.55, 1.2], "f": [0.66, 1.07, 0.55, 1.2] }
     },
-    "LDL": {
-      "unit": "ммоль/л",
-      "unit_kk": "ммоль/л",
-      "kk": "ТТЛП (жаман холестерин)",
-      "ru": "ЛПНП («плохой» холестерин)",
-      "group": "lipids",
-      "retest_weeks": 12,
-      "norms": { "m": [0.0, 3.0, 0.0, 4.1], "f": [0.0, 3.0, 0.0, 4.1] }
-    },
-    "HDL": {
-      "unit": "ммоль/л",
-      "unit_kk": "ммоль/л",
-      "kk": "ЖТЛП (жақсы холестерин)",
-      "ru": "ЛПВП («хороший» холестерин)",
-      "group": "lipids",
-      "retest_weeks": 12,
-      "norms": { "m": [1.0, 2.2, 0.9, 2.6], "f": [1.2, 2.7, 1.0, 3.0] }
-    },
-    "TG": {
-      "unit": "ммоль/л",
-      "unit_kk": "ммоль/л",
-      "kk": "Триглицеридтер",
-      "ru": "Триглицериды",
-      "group": "lipids",
-      "retest_weeks": 12,
-      "norms": { "m": [0.0, 1.7, 0.0, 2.25], "f": [0.0, 1.7, 0.0, 2.25] }
-    },
-    "CRP": {
-      "unit": "мг/л",
-      "unit_kk": "мг/л",
-      "kk": "С-реактивті ақуыз (СРА)",
-      "ru": "С-реактивный белок (СРБ)",
-      "group": "inflam",
-      "retest_weeks": 2,
-      "norms": { "m": [0.0, 5.0, 0.0, 10.0], "f": [0.0, 5.0, 0.0, 10.0] }
+    "CORT": {
+      "unit": "нмоль/л",
+      "unit_kk": "нмоль/л",
+      "kk": "Кортизол (таңертеңгі)",
+      "ru": "Кортизол (утренний)",
+      "group": "thyroid",
+      "panel": "sleep_stress_thyroid",
+      "coach_role": "lifestyle",
+      "retest_weeks": 4,
+      "norms": { "m": [140, 600, 100, 700], "f": [140, 600, 100, 700] }
     },
     "TSH": {
       "unit": "мкМЕ/мл",
@@ -287,6 +210,8 @@
       "kk": "ТТГ (тиреотропты гормон)",
       "ru": "ТТГ (тиреотропный гормон)",
       "group": "thyroid",
+      "panel": "sleep_stress_thyroid",
+      "coach_role": "clinical_only",
       "retest_weeks": 8,
       "norms": { "m": [0.4, 4.0, 0.2, 6.0], "f": [0.4, 4.0, 0.2, 6.0] }
     },
@@ -296,8 +221,285 @@
       "kk": "Бос Т4",
       "ru": "Свободный Т4",
       "group": "thyroid",
+      "panel": "sleep_stress_thyroid",
+      "coach_role": "clinical_only",
       "retest_weeks": 8,
       "norms": { "m": [10.0, 22.0, 8.5, 26.0], "f": [10.0, 22.0, 8.5, 26.0] }
+    },
+    "FT3": {
+      "unit": "пмоль/л",
+      "unit_kk": "пмоль/л",
+      "kk": "Бос Т3",
+      "ru": "Свободный Т3",
+      "group": "thyroid",
+      "panel": "sleep_stress_thyroid",
+      "coach_role": "clinical_only",
+      "retest_weeks": 8,
+      "norms": { "m": [3.1, 6.8, 2.5, 8.0], "f": [3.1, 6.8, 2.5, 8.0] }
+    },
+    "GLU": {
+      "unit": "ммоль/л",
+      "unit_kk": "ммоль/л",
+      "kk": "Глюкоза",
+      "ru": "Глюкоза",
+      "group": "metabolic",
+      "panel": "metabolism_nutrition",
+      "coach_role": "lifestyle",
+      "retest_weeks": 4,
+      "norms": { "m": [3.9, 5.5, 3.3, 6.9], "f": [3.9, 5.5, 3.3, 6.9] }
+    },
+    "HBA1C": {
+      "unit": "%",
+      "unit_kk": "%",
+      "kk": "Гликирленген гемоглобин (HbA1c)",
+      "ru": "Гликированный гемоглобин (HbA1c)",
+      "group": "metabolic",
+      "panel": "metabolism_nutrition",
+      "coach_role": "lifestyle",
+      "retest_weeks": 12,
+      "norms": { "m": [4.0, 5.6, 3.8, 6.4], "f": [4.0, 5.6, 3.8, 6.4] }
+    },
+    "INS": {
+      "unit": "мкМЕ/мл",
+      "unit_kk": "мкХБ/мл",
+      "kk": "Инсулин",
+      "ru": "Инсулин",
+      "group": "metabolic",
+      "panel": "metabolism_nutrition",
+      "coach_role": "lifestyle",
+      "retest_weeks": 8,
+      "norms": { "m": [2.6, 24.9, 1.9, 30.0], "f": [2.6, 24.9, 1.9, 30.0] }
+    },
+    "CHOL": {
+      "unit": "ммоль/л",
+      "unit_kk": "ммоль/л",
+      "kk": "Жалпы холестерин",
+      "ru": "Общий холестерин",
+      "group": "lipids",
+      "panel": "metabolism_nutrition",
+      "coach_role": "lifestyle",
+      "retest_weeks": 12,
+      "norms": { "m": [3.0, 5.2, 2.5, 6.2], "f": [3.0, 5.2, 2.5, 6.2] }
+    },
+    "LDL": {
+      "unit": "ммоль/л",
+      "unit_kk": "ммоль/л",
+      "kk": "ТТЛП (тығыздығы төмен липопротеидтер)",
+      "ru": "ЛПНП (липопротеины низкой плотности)",
+      "group": "lipids",
+      "panel": "metabolism_nutrition",
+      "coach_role": "lifestyle",
+      "retest_weeks": 12,
+      "norms": { "m": [0.0, 3.0, 0.0, 4.1], "f": [0.0, 3.0, 0.0, 4.1] }
+    },
+    "HDL": {
+      "unit": "ммоль/л",
+      "unit_kk": "ммоль/л",
+      "kk": "ЖТЛП (тығыздығы жоғары липопротеидтер)",
+      "ru": "ЛПВП (липопротеины высокой плотности)",
+      "group": "lipids",
+      "panel": "metabolism_nutrition",
+      "coach_role": "lifestyle",
+      "retest_weeks": 12,
+      "norms": { "m": [1.0, 2.2, 0.9, 2.6], "f": [1.2, 2.7, 1.0, 3.0] }
+    },
+    "TG": {
+      "unit": "ммоль/л",
+      "unit_kk": "ммоль/л",
+      "kk": "Триглицеридтер",
+      "ru": "Триглицериды",
+      "group": "lipids",
+      "panel": "metabolism_nutrition",
+      "coach_role": "lifestyle",
+      "retest_weeks": 12,
+      "norms": { "m": [0.0, 1.7, 0.0, 2.25], "f": [0.0, 1.7, 0.0, 2.25] }
+    },
+    "UA": {
+      "unit": "мкмоль/л",
+      "unit_kk": "мкмоль/л",
+      "kk": "Зәр қышқылы",
+      "ru": "Мочевая кислота",
+      "group": "metabolic",
+      "panel": "metabolism_nutrition",
+      "coach_role": "lifestyle",
+      "retest_weeks": 6,
+      "norms": { "m": [202, 416, 160, 480], "f": [143, 339, 120, 400] }
+    },
+    "ZN": {
+      "unit": "мкмоль/л",
+      "unit_kk": "мкмоль/л",
+      "kk": "Мырыш (цинк)",
+      "ru": "Цинк",
+      "group": "vitamins",
+      "panel": "immunity_recovery",
+      "coach_role": "lifestyle",
+      "retest_weeks": 8,
+      "norms": { "m": [10.7, 18.4, 8.5, 22.0], "f": [10.7, 18.4, 8.5, 22.0] }
+    },
+    "CRP": {
+      "unit": "мг/л",
+      "unit_kk": "мг/л",
+      "kk": "С-реактивті ақуыз (СРА)",
+      "ru": "С-реактивный белок (СРБ)",
+      "group": "inflam",
+      "panel": "immunity_recovery",
+      "coach_role": "clinical_only",
+      "retest_weeks": 2,
+      "norms": { "m": [0.0, 5.0, 0.0, 10.0], "f": [0.0, 5.0, 0.0, 10.0] }
+    },
+    "WBC": {
+      "unit": "×10⁹/л",
+      "unit_kk": "×10⁹/л",
+      "kk": "Лейкоциттер",
+      "ru": "Лейкоциты",
+      "group": "cbc",
+      "panel": "immunity_recovery",
+      "coach_role": "clinical_only",
+      "retest_weeks": 2,
+      "norms": { "m": [4.0, 9.0, 3.0, 11.0], "f": [4.0, 9.0, 3.0, 11.0] }
+    },
+    "ESR": {
+      "unit": "мм/ч",
+      "unit_kk": "мм/сағ",
+      "kk": "ЭТЖ",
+      "ru": "СОЭ",
+      "group": "cbc",
+      "panel": "immunity_recovery",
+      "coach_role": "clinical_only",
+      "retest_weeks": 2,
+      "norms": { "m": [0, 10, 0, 20], "f": [0, 15, 0, 25] }
+    },
+    "K": {
+      "unit": "ммоль/л",
+      "unit_kk": "ммоль/л",
+      "kk": "Калий",
+      "ru": "Калий",
+      "group": "kidney",
+      "panel": "immunity_recovery",
+      "coach_role": "lifestyle",
+      "retest_weeks": 4,
+      "norms": { "m": [3.5, 5.1, 3.2, 5.5], "f": [3.5, 5.1, 3.2, 5.5] }
+    },
+    "NA": {
+      "unit": "ммоль/л",
+      "unit_kk": "ммоль/л",
+      "kk": "Натрий",
+      "ru": "Натрий",
+      "group": "kidney",
+      "panel": "immunity_recovery",
+      "coach_role": "lifestyle",
+      "retest_weeks": 4,
+      "norms": { "m": [136, 145, 132, 149], "f": [136, 145, 132, 149] }
+    },
+    "CK": {
+      "unit": "Ед/л",
+      "unit_kk": "Бірл/л",
+      "kk": "Креатинкиназа (КФК)",
+      "ru": "Креатинкиназа (КФК)",
+      "group": "protein",
+      "panel": "immunity_recovery",
+      "coach_role": "lifestyle",
+      "retest_weeks": 4,
+      "norms": { "m": [39, 308, 24, 450], "f": [26, 192, 20, 300] }
+    },
+    "ALT": {
+      "unit": "Ед/л",
+      "unit_kk": "Бірл/л",
+      "kk": "АЛТ",
+      "ru": "АЛТ",
+      "group": "liver",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 4,
+      "norms": { "m": [0, 41, 0, 80], "f": [0, 33, 0, 66] }
+    },
+    "AST": {
+      "unit": "Ед/л",
+      "unit_kk": "Бірл/л",
+      "kk": "АСТ",
+      "ru": "АСТ",
+      "group": "liver",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 4,
+      "norms": { "m": [0, 40, 0, 80], "f": [0, 32, 0, 64] }
+    },
+    "TBIL": {
+      "unit": "мкмоль/л",
+      "unit_kk": "мкмоль/л",
+      "kk": "Жалпы билирубин",
+      "ru": "Общий билирубин",
+      "group": "liver",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 4,
+      "norms": { "m": [3.4, 20.5, 2.0, 34.0], "f": [3.4, 20.5, 2.0, 34.0] }
+    },
+    "DBIL": {
+      "unit": "мкмоль/л",
+      "unit_kk": "мкмоль/л",
+      "kk": "Тікелей билирубин",
+      "ru": "Прямой билирубин",
+      "group": "liver",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 4,
+      "norms": { "m": [0.0, 5.1, 0.0, 8.5], "f": [0.0, 5.1, 0.0, 8.5] }
+    },
+    "CREAT": {
+      "unit": "мкмоль/л",
+      "unit_kk": "мкмоль/л",
+      "kk": "Креатинин",
+      "ru": "Креатинин",
+      "group": "kidney",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 4,
+      "norms": { "m": [62, 106, 53, 130], "f": [44, 80, 38, 105] }
+    },
+    "UREA": {
+      "unit": "ммоль/л",
+      "unit_kk": "ммоль/л",
+      "kk": "Мочевина",
+      "ru": "Мочевина",
+      "group": "kidney",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 4,
+      "norms": { "m": [2.5, 8.3, 2.0, 11.0], "f": [2.5, 8.3, 2.0, 11.0] }
+    },
+    "TP": {
+      "unit": "г/л",
+      "unit_kk": "г/л",
+      "kk": "Жалпы ақуыз",
+      "ru": "Общий белок",
+      "group": "protein",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 6,
+      "norms": { "m": [64, 83, 58, 88], "f": [64, 83, 58, 88] }
+    },
+    "ALB": {
+      "unit": "г/л",
+      "unit_kk": "г/л",
+      "kk": "Альбумин",
+      "ru": "Альбумин",
+      "group": "protein",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 6,
+      "norms": { "m": [35, 52, 30, 55], "f": [35, 52, 30, 55] }
+    },
+    "PLT": {
+      "unit": "×10⁹/л",
+      "unit_kk": "×10⁹/л",
+      "kk": "Тромбоциттер",
+      "ru": "Тромбоциты",
+      "group": "cbc",
+      "panel": "doctor_checkup",
+      "coach_role": "clinical_only",
+      "retest_weeks": 3,
+      "norms": { "m": [180, 320, 150, 400], "f": [180, 320, 150, 400] }
     }
   }
 }

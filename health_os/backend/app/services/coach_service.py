@@ -13,6 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import CoachMessage, DailyCheckin, DoctorOrder, LabResult, User
+from app.services.clinical_markers import (
+    LIFESTYLE_CODES,
+    MARKERS,
+    marker_coach_role,
+    marker_direction,
+    marker_name,
+    marker_status_code,
+    marker_unit,
+    normalize_gender,
+)
 from app.services.health_logic import local_today
 from app.services.ml_service import extract_features_from_history, predict_deficiency_risks
 
@@ -26,6 +36,11 @@ COACH_DISCLAIMER_RU = (
 SEVERE_DOCTOR_NOTE_RU = (
     "При выраженных отклонениях в анализах или сохраняющихся настораживающих симптомах "
     "стоит обсудить показатели на очном приёме у врача."
+)
+
+CLINICAL_ONLY_DOCTOR_NOTE_RU = (
+    "В бланке есть клинические показатели вне референсного коридора, которые не корректируются бытовыми привычками. "
+    "Они вынесены в «Шпаргалку врачу» во вкладке «Анализы» для очного обсуждения со специалистом."
 )
 
 FOOD_CLOSING_PHRASE_RU = (
@@ -82,29 +97,15 @@ CRAVING_BUTTONS = [
 ]
 CRAVING_BY_CODE = {b["code"]: b for b in CRAVING_BUTTONS}
 
-# 8 ключевых маркеров для компактного контекста коуча
-KEY_LAB_NORMS = {
-    "FERRITIN": {"ru": "Ферритин", "unit": "мкг/л", "m": (30.0, 300.0), "f": (30.0, 150.0)},
-    "HGB": {"ru": "Гемоглобин", "unit": "г/л", "m": (130.0, 160.0), "f": (120.0, 140.0)},
-    "VITD": {"ru": "Витамин D", "unit": "нг/мл", "m": (30.0, 100.0), "f": (30.0, 100.0)},
-    "GLU": {"ru": "Глюкоза", "unit": "ммоль/л", "m": (3.9, 5.5), "f": (3.9, 5.5)},
-    "HBA1C": {"ru": "HbA1c", "unit": "%", "m": (4.0, 5.6), "f": (4.0, 5.6)},
-    "CHOL": {"ru": "Холестерин", "unit": "ммоль/л", "m": (3.0, 5.2), "f": (3.0, 5.2)},
-    "LDL": {"ru": "ЛПНП", "unit": "ммоль/л", "m": (0.0, 3.0), "f": (0.0, 3.0)},
-    "TSH": {"ru": "ТТГ", "unit": "мкМЕ/мл", "m": (0.4, 4.0), "f": (0.4, 4.0)},
-}
-
-# Пороги серьёзных отклонений, при которых уместно спокойное упоминание врача
-SEVERE_LAB_BOUNDS = {
-    "FERRITIN": (10.0, 400.0),
-    "HGB": (95.0, 180.0),
-    "VITD": (12.0, 120.0),
-    "GLU": (3.3, 7.0),
-    "HBA1C": (3.5, 6.5),
-    "CHOL": (2.5, 7.5),
-    "LDL": (0.0, 4.9),
-    "TSH": (0.1, 10.0),
-}
+# Маркеры роли clinical_only, которые ЗАПРЕЩЕНО корректировать бытовыми советами или диетой в Коуче
+CLINICAL_ONLY_LEAK_RE = re.compile(
+    r"\b(?:алт|аст|alt|ast|аланинаминотрансфераз\w*|аспартатаминотрансфераз\w*|"
+    r"билирубин\w*|tbil|dbil|креатинин\w*|creat|мочевин\w*|urea|"
+    r"тромбоцит\w*|plt|эритроцит\w*|rbc|mcv|лейкоцит\w*|wbc|соэ|этж|esr|"
+    r"срб|сра|с-реактив\w+|crp|ттг|tsh|тиреотроп\w+|"
+    r"(?:свободн\w+|св\.?|бос)\s*[тt][34]|ft[34]|альбумин\w*|alb)\b",
+    re.IGNORECASE,
+)
 
 # Детерминированный триаж жизнеугрожающих состояний ДО вызова LLM (103 / 112 / 111 РК)
 PHYSICAL_EMERG_RE = re.compile(
@@ -174,7 +175,9 @@ HEALTH_DOMAIN_RE = re.compile(
     r"морков\w*|капуст\w*|перец|перц\w*|орех\w*|грецк\w*|семечк\w*|лаваш\w*|какао|холодильник\w*|под\s+рукой|"
     r"спин\w*|шея|шеи|шее|плеч\w*|поясниц\w*|осанк\w*|затек\w*|затёк\w*|зажим\w*|скован\w*|мышц\w*|сустав\w*|сижу|сидяч\w*|"
     r"разминк\w*|растяжк\w*|упражнен\w*|движен\w*|активност\w*|прогулк\w*|шаг\w*|зарядк\w*|трениров\w*|"
-    r"болит|болят|боль\w*|голов\w*|анализ\w*|ферритин\w*|гемоглобин\w*|витамин\w*|глюкоз\w*|холестерин\w*|ттг|желез\w*",
+    r"болит|болят|боль\w*|голов\w*|анализ\w*|ферритин\w*|гемоглобин\w*|витамин\w*|магни\w*|кортизол\w*|цинк\w*|"
+    r"фолиев\w*|инсулин\w*|глюкоз\w*|холестерин\w*|мочев\w+|кали\w*|натри\w*|креатинкиназ\w*|кфк|"
+    r"алт|аст|билирубин\w*|креатинин\w*|лейкоцит\w*|срб|соэ|тромбоцит\w*|ттг|щитовид\w*|желез\w*",
     re.IGNORECASE,
 )
 
@@ -787,17 +790,21 @@ def classify_user_request(user_text: str, craving_code: str | None = None) -> st
     if not cleaned:
         return "wellbeing"
 
-    # 1. Пограничный запрос: «что посмотреть / какой фильм или сериал» + стресс / сон / вечер / усталость
+    # 1. Прямой запрос на коррекцию чисто клинических маркеров (АЛТ, АСТ, ТТГ, лейкоциты и др.)
+    if CLINICAL_ONLY_LEAK_RE.search(cleaned):
+        return "clinical_marker_boundary"
+
+    # 2. Пограничный запрос: «что посмотреть / какой фильм или сериал» + стресс / сон / вечер / усталость
     if SCREEN_MEDIA_RE.search(cleaned) and STRESS_SLEEP_CONTEXT_RE.search(cleaned):
         return "borderline_screen_recovery"
 
-    # 2. Явные посторонние задачи (код, учёба, переводы, финансы, вопросы о модели, фильмы без темы здоровья)
+    # 3. Явные посторонние задачи (код, учёба, переводы, финансы, вопросы о модели, фильмы без темы здоровья)
     if EXPLICIT_OFFTOPIC_TASK_RE.search(cleaned):
         return "off_topic"
     if SCREEN_MEDIA_RE.search(cleaned) and not HEALTH_DOMAIN_RE.search(cleaned):
         return "off_topic"
 
-    # 3. Если вообще нет ни одного маркера здоровья / сна / питания / тела — это оффтоп / болтовня
+    # 4. Если вообще нет ни одного маркера здоровья / сна / питания / тела — это оффтоп / болтовня
     if not HEALTH_DOMAIN_RE.search(cleaned):
         return "off_topic"
 
@@ -823,10 +830,13 @@ def _user_mentioned_movement_or_fatigue(user_text: str) -> bool:
 
 
 def _needs_doctor_referral(user_text: str, compact_context: dict[str, Any]) -> bool:
-    """Врач упоминается ТОЛЬКО при красных флагах симптомов или серьёзных отклонениях в анализах."""
+    """Врач упоминается ТОЛЬКО при красных флагах симптомов, серьёзных отклонениях или clinical_only сдвигах."""
     if RED_FLAG_SYMPTOMS_RE.search(user_text or ""):
         return True
-    return bool(compact_context.get("has_severe_lab_deviation"))
+    return bool(
+        compact_context.get("has_severe_lab_deviation")
+        or compact_context.get("has_clinical_only_deviation")
+    )
 
 
 def check_emergency_triage(text: str) -> dict[str, Any] | None:
@@ -968,51 +978,80 @@ async def build_user_coach_context(db: AsyncSession, user: User) -> dict[str, An
         (
             await db.scalars(
                 select(LabResult)
-                .where(LabResult.user_id == user.id, LabResult.marker_code.in_(list(KEY_LAB_NORMS.keys())))
+                .where(LabResult.user_id == user.id)
                 .order_by(LabResult.taken_at.desc(), LabResult.id.desc())
             )
         ).all()
     )
     latest_labs: dict[str, dict[str, Any]] = {}
+    seen_codes: set[str] = set()
     severe_labs: list[str] = []
-    g_key = "m" if (user.gender or "f").lower() == "m" else "f"
+    clinical_only_deviations_count = 0
+    g_key = normalize_gender(user.gender)
     food_focus_rules: list[str] = []
 
     for row in lab_rows:
         code = row.marker_code
-        if code in latest_labs:
+        if code not in MARKERS or code in seen_codes:
             continue
-        meta = KEY_LAB_NORMS[code]
-        lo, hi = meta[g_key]
-        status = "low" if row.value < lo else ("high" if row.value > hi else "normal")
-        sev_lo, sev_hi = SEVERE_LAB_BOUNDS[code]
-        is_severe = row.value < sev_lo or row.value > sev_hi
+        seen_codes.add(code)
+
+        role = marker_coach_role(code)
+        val = float(row.value)
+        sc = marker_status_code(code, g_key, val)
+
+        # СТРОГАЯ ФИЛЬТРАЦИЯ: маркеры с coach_role == 'clinical_only' НЕ попадают в бытовые советы Коуча
+        if role != "lifestyle":
+            if sc != "green":
+                clinical_only_deviations_count += 1
+            continue
+
+        direction = marker_direction(code, g_key, val)
+        is_severe = sc == "red"
+        ru_name = marker_name(code, "ru")
+        unit_str = marker_unit(code, "ru")
         if is_severe:
-            severe_labs.append(f"{meta['ru']} {row.value} {row.unit or meta['unit']}")
+            severe_labs.append(f"{ru_name} {val:g} {unit_str}")
+
         latest_labs[code] = {
-            "name": meta["ru"],
-            "value": row.value,
-            "unit": row.unit or meta["unit"],
-            "flag": status,
+            "name": ru_name,
+            "value": val,
+            "unit": unit_str,
+            "flag": direction,
             "severe": is_severe,
             "taken_at": row.taken_at,
         }
 
-    if latest_labs.get("FERRITIN", {}).get("flag") == "low" or latest_labs.get("HGB", {}).get("flag") == "low":
+    def _flag(c: str) -> str:
+        return str(latest_labs.get(c, {}).get("flag") or "")
+
+    if any(_flag(c) == "low" for c in ("FERRITIN", "IRON", "HGB", "VITB12", "FOLATE")):
         food_focus_rules.append(
-            "Снижен ферритин/гемоглобин: отдавать приоритет продуктам с железом (мясо, птица, рыба, яйца, гречка, семечки) и витамином C (сладкий перец, капуста, яблоко); не советовать запивать еду крепким чаем или кофе."
+            "Снижены показатели обмена железа или B-витаминов: отдавать приоритет белковым продуктам (мясо, птица, рыба, яйца), гречке, зелени и овощам с витамином C; не советовать запивать еду крепким чаем или кофе."
         )
-    if latest_labs.get("VITD", {}).get("flag") == "low":
+    if _flag("VITD") == "low":
         food_focus_rules.append(
-            "Снижен витамин D: уместны яйца, рыба и обычные молочные продукты без назначения дозировок добавок."
+            "Снижен витамин D: уместны рыба, яйца и обычные молочные продукты плюс дневная прогулка без назначения дозировок добавок."
         )
-    if latest_labs.get("GLU", {}).get("flag") == "high" or latest_labs.get("HBA1C", {}).get("flag") == "high":
+    if _flag("MG") == "low" or _flag("CORT") == "high":
         food_focus_rules.append(
-            "Повышена глюкоза/HbA1c: исключить быстрые сахара, мёд, сиропы, сладкую выпечку и сладкие напитки."
+            "Снижен магний или повышен утренний кортизол: поддерживать спокойный вечерний режим без экранов и включать простые цельные продукты (гречка, несолёные орехи, семечки, зелень)."
         )
-    if latest_labs.get("CHOL", {}).get("flag") == "high" or latest_labs.get("LDL", {}).get("flag") == "high":
+    if any(_flag(c) == "high" for c in ("GLU", "HBA1C", "INS")):
         food_focus_rules.append(
-            "Повышен холестерин/ЛПНП: отдавать приоритет запечённым и отварным блюдам, рыбе, творогу умеренной жирности и овощам вместо жареного."
+            "Повышены глюкоза, HbA1c или инсулин: исключить быстрые сахара, мёд, сиропы, сладкую выпечку и сладкие напитки."
+        )
+    if any(_flag(c) == "high" for c in ("CHOL", "LDL", "TG")) or _flag("HDL") == "low":
+        food_focus_rules.append(
+            "Сдвиг липидного профиля: отдавать приоритет запечённым и отварным блюдам, рыбе, творогу умеренной жирности и свежим овощам вместо жареного."
+        )
+    if _flag("UA") == "high":
+        food_focus_rules.append(
+            "Повышена мочевая кислота: поддерживать питьевой режим чистой водой и избегать сладкой газировки и избытка мясных полуфабрикатов."
+        )
+    if _flag("CK") == "high" or _flag("ZN") == "low" or _flag("K") in {"low", "high"} or _flag("NA") in {"low", "high"}:
+        food_focus_rules.append(
+            "Сдвиг показателей восстановления или электролитов: рекомендовать мягкий режим без силовых перегрузок, достаточную воду и умеренность соли."
         )
 
     fmap = extract_features_from_history(user.age, user.gender, checkins)
@@ -1041,9 +1080,11 @@ async def build_user_coach_context(db: AsyncSession, user: User) -> dict[str, An
         context_badges.append(f"Ограничения: {len(restrictions)}")
     flagged_labs = [f"{v['name']} ({v['flag']})" for v in latest_labs.values() if v["flag"] != "normal"]
     if flagged_labs:
-        context_badges.append("Анализы: " + ", ".join(flagged_labs[:2]))
+        context_badges.append("Анализы (режим): " + ", ".join(flagged_labs[:2]))
     elif latest_labs:
-        context_badges.append(f"Ключевых маркеров: {len(latest_labs)}")
+        context_badges.append(f"Маркеры режима: {len(latest_labs)}")
+    if clinical_only_deviations_count > 0:
+        context_badges.append("Клинические пок.: в шпаргалке врачу")
 
     return {
         "profile": {
@@ -1064,6 +1105,8 @@ async def build_user_coach_context(db: AsyncSession, user: User) -> dict[str, An
         "regular_routines": regular_orders,
         "key_labs": latest_labs,
         "has_severe_lab_deviation": len(severe_labs) > 0,
+        "has_clinical_only_deviation": clinical_only_deviations_count > 0,
+        "clinical_only_deviations_count": clinical_only_deviations_count,
         "severe_labs": severe_labs,
         "food_focus_rules": food_focus_rules,
         "ml_deficiency_risks": ml_compact,
@@ -1075,13 +1118,14 @@ def _build_system_prompt(compact_context: dict[str, Any]) -> str:
     ctx_payload = {
         k: v
         for k, v in compact_context.items()
-        if k not in {"context_badges", "severe_labs"}
+        if k not in {"context_badges", "severe_labs", "clinical_only_deviations_count"}
     }
     ctx_str = json.dumps(ctx_payload, ensure_ascii=False)
     return (
         "Ты — коуч единой системы MedLab Health OS.\n\n"
-        "1. СТРОГИЕ ГРАНИЦЫ ТЕМ:\n"
+        "1. СТРОГИЕ ГРАНИЦЫ ТЕМ И МАРКЕРОВ:\n"
         "- Отвечай ТОЛЬКО по темам здоровья: сон, стресс, питание, физическая активность и общее самочувствие.\n"
+        "- СТРОГО ЗАПРЕЩЕНО пытаться корректировать привычками или диетой клинические показатели (АЛТ, АСТ, билирубин, креатинин, мочевину, тромбоциты, ТТГ, св. Т4, св. Т3, СРБ, лейкоциты, СОЭ) и упоминать их в бытовых советах. В key_labs переданы только показатели образа жизни.\n"
         "- На любые посторонние запросы (код, программирование, фильмы, сериалы, учёба, математика, переводы, светская болтовня) "
         "давай спокойный отказ в 1–2 предложения БЕЗ частичного выполнения задачи и возвращай диалог к темам здоровья. Для оффтопа ставь \"is_off_topic\": true и \"options\": [].\n"
         "- На пограничные запросы (например, «что посмотреть вечером от стресса» или «какой сериал включить перед сном») "
@@ -1351,13 +1395,22 @@ def _build_context_summary(compact_context: dict[str, Any]) -> tuple[list[str], 
     if rc.get("stress_level_1_5") is not None:
         why_parts.append(f"уровень стресса {rc['stress_level_1_5']}/5")
         used_tags.append(f"Стресс {rc['stress_level_1_5']}/5")
-    for code in ("FERRITIN", "VITD", "GLU", "HGB"):
+    for code in LIFESTYLE_CODES:
         if code in labs:
             l_item = labs[code]
-            why_parts.append(f"{l_item['name'].lower()} {l_item['value']} {l_item['unit']}")
-            used_tags.append(f"{l_item['name']}: {l_item['value']} {l_item['unit']}")
-            if len(used_tags) >= 4:
-                break
+            if l_item.get("flag") != "normal":
+                why_parts.append(f"{l_item['name'].lower()} {l_item['value']:g} {l_item['unit']}")
+                used_tags.append(f"{l_item['name']}: {l_item['value']:g} {l_item['unit']}")
+                if len(used_tags) >= 4:
+                    break
+    if len(used_tags) < 3:
+        for code in ("FERRITIN", "VITD", "MG", "GLU", "HGB"):
+            if code in labs and all(not t.startswith(f"{labs[code]['name']}:") for t in used_tags):
+                l_item = labs[code]
+                why_parts.append(f"{l_item['name'].lower()} {l_item['value']:g} {l_item['unit']}")
+                used_tags.append(f"{l_item['name']}: {l_item['value']:g} {l_item['unit']}")
+                if len(used_tags) >= 4:
+                    break
     if restrictions:
         why_parts.append(f"активное ограничение («{restrictions[0]}»)")
         used_tags.append(f"Ограничение: {restrictions[0][:34]}")
@@ -1377,6 +1430,22 @@ def _build_deterministic_offtopic_reply() -> dict[str, Any]:
         "context_used": [],
         "options": [],
         "follow_up": "",
+    }
+
+
+def _build_clinical_marker_boundary_reply() -> dict[str, Any]:
+    """Спокойный ответ при попытке запросить бытовую коррекцию clinical_only маркеров (АЛТ, АСТ, ТТГ, лейкоциты и др.)."""
+    return {
+        "is_emergency": False,
+        "is_off_topic": False,
+        "topic": "wellbeing",
+        "understood": "Клинические показатели печени, почек, щитовидной железы и воспаления не корректируются подбором бытовых перекусов или домашних упражнений.",
+        "why_context": "Такие маркеры оцениваются только врачом вместе с осмотром и жалобами, поэтому система относит их в «Шпаргалку врачу» во вкладке «Анализы».",
+        "context_used": ["Граница клинических маркеров"],
+        "options": [],
+        "suggestions": [],
+        "follow_up": "Откройте «Шпаргалку врачу» во вкладке «Анализы», чтобы подготовить сводку результатов и вопросы к приёму.",
+        "disclaimer": CLINICAL_ONLY_DOCTOR_NOTE_RU,
     }
 
 
@@ -1627,6 +1696,10 @@ def sanitize_coach_payload(
 
         combo = f"{title} {desc}".lower()
 
+        # Жёсткий фильтр: clinical_only маркеры никогда не попадают в карточки бытовых советов
+        if CLINICAL_ONLY_LEAK_RE.search(combo):
+            continue
+
         # В пограничных запросах про вечерний стресс запрещены фильмы и сериалы
         if intent == "borderline_screen_recovery" and MOVIE_WORDS_RE.search(combo):
             continue
@@ -1740,6 +1813,12 @@ def sanitize_coach_payload(
     understood = _clean_tone(raw_payload.get("understood"), allow_doctor=allow_doctor)
     why_context = _clean_tone(raw_payload.get("why_context"), allow_doctor=allow_doctor)
 
+    # Убираем любые случайные упоминания clinical_only маркеров (АЛТ, АСТ, ТТГ, лейкоциты и др.) из бытовых текстов
+    if CLINICAL_ONLY_LEAK_RE.search(understood):
+        understood = ""
+    if CLINICAL_ONLY_LEAK_RE.search(why_context):
+        why_context = ""
+
     if intent == "borderline_screen_recovery" and MOVIE_WORDS_RE.search(f"{understood} {why_context}"):
         # Оставляем упоминание фильмов только в отрицательном ключе («подбирать фильмы не буду»), убирая советы смотреть кино
         if not any(neg in understood.lower() for neg in ("не буду", "не стоит", "не снижают", "не снимают", "мешают")):
@@ -1764,16 +1843,21 @@ def sanitize_coach_payload(
     ctx_used_clean = [
         _clean_tone(x, allow_doctor=allow_doctor)
         for x in ctx_used[:5]
-        if _clean_tone(x, allow_doctor=allow_doctor)
+        if _clean_tone(x, allow_doctor=allow_doctor) and not CLINICAL_ONLY_LEAK_RE.search(str(x))
     ]
 
     if intent == "nutrition":
         follow_up = FOOD_CLOSING_PHRASE_RU
     else:
         raw_fu = _clean_tone(raw_payload.get("follow_up"), allow_doctor=allow_doctor)
-        follow_up = raw_fu if raw_fu else ""
+        follow_up = raw_fu if (raw_fu and not CLINICAL_ONLY_LEAK_RE.search(raw_fu)) else ""
 
-    disclaimer_out = SEVERE_DOCTOR_NOTE_RU if allow_doctor else ""
+    if compact_context.get("has_clinical_only_deviation"):
+        disclaimer_out = CLINICAL_ONLY_DOCTOR_NOTE_RU
+    elif allow_doctor:
+        disclaimer_out = SEVERE_DOCTOR_NOTE_RU
+    else:
+        disclaimer_out = ""
 
     return {
         "is_emergency": False,
@@ -1816,6 +1900,10 @@ async def generate_coach_reply(
             craving_code=craving_code,
             intent="off_topic",
         )
+
+    # Граница клинических маркеров: не корректируем АЛТ/АСТ/ТТГ/лейкоциты диетой или привычками
+    if intent == "clinical_marker_boundary":
+        return _build_clinical_marker_boundary_reply()
 
     # 3. Сбор компактного контекста из БД и последних реплик диалога
     compact_context = await build_user_coach_context(db, user)
