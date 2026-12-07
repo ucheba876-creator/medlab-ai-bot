@@ -18,17 +18,83 @@ from app.services.clinical_markers import (
     panel_title,
 )
 
-# Библиотека из 9 карточек безопасной активности без шагомера (MAIN_PROJECT.md §2)
+# === Честная экономика XP (Спринт 3 Волна 4: сдержанная шкала + анти-чит) ===
+SPHERE_CHECKIN_XP = 7          # Базовый чек-ин сферы (1 раз в сутки за реальное заполнение)
+ALL_SPHERES_BONUS_XP = 10      # Дневной бонус за заполнение всех 4 сфер (1 раз в сутки)
+FOCUS_SESSION_XP = 12          # Завершённая честная сессия фокуса (>=80% времени, без ухода >20 сек)
+FOCUS_DAILY_LIMIT = 2          # Максимум 2 оплачиваемые XP сессии фокуса в сутки
+COACH_DONE_XP = 8              # Реальный выполненный шаг из рекомендаций Коуча
+COACH_DONE_DAILY_LIMIT = 2     # Строгий лимит: не более 2 шагов Коуча с XP в сутки
+DOCTOR_ORDER_DONE_XP = 6       # Выполнение регулярного назначения врача
+DOCTOR_ORDER_DAILY_LIMIT = 2   # Не более 2 начислений за назначения в сутки
+LABS_SAVED_XP = 15             # Сохранение бланка анализов (не более 1 раза в сутки)
+
+# Настройка «Ритм дня» («Щадящий» / «Стандартный» / «Интенсивный»)
+DAILY_RHYTHMS: dict[str, dict[str, Any]] = {
+    "gentle": {
+        "code": "gentle",
+        "title": "Щадящий",
+        "subtitle": "Мягкое восстановление при усталости, недосыпе или высокой загрузке",
+        "activity_target_minutes": 20,
+        "activity_target_steps": 5000,
+        "water_target_glasses": 5,
+        "sleep_optimal_min": 7.5,
+        "sleep_optimal_max": 9.0,
+        "coach_hint": (
+            "Выбран щадящий ритм дня: предлагай бережное восстановление без интенсивных нагрузок, "
+            "простые быстрые шаги и приоритет отдыха."
+        ),
+    },
+    "standard": {
+        "code": "standard",
+        "title": "Стандартный",
+        "subtitle": "Ровный ежедневный баланс учёбы, работы, движения и отдыха",
+        "activity_target_minutes": 30,
+        "activity_target_steps": 7500,
+        "water_target_glasses": 6,
+        "sleep_optimal_min": 7.0,
+        "sleep_optimal_max": 8.5,
+        "coach_hint": (
+            "Выбран стандартный ритм дня: поддерживай умеренную ежедневную активность "
+            "(около 30 минут движения или 7500 шагов) и стабильный режим сна и питания."
+        ),
+    },
+    "intensive": {
+        "code": "intensive",
+        "title": "Интенсивный",
+        "subtitle": "Регулярные тренировки, высокий тонус и повышенный запрос на восстановление",
+        "activity_target_minutes": 45,
+        "activity_target_steps": 10000,
+        "water_target_glasses": 8,
+        "sleep_optimal_min": 7.5,
+        "sleep_optimal_max": 9.0,
+        "coach_hint": (
+            "Выбран интенсивный ритм дня: учитывай регулярные тренировки (45+ минут движения или 10000 шагов), "
+            "достаточный белок, водный баланс и качественное восстановление мышц и сна."
+        ),
+    },
+}
+
+SLEEP_QUALITY_LABELS = {
+    "refreshed": "Бодро",
+    "normal": "Нормально",
+    "groggy": "Не выспался",
+}
+
+# Библиотека карточек активности и тренировок (от микро-разминки до полноценной тренировки)
 ACTIVITY_LIBRARY = [
-    {"code": "walk_15", "title": "Прогулка на свежем воздухе 15 мин", "minutes": 15, "category": "walk"},
-    {"code": "spine_warmup", "title": "Разминка для грудного отдела спины", "minutes": 10, "category": "spine"},
+    {"code": "eye_posture_break", "title": "Перерыв для осанки и глаз", "minutes": 5, "category": "micro"},
     {"code": "neck_shoulders", "title": "Мягкая разгрузка шеи и плеч", "minutes": 8, "category": "spine"},
+    {"code": "spine_warmup", "title": "Разминка для грудного отдела спины", "minutes": 10, "category": "spine"},
     {"code": "morning_joints", "title": "Утренняя суставная гимнастика", "minutes": 10, "category": "warmup"},
-    {"code": "post_study_stretch", "title": "Растяжка после пар / ноутбука", "minutes": 10, "category": "stretch"},
-    {"code": "evening_walk_20", "title": "Спокойная вечерняя прогулка 20 мин", "minutes": 20, "category": "walk"},
-    {"code": "hips_lower_back", "title": "Мобильность таза и поясницы без рывков", "minutes": 12, "category": "spine"},
-    {"code": "eye_posture_break", "title": "Перерыв для осанки и глаз 5 мин", "minutes": 5, "category": "micro"},
-    {"code": "breathing_stretch", "title": "Дыхательная растяжка перед сном", "minutes": 10, "category": "relax"},
+    {"code": "post_study_stretch", "title": "Растяжка после пар или ноутбука", "minutes": 10, "category": "stretch"},
+    {"code": "breathing_stretch", "title": "Дыхательная растяжка вечером", "minutes": 10, "category": "relax"},
+    {"code": "hips_lower_back", "title": "Мобильность таза и поясницы", "minutes": 12, "category": "spine"},
+    {"code": "walk_15", "title": "Прогулка на свежем воздухе", "minutes": 15, "category": "walk"},
+    {"code": "evening_walk_20", "title": "Спокойная прогулка 20 мин", "minutes": 20, "category": "walk"},
+    {"code": "brisk_walk_30", "title": "Бодрая ходьба 30 мин", "minutes": 30, "category": "walk"},
+    {"code": "home_workout_30", "title": "Домашняя тренировка / ОФП", "minutes": 30, "category": "workout"},
+    {"code": "cardio_strength_45", "title": "Полноценная тренировка 45 мин", "minutes": 45, "category": "workout"},
 ]
 
 # 4 быстрых пресета таймера фокуса (MAIN_PROJECT.md §2, §6)
@@ -60,11 +126,20 @@ FOCUS_PRESETS = {
 }
 
 MILESTONE_BADGES = [
-    {"days": 3, "code": "streak_3", "title": "3 дня в ритме"},
-    {"days": 7, "code": "streak_7", "title": "Неделя заботы о себе"},
-    {"days": 14, "code": "streak_14", "title": "2 недели устойчивости"},
-    {"days": 30, "code": "streak_30", "title": "Месяц привычки"},
+    {"days": 3, "code": "streak_3", "icon": "spark", "title": "3 дня подряд", "subtitle": "Начало серии"},
+    {"days": 7, "code": "streak_7", "icon": "shield", "title": "7 дней подряд", "subtitle": "Неделя в ритме"},
+    {"days": 14, "code": "streak_14", "icon": "star", "title": "14 дней подряд", "subtitle": "Две недели"},
+    {"days": 30, "code": "streak_30", "icon": "crown", "title": "30 дней подряд", "subtitle": "Месяц привычки"},
 ]
+
+
+def normalize_daily_rhythm(code: str | None) -> str:
+    cleaned = (code or "").strip().lower()
+    return cleaned if cleaned in DAILY_RHYTHMS else "standard"
+
+
+def get_rhythm_meta(code: str | None) -> dict[str, Any]:
+    return dict(DAILY_RHYTHMS[normalize_daily_rhythm(code)])
 
 
 def local_today(tz_name: str = "Asia/Almaty") -> date:
@@ -140,7 +215,7 @@ def build_lifestyle_lab_focus(
         elif "UA" in lipid_hits and len(lipid_hits) == 1:
             hint = "поддержите спокойный питьевой режим чистой водой без сладкой газировки"
         else:
-            hint = "отдайте приоритет запечённым или отварным блюдам и овощам вместо жареного"
+            hint = "отдайте приоритет запечённым блюдам, рыбе и свежим овощам вместо фритюра"
         return {
             "panel": "metabolism_nutrition",
             "panel_title": panel_title("metabolism_nutrition", "ru"),
@@ -165,7 +240,6 @@ def build_lifestyle_lab_focus(
             "hint": hint,
         }
 
-    # Если есть редкое отклонение вверх в прочих lifestyle-маркерах (например, высокий HGB/IRON)
     other_lifestyle = [c for c in LIFESTYLE_CODES if is_dev(c)]
     if other_lifestyle:
         first = other_lifestyle[0]
@@ -185,18 +259,28 @@ def compute_rings_and_index(
     checkin: DailyCheckin | None,
     breathing_done_today: bool = False,
     lifestyle_lab_focus: dict[str, Any] | None = None,
+    daily_rhythm: str | None = "standard",
 ) -> dict:
-    """Прозрачная формула 4 колец (0..100), Индекса здоровья и «Фокуса дня»."""
+    """Прозрачная формула 4 колец (0..100), Индекса здоровья и «Фокуса дня» с учётом daily_rhythm."""
+    rhythm = get_rhythm_meta(daily_rhythm)
+    target_min = int(rhythm["activity_target_minutes"])
+    target_steps = int(rhythm["activity_target_steps"])
+    water_target = int(rhythm["water_target_glasses"])
+
     lab_hint = lifestyle_lab_focus["hint"] if lifestyle_lab_focus else ""
     lab_label = lifestyle_lab_focus["markers_label"] if lifestyle_lab_focus else ""
 
     if not checkin:
         if lifestyle_lab_focus:
             goal = (
-                f"Отметьте сон и самочувствие за минуту, а с учётом анализов ({lab_label}) сегодня {lab_hint}."
+                f"Отметьте сон и самочувствие за полминуты, а с учётом анализов ({lab_label}) сегодня {lab_hint}."
             )
         else:
-            goal = "Начните с короткой отметки сна и самочувствия — это займёт меньше минуты."
+            goal = (
+                f"Ритм «{rhythm['title']}»: ориентир на сегодня — {target_min} мин движения "
+                f"(или {target_steps:,} шагов)".replace(",", " ")
+                + f" и {water_target} ст. воды."
+            )
         return {
             "sleep": 0,
             "stress": 0,
@@ -206,20 +290,25 @@ def compute_rings_and_index(
             "dynamic_goal": goal,
         }
 
-    # 1. Кольцо сна (0..100)
+    # 1. Кольцо сна (0..100): длительность + субъективное самочувствие после сна
     sh = checkin.sleep_hours
+    sq = (getattr(checkin, "sleep_quality", "") or "").strip().lower()
+    quality_mod = 6 if sq == "refreshed" else (-10 if sq == "groggy" else 0)
+
     if sh is None:
-        sleep_ring = 25 if checkin.sleep_bedtime else 0
-    elif 7.0 <= sh <= 8.5:
-        sleep_ring = 100
-    elif 6.5 <= sh < 7.0 or 8.5 < sh <= 9.5:
-        sleep_ring = 85
-    elif 6.0 <= sh < 6.5 or 9.5 < sh <= 10.5:
-        sleep_ring = 70
-    elif 5.0 <= sh < 6.0:
-        sleep_ring = 55
+        sleep_ring = 20 if checkin.sleep_bedtime else 0
     else:
-        sleep_ring = 40
+        if 7.0 <= sh <= 9.0:
+            base_sleep = 95
+        elif 6.5 <= sh < 7.0 or 9.0 < sh <= 10.0:
+            base_sleep = 82
+        elif 6.0 <= sh < 6.5 or 10.0 < sh <= 11.0:
+            base_sleep = 68
+        elif 5.0 <= sh < 6.0:
+            base_sleep = 52
+        else:
+            base_sleep = 36
+        sleep_ring = max(15, min(100, base_sleep + quality_mod))
 
     # 2. Кольцо стресса / баланса (0..100)
     sl = checkin.stress_level
@@ -247,44 +336,61 @@ def compute_rings_and_index(
             nutrition_ring += 25
         if any(t in heavy_tags for t in tags):
             nutrition_ring = max(40, nutrition_ring - 10)
-        nutrition_ring = min(100, nutrition_ring + min(30, water * 5))
+        water_pts = round(30 * min(1.0, water / max(1, water_target)))
+        nutrition_ring = min(100, nutrition_ring + water_pts)
 
-    # 4. Кольцо активности без шагомера (0..100)
+    # 4. Кольцо активности (0..100): честная пропорция к дневной норме выбранного ритма (минуты + шаги)
     act_min = max(0, int(checkin.activity_minutes or 0))
-    if not checkin.activity_done and act_min == 0:
+    act_steps = max(0, int(getattr(checkin, "activity_steps", 0) or 0))
+    if not checkin.activity_done and act_min == 0 and act_steps == 0:
         activity_ring = 0
-    elif act_min >= 15:
-        activity_ring = 100
-    elif act_min >= 10:
-        activity_ring = 85
     else:
-        activity_ring = 70
+        min_ratio = act_min / max(1, target_min)
+        steps_ratio = act_steps / max(1, target_steps)
+        combined_ratio = min_ratio + steps_ratio
+        if combined_ratio <= 0:
+            activity_ring = 0
+        else:
+            activity_ring = min(100, max(5, round(100 * combined_ratio)))
 
     health_index = round(
         0.30 * sleep_ring + 0.25 * stress_ring + 0.25 * nutrition_ring + 0.20 * activity_ring
     )
 
-    # Динамический бережный «Фокус дня» с мягким учётом lifestyle-анализов
-    if sh is not None and sh < 6.0:
+    # Динамический «Фокус дня» с учётом сна, стресса, выбранного ритма дня и lifestyle-анализов
+    if (sh is not None and sh < 6.0) or sq == "groggy":
         if lifestyle_lab_focus:
             dynamic_goal = (
-                f"Мало сна прошлой ночью — держите щадящий темп и ранний отбой, а с учётом анализов ({lab_label}) {lab_hint}."
+                f"Неполное восстановление после сна — держите бережный темп и ранний отбой, "
+                f"а с учётом анализов ({lab_label}) {lab_hint}."
             )
         else:
-            dynamic_goal = "Мало сна прошлой ночью — сегодня щадящий режим: 5 стаканов воды и ранний отбой без перегрузок."
+            dynamic_goal = (
+                f"После короткого или тяжёлого сна лучше снизить нагрузку: {water_target} ст. воды, "
+                "лёгкая прогулка без перегрузок и отбой пораньше."
+            )
     elif sl is not None and sl >= 4:
         if lifestyle_lab_focus:
             dynamic_goal = (
-                f"Высокая нагрузка сегодня: сделайте 2 минуты спокойного дыхания, а с учётом анализов ({lab_label}) {lab_hint}."
+                f"Высокое напряжение сегодня: сделайте 2 минуты спокойного дыхания, "
+                f"а с учётом анализов ({lab_label}) {lab_hint}."
             )
         else:
-            dynamic_goal = "Высокая нагрузка сегодня: сделайте 2 минуты дыхания и короткую прогулку без телефона."
+            dynamic_goal = "Высокое напряжение сегодня: сделайте 2 минуты дыхания и короткую прогулку без телефона."
     elif lifestyle_lab_focus:
-        dynamic_goal = f"С учётом ваших показателей ({lab_label}) мягкий ориентир на сегодня: {lab_hint}."
-    elif activity_ring == 0:
-        dynamic_goal = "Добавьте 10–15 минут лёгкой разминки или прогулки, чтобы поддержать тонус."
+        dynamic_goal = f"С учётом показателей ({lab_label}) и ритма «{rhythm['title']}»: {lab_hint}."
+    elif activity_ring < 100:
+        rem_min = max(5, round(target_min * (1.0 - activity_ring / 100.0)))
+        steps_fmt = f"{target_steps:,}".replace(",", " ")
+        dynamic_goal = (
+            f"Ритм «{rhythm['title']}»: до закрытия кольца движения осталось около {rem_min} мин активности "
+            f"(дневной ориентир — {target_min} мин или {steps_fmt} шагов)."
+        )
     else:
-        dynamic_goal = "Ровный ритм. Поддержите водный баланс и спокойный вечер без экранов за 20 минут до сна."
+        dynamic_goal = (
+            f"Ритм «{rhythm['title']}» поддержан. Сохраните водный баланс ({water_target} ст.) "
+            "и спокойный вечер без экранов за 20 минут до сна."
+        )
 
     return {
         "sleep": sleep_ring,
@@ -297,49 +403,66 @@ def compute_rings_and_index(
 
 
 def compute_rank(xp_14d: int) -> dict:
-    """Ранг дисциплины по сумме XP за скользящее окно 14 дней (MAIN_PROJECT.md §5)."""
-    if xp_14d >= 450:
-        return {"code": "iron", "title": "Железная дисциплина", "next_threshold": None}
-    if xp_14d >= 250:
-        return {"code": "strong", "title": "Крепкая форма", "next_threshold": 450}
-    if xp_14d >= 100:
-        return {"code": "steady", "title": "Уверенный ритм", "next_threshold": 250}
-    return {"code": "starter", "title": "Старт привычки", "next_threshold": 100}
+    """Уровень регулярности по сумме очков за последние 14 дней (простой человеческий язык)."""
+    if xp_14d >= 350:
+        return {"code": "iron", "title": "Устойчивая привычка", "next_threshold": None}
+    if xp_14d >= 200:
+        return {"code": "strong", "title": "Стабильный ритм", "next_threshold": 350}
+    if xp_14d >= 80:
+        return {"code": "steady", "title": "Регулярный ритм", "next_threshold": 200}
+    return {"code": "starter", "title": "Начало ритма", "next_threshold": 80}
 
 
 def compute_badge_temperature(days_without_marks: int | None) -> dict:
-    """Температура значка без наказаний и слов «срыв/штраф/вина» (MAIN_PROJECT.md §5)."""
+    """Статус регулярности простыми словами без давления и слов «срыв/штраф/вина» (MAIN_PROJECT.md §5)."""
     if days_without_marks is None or days_without_marks >= 14:
         return {
             "status": "cold",
             "days_idle": days_without_marks if days_without_marks is not None else 14,
-            "label": "Значок остыл",
-            "message": "Любая честная отметка сегодня сразу вернёт тепло и запустит серию.",
+            "label": "Давно не заходили",
+            "message": "Любая отметка сегодня обновит баланс дня и запустит серию.",
         }
     if days_without_marks <= 2:
         return {
             "status": "warm",
             "days_idle": days_without_marks,
-            "label": "Тёплый значок",
-            "message": "Привычка в тонусе — продолжайте в комфортном темпе.",
+            "label": "Ритм активен",
+            "message": "Вы заходите регулярно — продолжайте в удобном для себя темпе.",
         }
     if days_without_marks <= 6:
         return {
             "status": "cooling",
             "days_idle": days_without_marks,
-            "label": "Форма остывает",
-            "message": "Форма остывает, вернёмся с лёгкой цели на пару минут.",
+            "label": "Пауза несколько дней",
+            "message": "Не было отметок пару дней — начните с любой одной сферы.",
         }
     return {
         "status": "almost_cold",
         "days_idle": days_without_marks,
-        "label": "Почти остыл",
-        "message": "Сделайте любую короткую отметку, чтобы снова согреть значок.",
+        "label": "Неделя без отметок",
+        "message": "Короткая отметка сна или воды за полминуты вернёт рабочий ритм.",
     }
 
 
+def compute_longest_streak(active_dates: list[str]) -> int:
+    """Находит максимальную непрерывную серию дней за всё время для честной выдачи наград."""
+    if not active_dates:
+        return 0
+    parsed_days = sorted({date.fromisoformat(d) for d in active_dates})
+    best = 1
+    current = 1
+    for idx in range(1, len(parsed_days)):
+        if (parsed_days[idx] - parsed_days[idx - 1]).days == 1:
+            current += 1
+            if current > best:
+                best = current
+        else:
+            current = 1
+    return best
+
+
 def compute_streaks(active_dates_desc: list[str], sleep_ok_dates_desc: list[str], today: date) -> tuple[int, int]:
-    """Считает общий стрик и стрик здорового сна (7–8.5 ч) в локальном поясе пользователя."""
+    """Считает общий стрик и стрик здорового сна (7–9 ч) в локальном поясе пользователя."""
     active_set = set(active_dates_desc)
     sleep_set = set(sleep_ok_dates_desc)
 
@@ -365,7 +488,8 @@ async def award_xp_once_per_day(
     xp_type: str,
     xp_amount: int,
 ) -> int:
-    """Начисляет XP за честную отметку сферы не более 1 раза в сутки по типу."""
+    """Идемпотентно начисляет XP по (user_id, date, type) строго не более 1 раза за локальные сутки."""
+    await db.flush()
     existing = await db.scalar(
         select(XPEvent.id).where(
             XPEvent.user_id == user_id,
@@ -376,13 +500,51 @@ async def award_xp_once_per_day(
     if existing:
         return 0
     db.add(XPEvent(user_id=user_id, date=local_date_str, xp=xp_amount, type=xp_type))
+    await db.flush()
     return xp_amount
+
+
+def is_all_four_spheres_filled(checkin: DailyCheckin | None) -> bool:
+    """Проверяет, что за сегодня реально заполнены все 4 сферы (для дневного бонуса)."""
+    if not checkin:
+        return False
+    sleep_ok = checkin.sleep_hours is not None and float(checkin.sleep_hours) > 0
+    stress_ok = checkin.stress_level is not None
+    try:
+        tags = json.loads(checkin.meals_tags_json or "[]")
+        tags_ok = isinstance(tags, list) and len(tags) > 0
+    except Exception:
+        tags_ok = False
+    nutrition_ok = tags_ok or (checkin.water_glasses or 0) > 0
+    act_min = int(checkin.activity_minutes or 0)
+    act_steps = int(getattr(checkin, "activity_steps", 0) or 0)
+    activity_ok = bool(checkin.activity_done) and (act_min >= 5 or act_steps >= 500)
+    return sleep_ok and stress_ok and nutrition_ok and activity_ok
+
+
+async def maybe_award_all_spheres_bonus(
+    db: AsyncSession,
+    user_id: int,
+    checkin: DailyCheckin | None,
+    local_date_str: str,
+) -> int:
+    """Начисляет бонус за закрытие всех 4 сфер за день не более 1 раза в сутки."""
+    if not is_all_four_spheres_filled(checkin):
+        return 0
+    return await award_xp_once_per_day(
+        db,
+        user_id=user_id,
+        local_date_str=local_date_str,
+        xp_type="all_spheres_bonus",
+        xp_amount=ALL_SPHERES_BONUS_XP,
+    )
 
 
 async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
     today = local_today(user.timezone)
     today_iso = today.isoformat()
     window_start = (today - timedelta(days=13)).isoformat()
+    rhythm_meta = get_rhythm_meta(getattr(user, "daily_rhythm", "standard"))
 
     today_checkin = await db.scalar(
         select(DailyCheckin).where(
@@ -422,6 +584,7 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
         today_checkin,
         breathing_done_today=breathing_done,
         lifestyle_lab_focus=lifestyle_lab_focus,
+        daily_rhythm=rhythm_meta["code"],
     )
 
     xp_14d = int(
@@ -429,6 +592,16 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
             select(func.coalesce(func.sum(XPEvent.xp), 0)).where(
                 XPEvent.user_id == user.id,
                 XPEvent.date >= window_start,
+            )
+        )
+        or 0
+    )
+
+    xp_today = int(
+        await db.scalar(
+            select(func.coalesce(func.sum(XPEvent.xp), 0)).where(
+                XPEvent.user_id == user.id,
+                XPEvent.date == today_iso,
             )
         )
         or 0
@@ -450,10 +623,10 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
     ).all()
 
     all_active_dates = sorted({r[0] for r in checkin_rows} | set(xp_dates), reverse=True)
-    sleep_good_dates = [r[0] for r in checkin_rows if r[1] is not None and 7.0 <= float(r[1]) <= 8.5]
+    sleep_good_dates = [r[0] for r in checkin_rows if r[1] is not None and 7.0 <= float(r[1]) <= 9.0]
 
     streak_days, sleep_streak_days = compute_streaks(all_active_dates, sleep_good_dates, today)
-    max_days = max(streak_days, len(all_active_dates))
+    best_streak_days = max(streak_days, compute_longest_streak(all_active_dates))
 
     if all_active_dates:
         last_date_obj = date.fromisoformat(all_active_dates[0])
@@ -461,10 +634,7 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
     else:
         days_idle = None
 
-    badges = [
-        {**b, "unlocked": max_days >= b["days"]}
-        for b in MILESTONE_BADGES
-    ]
+    badges = [{**b, "unlocked": best_streak_days >= b["days"]} for b in MILESTONE_BADGES]
 
     meals_tags = []
     if today_checkin and today_checkin.meals_tags_json:
@@ -473,21 +643,36 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
         except Exception:
             meals_tags = []
 
+    sleep_quality_code = (getattr(today_checkin, "sleep_quality", "") or "") if today_checkin else ""
+
     return {
         "date": today_iso,
         "timezone": user.timezone,
+        "daily_rhythm": rhythm_meta,
+        "rhythm_options": list(DAILY_RHYTHMS.values()),
         "rings": {
             "sleep": rings["sleep"],
             "stress": rings["stress"],
             "nutrition": rings["nutrition"],
             "activity": rings["activity"],
         },
+        "all_spheres_completed_today": is_all_four_spheres_filled(today_checkin),
         "health_index": rings["health_index"],
         "dynamic_goal": rings["dynamic_goal"],
         "lab_focus": lifestyle_lab_focus,
         "streak_days": streak_days,
+        "best_streak_days": best_streak_days,
         "sleep_streak_days": sleep_streak_days,
         "xp_14d": xp_14d,
+        "xp_today": xp_today,
+        "xp_rules": {
+            "sphere_xp": SPHERE_CHECKIN_XP,
+            "all_spheres_bonus_xp": ALL_SPHERES_BONUS_XP,
+            "focus_xp": FOCUS_SESSION_XP,
+            "focus_daily_limit": FOCUS_DAILY_LIMIT,
+            "coach_xp": COACH_DONE_XP,
+            "coach_daily_limit": COACH_DONE_DAILY_LIMIT,
+        },
         "rank": compute_rank(xp_14d),
         "badge_temperature": compute_badge_temperature(days_idle),
         "badges": badges,
@@ -495,12 +680,15 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
             "sleep_bedtime": today_checkin.sleep_bedtime if today_checkin else None,
             "sleep_waketime": today_checkin.sleep_waketime if today_checkin else None,
             "sleep_hours": today_checkin.sleep_hours if today_checkin else None,
+            "sleep_quality": sleep_quality_code,
+            "sleep_quality_label": SLEEP_QUALITY_LABELS.get(sleep_quality_code, ""),
             "stress_level": today_checkin.stress_level if today_checkin else None,
             "stress_reason": today_checkin.stress_reason if today_checkin else "",
             "meals_tags": meals_tags,
             "water_glasses": today_checkin.water_glasses if today_checkin else 0,
             "activity_done": today_checkin.activity_done if today_checkin else False,
             "activity_minutes": today_checkin.activity_minutes if today_checkin else 0,
+            "activity_steps": int(getattr(today_checkin, "activity_steps", 0) or 0) if today_checkin else 0,
             "activity_title": today_checkin.activity_title if today_checkin else "",
         },
         "activity_library": ACTIVITY_LIBRARY,

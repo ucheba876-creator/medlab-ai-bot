@@ -2,13 +2,18 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import DoctorOrder, User
-from app.services.health_logic import award_xp_once_per_day, local_today
+from app.models import DoctorOrder, User, XPEvent
+from app.services.health_logic import (
+    DOCTOR_ORDER_DAILY_LIMIT,
+    DOCTOR_ORDER_DONE_XP,
+    award_xp_once_per_day,
+    local_today,
+)
 
 router = APIRouter(prefix="/api/orders", tags=["doctor orders"])
 
@@ -101,7 +106,21 @@ async def mark_order_done(
     now_utc = datetime.now(timezone.utc)
     order.last_done_at = now_utc
     today_str = local_today(user.timezone).isoformat()
-    xp_gained = await award_xp_once_per_day(db, user.id, today_str, f"order_{order.id}", 15)
+    orders_done_today = int(
+        await db.scalar(
+            select(func.count(XPEvent.id)).where(
+                XPEvent.user_id == user.id,
+                XPEvent.date == today_str,
+                XPEvent.type.like("order_%"),
+            )
+        )
+        or 0
+    )
+    xp_gained = 0
+    if orders_done_today < DOCTOR_ORDER_DAILY_LIMIT:
+        xp_gained = await award_xp_once_per_day(
+            db, user.id, today_str, f"order_{order.id}", DOCTOR_ORDER_DONE_XP
+        )
     await db.commit()
     return {"xp_gained": xp_gained, "order": _serialize_order(order, now_utc)}
 

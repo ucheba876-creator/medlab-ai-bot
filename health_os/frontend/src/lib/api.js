@@ -1,6 +1,7 @@
 import { cleanUiText } from "./cleanText.js";
 
 const TOKEN_KEY = "medlab_health_os_token";
+const SAVED_PROFILES_KEY = "medlab_health_os_profiles";
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_KEY) || "";
@@ -12,6 +13,56 @@ export function setStoredToken(token) {
   } else {
     localStorage.removeItem(TOKEN_KEY);
   }
+}
+
+export function getSavedProfiles() {
+  try {
+    const raw = localStorage.getItem(SAVED_PROFILES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item) => item && typeof item === "object" && item.user_id && item.token
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function upsertSavedProfile(user, token) {
+  if (!user || !user.user_id || !token) return getSavedProfiles();
+  const existing = getSavedProfiles().filter(
+    (p) => Number(p.user_id) !== Number(user.user_id)
+  );
+  const entry = {
+    user_id: user.user_id,
+    first_name: user.first_name || "Профиль",
+    gender: user.gender || "f",
+    age: user.age || 22,
+    daily_rhythm: user.daily_rhythm || "standard",
+    auth_source: user.auth_source || (user.is_demo ? "demo" : "local"),
+    is_demo: Boolean(user.is_demo),
+    token,
+    updated_at: Date.now(),
+  };
+  const next = [entry, ...existing].slice(0, 8);
+  try {
+    localStorage.setItem(SAVED_PROFILES_KEY, JSON.stringify(next));
+  } catch {
+    // Игнорируем переполнение хранилища
+  }
+  return next;
+}
+
+export function removeSavedProfile(userId) {
+  const next = getSavedProfiles().filter(
+    (p) => Number(p.user_id) !== Number(userId)
+  );
+  try {
+    localStorage.setItem(SAVED_PROFILES_KEY, JSON.stringify(next));
+  } catch {
+    // Игнорируем ошибки записи
+  }
+  return next;
 }
 
 async function request(path, options = {}) {
@@ -131,10 +182,21 @@ function sanitizeLabPayload(payload) {
 
 export const api = {
   health: () => request("/api/health"),
+  getAuthConfig: () => request("/api/auth/config"),
+  registerProfile: (payload) =>
+    request("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   loginTelegram: (initData) =>
     request("/api/auth/telegram", {
       method: "POST",
       body: JSON.stringify({ init_data: initData }),
+    }),
+  loginTelegramWidget: (authData) =>
+    request("/api/auth/telegram-widget", {
+      method: "POST",
+      body: JSON.stringify(authData),
     }),
   loginDemo: () => request("/api/auth/demo", { method: "POST" }),
   resetDemo: () => request("/api/auth/demo/reset", { method: "POST" }),

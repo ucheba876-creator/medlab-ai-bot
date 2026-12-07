@@ -16,12 +16,13 @@ from app.services.coach_service import (
     build_user_coach_context,
     generate_coach_reply,
 )
-from app.services.health_logic import local_today
+from app.services.health_logic import (
+    COACH_DONE_DAILY_LIMIT,
+    COACH_DONE_XP,
+    local_today,
+)
 
 router = APIRouter(prefix="/api/coach", tags=["ai coach"])
-
-COACH_DONE_XP = 15
-COACH_DONE_DAILY_LIMIT = 3
 
 _LEGACY_MODEL_RE = re.compile(
     r"\b(?:gemini(?:\s+flash)?|claude(?:\s+haiku)?|haiku(?:\s*5[.-]5)?|chatgpt|gpt-?\d*|openai|anthropic)\b",
@@ -90,12 +91,25 @@ def _serialize_msg(row: CoachMessage) -> dict:
     }
 
 
+async def _coach_xp_used_today(db: AsyncSession, user_id: int, today_str: str) -> int:
+    cnt = await db.scalar(
+        select(func.count(XPEvent.id)).where(
+            XPEvent.user_id == user_id,
+            XPEvent.date == today_str,
+            XPEvent.type == "coach_done",
+        )
+    )
+    return int(cnt or 0)
+
+
 @router.get("/history")
 async def get_coach_history(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     ctx = await build_user_coach_context(db, user)
+    today_str = local_today(user.timezone).isoformat()
+    used_today = await _coach_xp_used_today(db, user.id, today_str)
     rows = list(
         (
             await db.scalars(
@@ -111,6 +125,10 @@ async def get_coach_history(
         "craving_buttons": CRAVING_BUTTONS,
         "context_badges": ctx.get("context_badges", []),
         "disclaimer": COACH_DISCLAIMER_RU,
+        "coach_xp_award": COACH_DONE_XP,
+        "coach_daily_limit": COACH_DONE_DAILY_LIMIT,
+        "coach_xp_used_today": used_today,
+        "coach_xp_remaining_today": max(0, COACH_DONE_DAILY_LIMIT - used_today),
         "messages": [_serialize_msg(r) for r in rows],
     }
 
@@ -184,32 +202,48 @@ async def mark_coach_action_done(
     row = await db.get(CoachMessage, message_id)
     if not row or row.user_id != user.id or row.role != "assistant":
         raise HTTPException(status_code=404, detail="Ответ коуча не найден.")
+
+    today_str = local_today(user.timezone).isoformat()
+    done_today = await _coach_xp_used_today(db, user.id, today_str)
+
     if row.action_done:
-        return {"action_done": True, "xp_gained": 0, "message": _serialize_msg(row)}
+        return {
+            "action_done": True,
+            "xp_gained": 0,
+            "daily_limit_reached": done_today >= COACH_DONE_DAILY_LIMIT,
+            "coach_xp_used_today": done_today,
+            "coach_xp_remaining_today": max(0, COACH_DONE_DAILY_LIMIT - done_today),
+            "message": _serialize_msg(row),
+        }
+
+    # Проверяем, что сообщение содержит реальные практические шаги (не оффтоп и не экстренный блок)
+    eligible_for_xp = True
+    try:
+        parsed_payload = json.loads(row.payload_json or "{}")
+        if isinstance(parsed_payload, dict):
+            if parsed_payload.get("is_off_topic") or parsed_payload.get("is_emergency"):
+                eligible_for_xp = False
+            elif not (parsed_payload.get("options") or parsed_payload.get("suggestions")):
+                eligible_for_xp = False
+    except Exception:
+        eligible_for_xp = True
 
     row.action_done = True
-    today_str = local_today(user.timezone).isoformat()
-    done_today = int(
-        await db.scalar(
-            select(func.count(XPEvent.id)).where(
-                XPEvent.user_id == user.id,
-                XPEvent.date == today_str,
-                XPEvent.type == "coach_done",
-            )
-        )
-        or 0
-    )
 
     xp_gained = 0
-    if done_today < COACH_DONE_DAILY_LIMIT:
+    if eligible_for_xp and done_today < COACH_DONE_DAILY_LIMIT:
         xp_gained = COACH_DONE_XP
         db.add(XPEvent(user_id=user.id, date=today_str, xp=COACH_DONE_XP, type="coach_done"))
 
     await db.commit()
     await db.refresh(row)
+    used_after = done_today + (1 if xp_gained > 0 else 0)
     return {
         "action_done": True,
         "xp_gained": xp_gained,
+        "daily_limit_reached": used_after >= COACH_DONE_DAILY_LIMIT,
+        "coach_xp_used_today": used_after,
+        "coach_xp_remaining_today": max(0, COACH_DONE_DAILY_LIMIT - used_after),
         "message": _serialize_msg(row),
     }
 

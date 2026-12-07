@@ -50,7 +50,7 @@ from app.services.clinical_markers import (
     panel_subtitle,
     panel_title,
 )
-from app.services.health_logic import award_xp_once_per_day, local_today
+from app.services.health_logic import LABS_SAVED_XP, award_xp_once_per_day, local_today
 from app.services.lab_parser_service import (
     build_deterministic_clinical_notes,
     build_structured_doctor_memo,
@@ -701,7 +701,7 @@ async def confirm_and_save_labs(
                 )
             )
 
-    xp_gained = await award_xp_once_per_day(db, user.id, today_date.isoformat(), "labs_saved", 25)
+    xp_gained = await award_xp_once_per_day(db, user.id, today_date.isoformat(), "labs_saved", LABS_SAVED_XP)
     await db.commit()
 
     lk = normalize_lang(payload.lang or user.lang)

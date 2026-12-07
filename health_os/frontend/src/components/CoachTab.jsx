@@ -2,28 +2,35 @@ import React, { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact, hapticNotify } from "../lib/telegram.js";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  SendIcon,
+} from "./Icons.jsx";
 import MascotRabbit from "./MascotRabbit.jsx";
 
 const QUICK_STARTERS = [
   {
-    label: "Вечерний перекус",
-    prompt: "Хочу солёного вечером, что простого съесть",
+    label: "Хочу жирного",
+    prompt: "Хочу жирного, предложи вкусные простые блюда за 10–15 минут",
+  },
+  {
+    label: "Нет сил готовить",
+    prompt: "Совсем нет сил готовить, что вкусного быстро съесть за 3 минуты",
   },
   {
     label: "Отдых вечером",
     prompt: "Что поделать вечером от стресса без экрана",
   },
-  {
-    label: "Размять спину",
-    prompt: "Затекла спина и шея за ноутбуком",
-  },
 ];
 
 const CRAVING_SHORT_LABELS = {
+  fatty: "Хочу жирного",
   sweet: "Хочу сладкого",
   salty: "Хочу солёного",
-  fatty: "Хочу сытного",
   crunchy: "Хочу хрустящего",
+  low_energy: "Нет сил",
   on_the_go: "Перекус на бегу",
 };
 
@@ -33,7 +40,11 @@ export default function CoachTab({ onXpEarned }) {
   const [error, setError] = useState("");
   const [cravingButtons, setCravingButtons] = useState([]);
   const [contextBadges, setContextBadges] = useState([]);
+  const [showContextList, setShowContextList] = useState(false);
   const [messages, setMessages] = useState([]);
+  const [coachXpAward, setCoachXpAward] = useState(8);
+  const [coachDailyLimit, setCoachDailyLimit] = useState(2);
+  const [coachXpUsed, setCoachXpUsed] = useState(0);
   const [inputText, setInputText] = useState("");
   const [openOptionByMsg, setOpenOptionByMsg] = useState({});
   const [celebrateSignal, setCelebrateSignal] = useState(0);
@@ -50,6 +61,15 @@ export default function CoachTab({ onXpEarned }) {
         setCravingButtons(data.craving_buttons || []);
         setContextBadges(data.context_badges || []);
         setMessages(data.messages || []);
+        if (typeof data.coach_xp_award === "number") {
+          setCoachXpAward(data.coach_xp_award);
+        }
+        if (typeof data.coach_daily_limit === "number") {
+          setCoachDailyLimit(data.coach_daily_limit);
+        }
+        if (typeof data.coach_xp_used_today === "number") {
+          setCoachXpUsed(data.coach_xp_used_today);
+        }
       } catch (err) {
         if (!cancelled) setError(err.message);
       } finally {
@@ -110,6 +130,9 @@ export default function CoachTab({ onXpEarned }) {
       setMessages((prev) =>
         prev.map((m) => (m.id === msgId ? res.message : m))
       );
+      if (typeof res.coach_xp_used_today === "number") {
+        setCoachXpUsed(res.coach_xp_used_today);
+      }
       setCelebrateSignal((n) => n + 1);
       hapticNotify("success");
       onXpEarned?.(res.xp_gained);
@@ -141,11 +164,11 @@ export default function CoachTab({ onXpEarned }) {
 
     const actionLabel = hasRecipe
       ? isOpen
-        ? "Скрыть рецепт"
-        : "Открыть рецепт"
+        ? "Скрыть"
+        : "Рецепт"
       : isOpen
-      ? "Скрыть шаги"
-      : "Открыть шаги";
+      ? "Скрыть"
+      : "Шаги";
 
     return (
       <div
@@ -153,20 +176,21 @@ export default function CoachTab({ onXpEarned }) {
         className={`rounded-xl border transition-colors ${
           isOpen
             ? "bg-app-card border-brand"
-            : "bg-app-subtle border-app-line hover:border-app-strong"
+            : "bg-app-subtle border-app-line hover:border-brand/55"
         }`}
       >
         <button
           type="button"
+          aria-expanded={expandable ? isOpen : undefined}
           onClick={() => expandable && toggleOption(msgId, optKey)}
-          className="w-full text-left px-3 py-2.5 flex items-start justify-between gap-2.5"
+          className="tactile-btn w-full text-left px-3.5 py-2.5 flex items-start justify-between gap-2.5"
         >
           <div className="min-w-0 space-y-0.5">
-            <div className="text-xs font-semibold text-ink leading-snug">
+            <div className="text-xs font-semibold text-ink leading-snug whitespace-normal break-words">
               {opt.title}
             </div>
             {opt.description && (
-              <div className="text-[11px] text-ink-secondary leading-snug">
+              <div className="text-[11px] text-ink-secondary leading-snug whitespace-normal break-words">
                 {opt.description}
               </div>
             )}
@@ -174,13 +198,19 @@ export default function CoachTab({ onXpEarned }) {
 
           {expandable && (
             <span
-              className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium border transition-colors ${
+              className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                 isOpen
                   ? "bg-brand-soft border-brand-border text-brand"
-                  : "bg-app-card border-app-line text-ink-secondary"
+                  : "bg-app-card border-app-line text-brand"
               }`}
             >
               <span>{actionLabel}</span>
+              <ChevronDownIcon
+                size={13}
+                className={`transition-transform duration-200 ${
+                  isOpen ? "rotate-180" : ""
+                }`}
+              />
             </span>
           )}
         </button>
@@ -194,7 +224,7 @@ export default function CoachTab({ onXpEarned }) {
             }`}
           >
             <div className="overflow-hidden">
-              <div className="px-3 pb-3 pt-2 border-t border-app-line space-y-2.5 text-xs">
+              <div className="px-3.5 pb-3 pt-2 border-t border-app-line space-y-2.5 text-xs">
                 {hasRecipe ? (
                   <>
                     <div className="space-y-1">
@@ -203,7 +233,9 @@ export default function CoachTab({ onXpEarned }) {
                         {opt.quick_recipe.ingredients.map((ing, i) => (
                           <li key={i} className="flex items-start gap-1.5">
                             <span className="text-brand">•</span>
-                            <span>{ing}</span>
+                            <span className="whitespace-normal break-words">
+                              {ing}
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -221,7 +253,9 @@ export default function CoachTab({ onXpEarned }) {
                                 <span className="text-ink-muted font-semibold shrink-0 tabular-nums">
                                   {i + 1}.
                                 </span>
-                                <span>{step}</span>
+                                <span className="whitespace-normal break-words">
+                                  {step}
+                                </span>
                               </li>
                             ))}
                           </ol>
@@ -239,7 +273,9 @@ export default function CoachTab({ onXpEarned }) {
                           <span className="text-ink-muted font-semibold shrink-0 tabular-nums">
                             {i + 1}.
                           </span>
-                          <span>{step}</span>
+                          <span className="whitespace-normal break-words">
+                            {step}
+                          </span>
                         </li>
                       ))}
                     </ol>
@@ -257,7 +293,7 @@ export default function CoachTab({ onXpEarned }) {
     const s = msg.structured;
     if (!s) {
       return (
-        <div className="surface-card p-3.5 text-xs text-ink whitespace-pre-line animate-fade-in">
+        <div className="surface-card p-4 text-xs text-ink whitespace-pre-line break-words animate-fade-in">
           {cleanUiText(msg.content)}
         </div>
       );
@@ -279,19 +315,21 @@ export default function CoachTab({ onXpEarned }) {
     if (s.is_emergency) {
       return (
         <div className="rounded-2xl bg-rose-500/10 border border-rose-500/40 p-4 space-y-3 animate-fade-in">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-app-card border border-rose-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300 tabular-nums">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-app-card border border-rose-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300 tabular-nums select-none">
               Экстренная помощь · 103 / 112
             </span>
-            <span className="text-[11px] text-rose-700/80 dark:text-rose-300/80">
+            <span className="text-[11px] text-rose-700/80 dark:text-rose-300/80 select-none">
               MedLab
             </span>
           </div>
 
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-ink">{s.understood}</p>
+            <p className="text-xs font-semibold text-ink whitespace-normal break-words">
+              {s.understood}
+            </p>
             {s.why_context && (
-              <p className="text-xs text-ink-secondary leading-relaxed">
+              <p className="text-xs text-ink-secondary leading-relaxed whitespace-normal break-words">
                 {s.why_context}
               </p>
             )}
@@ -303,10 +341,10 @@ export default function CoachTab({ onXpEarned }) {
                 key={item.id || idx}
                 className="rounded-xl bg-app-card border border-rose-500/25 p-3 space-y-0.5"
               >
-                <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                <div className="text-xs font-semibold text-rose-700 dark:text-rose-300 whitespace-normal break-words">
                   {item.title}
                 </div>
-                <div className="text-xs text-ink-secondary leading-snug">
+                <div className="text-xs text-ink-secondary leading-snug whitespace-normal break-words">
                   {item.description}
                 </div>
               </div>
@@ -314,7 +352,7 @@ export default function CoachTab({ onXpEarned }) {
           </div>
 
           {s.disclaimer && (
-            <p className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+            <p className="text-[11px] font-medium text-rose-700 dark:text-rose-300 whitespace-normal break-words">
               {s.disclaimer}
             </p>
           )}
@@ -327,14 +365,16 @@ export default function CoachTab({ onXpEarned }) {
         <div className="surface-card p-4 space-y-2 animate-fade-in">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink">Коуч MedLab</span>
-            <span className="rounded-md bg-app-subtle border border-app-line px-2 py-0.5 text-[10px] text-ink-muted">
-              Темы здоровья
+            <span className="static-pill px-2 py-0.5 text-[10px] text-ink-muted">
+              Только здоровье
             </span>
           </div>
           <div className="space-y-1">
-            <p className="text-xs text-ink leading-relaxed">{s.understood}</p>
+            <p className="text-xs text-ink leading-relaxed whitespace-normal break-words">
+              {s.understood}
+            </p>
             {s.why_context && (
-              <p className="text-xs text-ink-secondary leading-relaxed">
+              <p className="text-xs text-ink-secondary leading-relaxed whitespace-normal break-words">
                 {s.why_context}
               </p>
             )}
@@ -344,33 +384,34 @@ export default function CoachTab({ onXpEarned }) {
     }
 
     return (
-      <div className="surface-card p-4 space-y-3 animate-fade-in">
+      <div className="surface-card p-4 space-y-3.5 animate-fade-in">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-brand">Коуч MedLab</span>
-          <span className="rounded-md bg-app-subtle border border-app-line px-2 py-0.5 text-[10px] text-ink-muted">
-            С учётом профиля
+          <span className="static-pill px-2 py-0.5 text-[10px] text-ink-muted">
+            По вашему профилю
           </span>
         </div>
 
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-ink leading-snug">
+          <p className="text-xs font-medium text-ink leading-snug whitespace-normal break-words">
             {s.understood}
           </p>
           {s.why_context && (
-            <p className="text-xs text-ink-secondary leading-relaxed">
+            <p className="text-xs text-ink-secondary leading-relaxed whitespace-normal break-words">
               {s.why_context}
             </p>
           )}
         </div>
 
         {Array.isArray(s.context_used) && s.context_used.length > 0 && (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-ink-muted">
+            <span>Учтено:</span>
             {s.context_used.map((tag, idx) => (
               <span
                 key={idx}
-                className="rounded-md bg-brand-soft border border-brand-border px-2 py-0.5 text-[10px] font-medium text-brand"
+                className="static-pill px-2 py-0.5 text-[10px] text-ink-secondary"
               >
-                Учтено: {cleanUiText(tag, { preserveNewlines: false })}
+                {cleanUiText(tag, { preserveNewlines: false })}
               </span>
             ))}
           </div>
@@ -379,49 +420,55 @@ export default function CoachTab({ onXpEarned }) {
         {options.length > 0 && (
           <div className="space-y-2">
             <div className="text-[11px] text-ink-muted">
-              Выберите подходящий вариант, чтобы посмотреть подробности:
+              Нажмите на подходящий вариант, чтобы открыть подробности:
             </div>
             {options.map((opt, idx) => renderOptionCard(msg.id, opt, idx))}
           </div>
         )}
 
         {s.follow_up && (
-          <p className="text-xs text-ink-secondary leading-snug">
+          <p className="text-xs text-ink-secondary leading-snug whitespace-normal break-words">
             {s.follow_up}
           </p>
         )}
 
         {s.disclaimer && (
-          <div className="sub-panel px-3 py-2 text-[11px] text-ink-muted leading-snug">
+          <div className="sub-panel px-3 py-2 text-[11px] text-ink-muted leading-snug whitespace-normal break-words">
             {s.disclaimer}
           </div>
         )}
 
-        {/* Футер отметки шага находится строго внутри карточки сообщения */}
-        <div className="pt-2.5 border-t border-app-line flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-[11px] text-ink-muted tabular-nums">
-            {msg.action_done ? "Шаг учтён в дневнике" : "+15 XP за выполнение"}
-          </span>
-          <button
-            type="button"
-            disabled={msg.action_done}
-            onClick={() => handleMarkDone(msg.id)}
-            className={`tactile-btn shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold ${
-              msg.action_done
-                ? "bg-brand-soft border border-brand-border text-brand"
-                : "btn-primary"
-            }`}
-          >
-            {msg.action_done ? "Выполнено" : "Отметить шаг"}
-          </button>
-        </div>
+        {options.length > 0 && (
+          <div className="pt-2.5 border-t border-app-line flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] text-ink-muted tabular-nums">
+              {msg.action_done
+                ? "Шаг учтён в дневнике"
+                : coachXpUsed >= coachDailyLimit
+                ? `Лимит очков на сегодня выполнен (${coachXpUsed}/${coachDailyLimit})`
+                : `+${coachXpAward} XP за выполненный шаг (${coachXpUsed}/${coachDailyLimit} сегодня)`}
+            </span>
+            <button
+              type="button"
+              disabled={msg.action_done}
+              onClick={() => handleMarkDone(msg.id)}
+              className={`tactile-btn inline-flex items-center gap-1.5 shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold ${
+                msg.action_done
+                  ? "bg-brand-soft border border-brand-border text-brand"
+                  : "btn-primary"
+              }`}
+            >
+              <CheckIcon size={13} />
+              <span>{msg.action_done ? "Выполнено" : "Отметить шаг"}</span>
+            </button>
+          </div>
+        )}
       </div>
     );
   }
 
   return (
-    <section className="lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start space-y-3.5 lg:space-y-0 pb-[164px] md:pb-6">
-      {/* Левая колонка (или верхняя карточка на смартфоне): контекст + кролик + 5 кнопок тяги */}
+    <section className="lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start space-y-4 lg:space-y-0 pb-[164px] md:pb-6">
+      {/* Левая колонка (или верхняя карточка на смартфоне): контекст + кролик + подбор еды */}
       <div className="lg:col-span-4 lg:sticky lg:top-6 space-y-3">
         <div className="relative pt-5">
           <div className="absolute right-4 -top-1 z-10">
@@ -433,34 +480,19 @@ export default function CoachTab({ onXpEarned }) {
             />
           </div>
 
-          <div className="surface-card p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2 pr-14">
-              <div>
-                <h2 className="text-sm font-semibold text-ink">Коуч MedLab</h2>
-                <p className="text-xs text-ink-muted leading-snug mt-0.5">
-                  Сон, стресс, питание и движение по вашему профилю
-                </p>
-              </div>
+          <div className="surface-card p-4 space-y-3.5">
+            <div className="pr-14 space-y-0.5">
+              <h2 className="text-sm font-semibold text-ink">Коуч MedLab</h2>
+              <p className="text-xs text-ink-muted leading-snug">
+                Рекомендации по сну, питанию, отдыху и движению
+              </p>
             </div>
 
-            {contextBadges.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {contextBadges.map((b, i) => (
-                  <span
-                    key={i}
-                    className="rounded-lg bg-app-subtle border border-app-line px-2 py-0.5 text-[11px] text-ink-secondary tabular-nums"
-                  >
-                    {b}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="pt-0.5 space-y-1.5">
+            <div className="space-y-2">
               <div className="text-xs font-medium text-ink-secondary">
-                Подбор простой еды и перекусов:
+                Быстрый подбор еды и перекусов:
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {cravingButtons.map((btn) => {
                   const shortLabel =
                     CRAVING_SHORT_LABELS[btn.code] || btn.label || "Подобрать";
@@ -470,23 +502,61 @@ export default function CoachTab({ onXpEarned }) {
                       type="button"
                       disabled={sending}
                       onClick={() => handleSend({ cravingCode: btn.code })}
-                      className="tactile-btn rounded-xl bg-app-subtle hover:bg-brand-soft hover:border-brand-border hover:text-brand border border-app-line px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
+                      className="tactile-btn flex items-center justify-between gap-1.5 rounded-xl bg-app-subtle hover:bg-brand-soft hover:border-brand-border hover:text-brand border border-app-line px-2.5 py-2 text-xs font-medium text-ink disabled:opacity-50 text-left"
                     >
-                      {shortLabel}
+                      <span className="whitespace-normal break-words leading-tight">
+                        {shortLabel}
+                      </span>
+                      <ChevronRightIcon size={12} className="text-ink-muted shrink-0" />
                     </button>
                   );
                 })}
               </div>
             </div>
 
+            {/* Второстепенный контекст профиля спрятан в аккуратную раскрываемую строку */}
+            {contextBadges.length > 0 && (
+              <div className="rounded-xl border border-app-line bg-app-subtle/70 overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={showContextList}
+                  onClick={() => {
+                    hapticImpact("light");
+                    setShowContextList((v) => !v);
+                  }}
+                  className="tactile-btn w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[11px] font-medium text-ink-secondary hover:text-ink"
+                >
+                  <span>Учитывается из вашего профиля ({contextBadges.length})</span>
+                  <ChevronDownIcon
+                    size={13}
+                    className={`shrink-0 transition-transform duration-200 ${
+                      showContextList ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {showContextList && (
+                  <div className="px-3 pb-2.5 pt-1.5 border-t border-app-line flex flex-wrap gap-1.5 animate-fade-in">
+                    {contextBadges.map((b, i) => (
+                      <span
+                        key={i}
+                        className="static-pill px-2 py-0.5 text-[11px] border border-app-line/60 text-ink-secondary tabular-nums whitespace-normal break-words"
+                      >
+                        {b}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {messages.length > 0 && (
               <div className="pt-1 border-t border-app-line flex justify-end">
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="btn-secondary rounded-lg px-3 py-1 text-xs text-ink-secondary"
+                  className="btn-secondary rounded-lg px-3 py-1.5 text-xs text-ink-secondary"
                 >
-                  Очистить
+                  Очистить диалог
                 </button>
               </div>
             )}
@@ -494,15 +564,15 @@ export default function CoachTab({ onXpEarned }) {
         </div>
       </div>
 
-      {/* Правая колонка: лента сообщений и чистая строка ввода без наложений */}
-      <div className="lg:col-span-8 flex flex-col space-y-3 min-w-0">
+      {/* Правая колонка: лента сообщений и строка ввода */}
+      <div className="lg:col-span-8 flex flex-col space-y-3.5 min-w-0">
         {error && (
           <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
             {error}
           </div>
         )}
 
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {loading ? (
             <div className="surface-card p-6 text-center text-xs text-ink-muted">
               Загрузка истории и контекста…
@@ -510,7 +580,7 @@ export default function CoachTab({ onXpEarned }) {
           ) : messages.length === 0 ? (
             <div className="surface-card p-5 space-y-3">
               <p className="text-xs text-ink-secondary leading-relaxed">
-                Выберите кнопку перекуса или опишите самочувствие своими словами. Быстрые темы для старта:
+                Выберите кнопку перекуса или опишите самочувствие своими словами. Примеры быстрых запросов:
               </p>
               <div className="flex flex-wrap gap-2">
                 {QUICK_STARTERS.map((item) => (
@@ -519,9 +589,10 @@ export default function CoachTab({ onXpEarned }) {
                     type="button"
                     disabled={sending}
                     onClick={() => handleSend({ text: item.prompt })}
-                    className="tactile-btn rounded-xl bg-app-subtle hover:border-brand hover:text-brand border border-app-line px-3 py-2 text-xs font-medium text-ink"
+                    className="tactile-btn inline-flex items-center gap-1.5 rounded-xl bg-app-subtle hover:bg-brand-soft hover:border-brand-border hover:text-brand border border-app-line px-3 py-2 text-xs font-medium text-ink"
                   >
-                    {item.label}
+                    <span>{item.label}</span>
+                    <ChevronRightIcon size={12} className="text-ink-muted" />
                   </button>
                 ))}
               </div>
@@ -530,7 +601,7 @@ export default function CoachTab({ onXpEarned }) {
             messages.map((msg) =>
               msg.role === "user" ? (
                 <div key={msg.id} className="flex justify-end animate-fade-in">
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand text-brand-on px-3.5 py-2.5 text-xs font-medium shadow-sm">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand text-brand-on px-3.5 py-2.5 text-xs font-medium shadow-sm whitespace-normal break-words">
                     {msg.content}
                   </div>
                 </div>
@@ -552,11 +623,9 @@ export default function CoachTab({ onXpEarned }) {
             </div>
           )}
 
-          {/* Якорь прокрутки с запасом высоты под нижнюю панель ввода */}
           <div ref={bottomRef} className="h-3 scroll-mb-44" />
         </div>
 
-        {/* Строка ввода: над нижней панелью вкладок на смартфоне, плавающая карточка на ПК */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -571,14 +640,15 @@ export default function CoachTab({ onXpEarned }) {
               disabled={sending}
               onChange={(e) => setInputText(e.target.value)}
               placeholder="Сон, стресс, питание или самочувствие…"
-              className="flex-1 rounded-xl bg-app-card md:bg-app-subtle border border-app-line focus:border-brand focus:outline-none px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-muted"
+              className="flex-1 min-w-0 rounded-xl bg-app-card md:bg-app-subtle border border-app-line focus:border-brand focus:outline-none px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-muted"
             />
             <button
               type="submit"
               disabled={sending || !inputText.trim()}
-              className="btn-primary rounded-xl disabled:opacity-40 px-4 py-2.5 text-xs shrink-0"
+              className="btn-primary inline-flex items-center gap-1.5 rounded-xl disabled:opacity-40 px-3.5 py-2.5 text-xs shrink-0"
             >
-              Отправить
+              <span>Отправить</span>
+              <SendIcon size={12} />
             </button>
           </div>
         </form>

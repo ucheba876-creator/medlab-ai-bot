@@ -9,19 +9,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import DoctorOrder, FocusSession, User, XPEvent
-from app.services.health_logic import FOCUS_PRESETS, local_today
+from app.services.health_logic import (
+    FOCUS_DAILY_LIMIT,
+    FOCUS_PRESETS,
+    FOCUS_SESSION_XP,
+    local_today,
+)
 
 router = APIRouter(prefix="/api/focus", tags=["focus timer"])
 
-DAILY_BONUS_XP = 30
-DAILY_BONUS_LIMIT = 2
+DAILY_BONUS_XP = FOCUS_SESSION_XP
+DAILY_BONUS_LIMIT = FOCUS_DAILY_LIMIT
 COMPLETION_RATIO_THRESHOLD = 0.80  # Сервер требует >= 80% цели (MAIN_PROJECT.md §6)
 
 
 class StartFocusRequest(BaseModel):
     preset_code: str | None = None
     doctor_order_id: int | None = None
-    target_seconds: int | None = Field(default=None, ge=2, le=7200)
+    target_seconds: int | None = Field(default=None, ge=60, le=7200)
 
 
 class CompleteFocusRequest(BaseModel):
@@ -122,16 +127,17 @@ async def complete_focus_session(
 
     wall_elapsed = (now_utc - started_at).total_seconds()
     min_required = math.ceil(session.target_seconds * COMPLETION_RATIO_THRESHOLD)
+    effective_active = min(payload.active_seconds, int(wall_elapsed) + 5)
 
     if wall_elapsed < min_required:
         raise HTTPException(
             status_code=400,
             detail=f"Прошло недостаточно серверного времени ({int(wall_elapsed)} сек из минимум {min_required} сек).",
         )
-    if payload.active_seconds < min_required:
+    if effective_active < min_required:
         raise HTTPException(
             status_code=400,
-            detail=f"Активное время ({payload.active_seconds} сек) меньше порога 80% ({min_required} сек).",
+            detail=f"Активное время ({effective_active} сек) меньше порога 80% ({min_required} сек).",
         )
 
     today_str = local_today(user.timezone).isoformat()
@@ -145,7 +151,7 @@ async def complete_focus_session(
         db.add(XPEvent(user_id=user.id, date=today_str, xp=DAILY_BONUS_XP, type="focus_bonus"))
 
     session.completed_at = now_utc
-    session.active_seconds = payload.active_seconds
+    session.active_seconds = effective_active
     session.xp_awarded = xp_awarded
 
     if session.doctor_order_id:

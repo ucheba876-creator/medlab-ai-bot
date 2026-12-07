@@ -25,11 +25,14 @@ class User(Base):
     __tablename__ = "ho_users"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
+    auth_source: Mapped[str] = mapped_column(String(24), default="local")  # telegram | local | demo
     username: Mapped[str] = mapped_column(String(128), default="")
     first_name: Mapped[str] = mapped_column(String(128), default="Гость")
     lang: Mapped[str] = mapped_column(String(8), default="ru")
     gender: Mapped[str] = mapped_column(String(8), default="f")
-    age: Mapped[int] = mapped_column(Integer, default=20)
+    age: Mapped[int] = mapped_column(Integer, default=22)
+    daily_rhythm: Mapped[str] = mapped_column(String(24), default="standard")  # gentle | standard | intensive
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Almaty")
     allergies: Mapped[str] = mapped_column(Text, default="")
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -50,12 +53,14 @@ class DailyCheckin(Base):
     sleep_bedtime: Mapped[str | None] = mapped_column(String(32), nullable=True)
     sleep_waketime: Mapped[str | None] = mapped_column(String(32), nullable=True)
     sleep_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
+    sleep_quality: Mapped[str] = mapped_column(String(24), default="")  # refreshed | normal | groggy | ""
     stress_level: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..5
     stress_reason: Mapped[str] = mapped_column(String(128), default="")
     meals_tags_json: Mapped[str] = mapped_column(Text, default="[]")  # JSON-список меток питания
     water_glasses: Mapped[int] = mapped_column(Integer, default=0)
     activity_done: Mapped[bool] = mapped_column(Boolean, default=False)
     activity_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    activity_steps: Mapped[int] = mapped_column(Integer, default=0)
     activity_title: Mapped[str] = mapped_column(String(128), default="")
     daily_goal_text: Mapped[str] = mapped_column(String(255), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

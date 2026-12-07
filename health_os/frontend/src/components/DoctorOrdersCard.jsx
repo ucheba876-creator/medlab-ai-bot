@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { api } from "../lib/api.js";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact, hapticNotify } from "../lib/telegram.js";
+import { CheckIcon, ClipboardMedIcon, PlayIcon, PlusIcon } from "./Icons.jsx";
 
 export default function DoctorOrdersCard({
   ordersData,
@@ -69,12 +70,15 @@ export default function DoctorOrdersCard({
   }
 
   return (
-    <section className="surface-card p-4 sm:p-5 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold text-ink">Назначения врача</h2>
+    <section className="surface-card p-4 sm:p-5 space-y-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex items-center gap-2">
+            <ClipboardMedIcon size={16} className="text-brand shrink-0" />
+            <h2 className="text-sm font-semibold text-ink">Назначения врача</h2>
+          </div>
           <p className="text-xs text-ink-muted">
-            Учитываются в советах коуча и таймере
+            Учитываются в советах коуча и практиках
           </p>
         </div>
         <button
@@ -83,9 +87,10 @@ export default function DoctorOrdersCard({
             hapticImpact("light");
             setShowAdd((v) => !v);
           }}
-          className="btn-secondary rounded-lg px-3 py-1.5 text-xs text-brand"
+          className="btn-secondary inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-brand shrink-0"
         >
-          {showAdd ? "Закрыть" : "Добавить"}
+          {!showAdd && <PlusIcon size={13} />}
+          <span>{showAdd ? "Закрыть" : "Добавить"}</span>
         </button>
       </div>
 
@@ -110,7 +115,7 @@ export default function DoctorOrdersCard({
                   : "bg-app-card/50 border-app-line text-ink-secondary"
               }`}
             >
-              Регулярно
+              Регулярное действие
             </button>
             <button
               type="button"
@@ -140,7 +145,7 @@ export default function DoctorOrdersCard({
 
           {kind === "regular" && (
             <label className="flex items-center justify-between text-xs text-ink-secondary">
-              <span>Интервал (дней):</span>
+              <span>Повторять каждые (дней):</span>
               <input
                 type="number"
                 min={1}
@@ -162,24 +167,26 @@ export default function DoctorOrdersCard({
         </form>
       )}
 
-      {/* Ограничения */}
+      {/* Ограничения (статичные памятки + иконка удаления) */}
       {restrictions.length > 0 && (
         <div className="space-y-1.5">
           <div className="text-[11px] font-medium text-ink-muted">
-            Ограничения
+            Памятка по ограничениям
           </div>
           {restrictions.map((item) => (
             <div
               key={item.id}
-              className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-xs"
+              className="flex items-start justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-xs"
             >
-              <span className="text-ink">{item.title}</span>
+              <span className="text-ink leading-snug whitespace-normal break-words">
+                {item.title}
+              </span>
               <button
                 type="button"
-                aria-label="Удалить"
+                aria-label="Удалить ограничение"
                 disabled={busy}
                 onClick={() => handleDelete(item.id)}
-                className="tactile-btn rounded-md p-1 text-ink-muted hover:text-rose-500"
+                className="tactile-btn rounded-md p-1 text-ink-muted hover:text-rose-500 shrink-0"
               >
                 <svg
                   width="14"
@@ -207,14 +214,14 @@ export default function DoctorOrdersCard({
           {regular.map((item) => (
             <div key={item.id} className="sub-panel p-3 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs font-medium text-ink">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-ink leading-snug whitespace-normal break-words">
                     {item.title}
                   </div>
                   <div className="text-[11px] text-ink-muted mt-0.5 tabular-nums">
                     Каждые {item.interval_days} дн. ·{" "}
                     {item.is_due ? (
-                      <span className="text-amber-600 dark:text-amber-400 font-medium">
+                      <span className="text-amber-700 dark:text-amber-400 font-medium">
                         Пора выполнить
                       </span>
                     ) : (
@@ -226,10 +233,10 @@ export default function DoctorOrdersCard({
                 </div>
                 <button
                   type="button"
-                  aria-label="Удалить"
+                  aria-label="Удалить действие"
                   disabled={busy}
                   onClick={() => handleDelete(item.id)}
-                  className="tactile-btn rounded-md p-1 text-ink-muted hover:text-rose-500"
+                  className="tactile-btn rounded-md p-1 text-ink-muted hover:text-rose-500 shrink-0"
                 >
                   <svg
                     width="14"
@@ -245,14 +252,15 @@ export default function DoctorOrdersCard({
                 </button>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => handleMarkDone(item.id)}
-                  className="tactile-btn flex-1 rounded-lg bg-app-card hover:bg-app-elevated border border-app-line py-1.5 text-xs font-medium text-ink"
+                  className="btn-secondary flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 px-2.5 text-xs"
                 >
-                  Отметить
+                  <CheckIcon size={13} />
+                  <span>Отметить</span>
                 </button>
                 <button
                   type="button"
@@ -261,9 +269,10 @@ export default function DoctorOrdersCard({
                     hapticImpact("medium");
                     onStartTimerForOrder?.(item);
                   }}
-                  className="tactile-btn flex-1 rounded-lg bg-brand-soft border border-brand-border py-1.5 text-xs font-semibold text-brand"
+                  className="tactile-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-soft hover:bg-brand-soft/80 border border-brand-border py-1.5 px-2.5 text-xs font-semibold text-brand"
                 >
-                  Начать таймер
+                  <PlayIcon size={11} />
+                  <span>Таймер</span>
                 </button>
               </div>
             </div>

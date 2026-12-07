@@ -1,21 +1,31 @@
 import React, { useState } from "react";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact } from "../lib/telegram.js";
+import {
+  ArrowRightIcon,
+  ChartRiskIcon,
+  ChevronDownIcon,
+  InfoIcon,
+  RefreshIcon,
+} from "./Icons.jsx";
 
 const LEVEL_BADGE = {
   elevated: {
-    label: "Повышенный",
-    cls: "bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300",
+    label: "Повышенный риск",
+    dot: "bg-rose-500",
+    cls: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
     bar: "bg-rose-500",
   },
   moderate: {
-    label: "Умеренный",
-    cls: "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300",
+    label: "Умеренный риск",
+    dot: "bg-amber-500",
+    cls: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
     bar: "bg-amber-500",
   },
   low: {
-    label: "Низкий",
-    cls: "bg-brand-soft border-brand-border text-brand",
+    label: "Низкий риск",
+    dot: "bg-brand",
+    cls: "bg-brand-soft text-brand",
     bar: "bg-brand",
   },
 };
@@ -36,15 +46,17 @@ const TARGET_LAB_PANEL = {
 };
 
 export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
-  const [expandedCode, setExpandedCode] = useState("VITD");
+  const [expandedCode, setExpandedCode] = useState("");
+  const [showMethodNote, setShowMethodNote] = useState(false);
 
   if (!mlData || !mlData.risks) {
     return (
       <section className="surface-card p-4 sm:p-5">
-        <div className="text-sm font-semibold text-ink">
-          Оценка рисков дефицитов
+        <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <ChartRiskIcon size={16} className="text-brand shrink-0" />
+          <span>Вероятность дефицитов по привычкам</span>
         </div>
-        <p className="text-xs text-ink-muted mt-1">
+        <p className="text-xs text-ink-muted mt-1.5">
           Расчёт по данным анкеты и отметок дня…
         </p>
       </section>
@@ -54,30 +66,35 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
   const orderedCodes = ["FERRITIN", "HGB", "VITD"];
 
   return (
-    <section className="surface-card p-4 sm:p-5 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold text-ink">
-            Оценка рисков дефицитов
-          </h2>
-          <p className="text-xs text-ink-muted tabular-nums">
-            Модель NHANES 2017–2018 · отметок в расчёте:{" "}
+    <section className="surface-card p-4 sm:p-5 space-y-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex items-center gap-2">
+            <ChartRiskIcon size={16} className="text-brand shrink-0" />
+            <h2 className="text-sm font-semibold text-ink whitespace-normal break-words">
+              Оценка рисков дефицитов
+            </h2>
+          </div>
+          <p className="text-xs text-ink-muted tabular-nums whitespace-normal break-words">
+            По анкете и режиму дня (выборка NHANES) · учтено дней:{" "}
             {mlData.checkin_days_analyzed ?? 0}
           </p>
         </div>
+
         <button
           type="button"
           onClick={() => {
             hapticImpact("light");
             onRefresh?.();
           }}
-          className="btn-secondary rounded-lg px-3 py-1.5 text-xs"
+          className="btn-secondary inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs shrink-0"
         >
-          Обновить
+          <RefreshIcon size={13} />
+          <span>Обновить</span>
         </button>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         {orderedCodes.map((code) => {
           const r = mlData.risks[code];
           if (!r) return null;
@@ -86,115 +103,153 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
           const panelLink = TARGET_LAB_PANEL[code];
 
           return (
-            <div key={code} className="sub-panel p-3 space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  hapticImpact("light");
-                  setExpandedCode(isOpen ? "" : code);
-                }}
-                className="w-full text-left space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-ink truncate">
-                      {cleanUiText(r.title_ru, { preserveNewlines: false })}
-                    </div>
-                    <div className="text-[11px] text-ink-muted tabular-nums">
-                      Порог: {r.threshold_clinical} · база NHANES:{" "}
-                      {r.population_baseline_pct}%
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-                    <span className="text-sm font-bold text-ink">
-                      {r.probability_pct}%
-                    </span>
-                    <span
-                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${lvl.cls}`}
-                    >
-                      {lvl.label}
-                    </span>
-                  </div>
+            <div key={code} className="sub-panel p-3.5 space-y-2.5">
+              {/* Полное название без обрезки + статичный статус */}
+              <div className="space-y-1.5">
+                <div className="text-xs sm:text-[13px] font-semibold text-ink leading-snug whitespace-normal break-words">
+                  {cleanUiText(r.title_ru, { preserveNewlines: false })}
                 </div>
 
-                <div className="h-1.5 w-full rounded-full bg-app-card border border-app-line/70 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${lvl.bar}`}
-                    style={{
-                      width: `${Math.min(100, Math.max(4, r.probability_pct))}%`,
-                    }}
-                  />
+                <div className="flex items-center justify-between gap-2 flex-wrap tabular-nums">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium select-none ${lvl.cls}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${lvl.dot}`} />
+                    <span>{lvl.label}</span>
+                  </span>
+                  <span className="text-sm font-bold text-ink">
+                    {r.probability_pct}%
+                  </span>
                 </div>
-              </button>
+              </div>
+
+              <div className="h-1.5 w-full rounded-full bg-app-card border border-app-line/70 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${lvl.bar}`}
+                  style={{
+                    width: `${Math.min(100, Math.max(4, r.probability_pct))}%`,
+                  }}
+                />
+              </div>
+
+              <div className="text-[11px] text-ink-muted tabular-nums leading-snug whitespace-normal break-words">
+                Порог дефицита: {r.threshold_clinical} · средний уровень в выборке:{" "}
+                {r.population_baseline_pct}%
+              </div>
 
               {r.applicability_warning && (
-                <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-300 leading-snug">
+                <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-2 text-[11px] text-amber-800 dark:text-amber-300 leading-snug whitespace-normal break-words">
                   {cleanUiText(r.applicability_warning, {
                     preserveNewlines: false,
                   })}
                 </div>
               )}
 
+              {/* Раскрываемые факторы модели простым языком */}
               {isOpen && (
-                <div className="pt-2 border-t border-app-line space-y-1.5 animate-fade-in">
-                  <div className="text-[11px] font-medium text-ink-muted tabular-nums">
-                    Вклад факторов (SHAP · ROC-AUC {r.model_roc_auc})
+                <div className="pt-2.5 border-t border-app-line space-y-2 animate-fade-in">
+                  <div className="text-[11px] font-medium text-ink-muted tabular-nums whitespace-normal break-words">
+                    Что сильнее всего повлияло на оценку (точность ROC-AUC{" "}
+                    {r.model_roc_auc}):
                   </div>
-                  {(r.top_factors || []).map((f) => {
-                    const inc = f.direction === "increases_risk";
-                    return (
-                      <div
-                        key={f.feature}
-                        className="flex items-center justify-between gap-2 text-xs"
-                      >
-                        <span className="text-ink-secondary truncate">
-                          {cleanUiText(f.label_ru, { preserveNewlines: false })}
-                        </span>
-                        <span
-                          className={`shrink-0 font-mono text-[11px] tabular-nums ${
-                            inc
-                              ? "text-rose-600 dark:text-rose-400"
-                              : "text-brand"
-                          }`}
+
+                  <div className="space-y-1.5">
+                    {(r.top_factors || []).map((f) => {
+                      const inc = f.direction === "increases_risk";
+                      return (
+                        <div
+                          key={f.feature}
+                          className="rounded-lg bg-app-card border border-app-line/80 px-2.5 py-2 flex items-start justify-between gap-2 text-xs"
                         >
-                          {inc ? "↑" : "↓"}{" "}
-                          {f.log_odds_contribution > 0 ? "+" : ""}
-                          {f.log_odds_contribution.toFixed(3)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          <span className="text-ink-secondary leading-snug whitespace-normal break-words flex-1 min-w-0">
+                            {cleanUiText(f.label_ru, { preserveNewlines: false })}
+                          </span>
+                          <span
+                            className={`shrink-0 text-[11px] font-medium tabular-nums ${
+                              inc
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-brand"
+                            }`}
+                          >
+                            {inc ? "Повышает" : "Снижает"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
                   {r.advice_ru && (
-                    <p className="text-xs text-ink-secondary pt-1 leading-relaxed">
+                    <p className="text-[11px] text-ink-muted leading-relaxed whitespace-normal break-words">
                       {cleanUiText(r.advice_ru, { preserveNewlines: false })}
                     </p>
                   )}
                 </div>
               )}
 
-              {/* Прямой переход во вкладку «Анализы» к релевантной панели */}
-              {panelLink && onOpenLabsPanel && (
-                <div className="pt-1.5 border-t border-app-line/70 flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-ink-muted truncate">
-                    Панель: {panelLink.panelTitle}
-                  </span>
+              {/* Явно кликабельные действия карточки: раскрытие факторов и переход к панели анализов */}
+              <div className="pt-2 border-t border-app-line/70 flex items-center justify-between gap-2 flex-wrap">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => {
+                    hapticImpact("light");
+                    setExpandedCode(isOpen ? "" : code);
+                  }}
+                  className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-app-card hover:bg-app-elevated border border-app-line px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                >
+                  <span>{isOpen ? "Скрыть факторы" : "Факторы расчёта"}</span>
+                  <ChevronDownIcon
+                    size={13}
+                    className={`transition-transform duration-200 ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {panelLink && onOpenLabsPanel && (
                   <button
                     type="button"
                     onClick={() => onOpenLabsPanel(panelLink.panel)}
-                    className="tactile-btn shrink-0 rounded-lg bg-app-card hover:bg-app-elevated border border-app-line px-2.5 py-1 text-[11px] font-semibold text-brand"
+                    className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-brand-soft hover:bg-brand-soft/80 border border-brand-border px-2.5 py-1.5 text-[11px] font-semibold text-brand whitespace-normal text-left"
                   >
-                    В анализы →
+                    <span>Анализы: {panelLink.panelTitle}</span>
+                    <ArrowRightIcon size={12} className="shrink-0" />
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           );
         })}
       </div>
 
-      <div className="sub-panel px-3 py-2 text-[11px] text-ink-muted leading-relaxed">
-        <strong className="font-medium text-ink-secondary">Примечание:</strong>{" "}
-        {cleanUiText(mlData.disclaimer, { preserveNewlines: false })}
+      {/* Компактная раскрываемая сноска о методике и медицинском ограничении */}
+      <div className="rounded-xl border border-app-line bg-app-subtle/70 overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={showMethodNote}
+          onClick={() => {
+            hapticImpact("light");
+            setShowMethodNote((v) => !v);
+          }}
+          className="tactile-btn w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[11px] text-ink-muted hover:text-ink-secondary"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <InfoIcon size={13} className="shrink-0" />
+            <span>Не заменяет анализы · о расчёте модели</span>
+          </span>
+          <ChevronDownIcon
+            size={13}
+            className={`shrink-0 transition-transform duration-200 ${
+              showMethodNote ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {showMethodNote && (
+          <div className="px-3 pb-2.5 pt-1.5 border-t border-app-line text-[11px] text-ink-muted leading-relaxed whitespace-normal break-words animate-fade-in">
+            {cleanUiText(mlData.disclaimer, { preserveNewlines: false })}
+          </div>
+        )}
       </div>
     </section>
   );

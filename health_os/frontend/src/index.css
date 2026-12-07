@@ -140,15 +140,49 @@ html.dark {
   }
 
   .tactile-btn {
+    cursor: pointer;
     transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
       background-color 0.16s ease,
       border-color 0.16s ease,
       color 0.16s ease,
+      box-shadow 0.16s ease,
       opacity 0.16s ease;
   }
 
   .tactile-btn:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: scale(0.985);
+  }
+
+  .interactive-card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 1rem;
+    box-shadow: var(--card-shadow);
+    cursor: pointer;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+
+  .interactive-card:hover:not(:disabled) {
+    border-color: var(--brand);
+    background-color: var(--bg-subtle);
+  }
+
+  .interactive-card:active:not(:disabled) {
+    transform: scale(0.988);
+  }
+
+  .static-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 0.45rem;
+    background-color: var(--bg-subtle);
+    color: var(--text-secondary);
+    cursor: default;
+    user-select: none;
   }
 }
 
@@ -276,16 +310,16 @@ html.dark {
 }
 
 .flame-origin {
-  transform-box: fill-box;
-  transform-origin: 50% 88%;
+  transform-box: view-box;
+  transform-origin: 28px 45px;
 }
 
 .flame-spark {
-  animation: flame-spark-pulse 2.4s ease-in-out infinite;
+  animation: flame-spark-pulse 2.3s ease-in-out infinite;
 }
 
 .flame-steady {
-  animation: flame-sway 2.8s ease-in-out infinite;
+  animation: flame-sway 2.7s ease-in-out infinite;
 }
 
 .flame-intense {
@@ -293,29 +327,32 @@ html.dark {
 }
 
 .flame-core {
-  transform-box: fill-box;
-  transform-origin: 50% 85%;
+  transform-box: view-box;
+  transform-origin: 28px 42px;
   animation: flame-core-flicker 1.5s ease-in-out infinite;
 }
 
 .flame-aura {
-  transform-box: fill-box;
-  transform-origin: 50% 55%;
+  transform-box: view-box;
+  transform-origin: 28px 31px;
   animation: flame-halo 2.6s ease-in-out infinite;
 }
 
 .ember-a {
-  transform-box: fill-box;
+  transform-box: view-box;
+  transform-origin: 17px 20px;
   animation: ember-rise-a 2.1s ease-out infinite;
 }
 
 .ember-b {
-  transform-box: fill-box;
+  transform-box: view-box;
+  transform-origin: 39px 18px;
   animation: ember-rise-b 2.5s ease-out 0.75s infinite;
 }
 
 .ember-c {
-  transform-box: fill-box;
+  transform-box: view-box;
+  transform-origin: 28px 10px;
   animation: ember-rise-a 1.9s ease-out 1.25s infinite;
 }
 

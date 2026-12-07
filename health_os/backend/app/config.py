@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     )
 
     dev_bot_token: str = ""
+    bot_token: str = ""
+    telegram_bot_username: str = ""
     mini_app_url: str = "http://localhost:5173"
     database_url: str = ""
     app_secret_key: str = "medlab-health-os-dev-secret-change-in-prod"
@@ -26,6 +28,14 @@ class Settings(BaseSettings):
     claude_model: str = "claude-haiku-5-5"
     cron_secret: str = "health-os-cron-secret"
     port: int = 10000
+
+    @property
+    def effective_bot_token(self) -> str:
+        for candidate in (self.dev_bot_token, self.bot_token):
+            cleaned = (candidate or "").strip()
+            if cleaned and "REPLACE_WITH" not in cleaned:
+                return cleaned
+        return ""
 
     @property
     def effective_anthropic_key(self) -> str:
@@ -59,7 +69,7 @@ class Settings(BaseSettings):
         clean_url = urlunsplit(
             (parts.scheme, parts.netloc, parts.path, urlencode(filtered_query), parts.fragment)
         )
-        return clean_url, {"ssl": "require", "timeout": 8}
+        return clean_url, {"ssl": "require", "timeout": 6, "command_timeout": 10}
 
 
 settings = Settings()

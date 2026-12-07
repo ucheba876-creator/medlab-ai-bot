@@ -1,6 +1,7 @@
 import logging
 from collections.abc import AsyncGenerator
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -33,6 +34,48 @@ engine = create_async_engine(db_url, **engine_kwargs)
 AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
+async def _ensure_schema_columns(conn) -> None:
+    """Мягкая идемпотентная миграция новых колонок Волны 4 Спринта 3 на живой БД Neon / SQLite."""
+    if settings.is_postgres:
+        statements = [
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS telegram_id BIGINT",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS auth_source VARCHAR(24) DEFAULT 'local' NOT NULL",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS daily_rhythm VARCHAR(24) DEFAULT 'standard' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS sleep_quality VARCHAR(24) DEFAULT '' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS activity_steps INTEGER DEFAULT 0 NOT NULL",
+            "CREATE INDEX IF NOT EXISTS ix_ho_users_telegram_id ON ho_users (telegram_id)",
+            "UPDATE ho_users SET auth_source = 'demo' WHERE is_demo = TRUE AND auth_source = 'local'",
+            (
+                "UPDATE ho_users SET telegram_id = id, auth_source = 'telegram' "
+                "WHERE telegram_id IS NULL AND is_demo = FALSE AND id < 8000000000000"
+            ),
+        ]
+        for stmt in statements:
+            await conn.execute(text(stmt))
+    else:
+        user_cols_res = await conn.execute(text("PRAGMA table_info(ho_users)"))
+        user_cols = {row[1] for row in user_cols_res.fetchall()}
+        if "telegram_id" not in user_cols:
+            await conn.execute(text("ALTER TABLE ho_users ADD COLUMN telegram_id BIGINT"))
+        if "auth_source" not in user_cols:
+            await conn.execute(text("ALTER TABLE ho_users ADD COLUMN auth_source VARCHAR(24) DEFAULT 'local' NOT NULL"))
+        if "daily_rhythm" not in user_cols:
+            await conn.execute(
+                text("ALTER TABLE ho_users ADD COLUMN daily_rhythm VARCHAR(24) DEFAULT 'standard' NOT NULL")
+            )
+
+        chk_cols_res = await conn.execute(text("PRAGMA table_info(ho_daily_checkins)"))
+        chk_cols = {row[1] for row in chk_cols_res.fetchall()}
+        if "sleep_quality" not in chk_cols:
+            await conn.execute(
+                text("ALTER TABLE ho_daily_checkins ADD COLUMN sleep_quality VARCHAR(24) DEFAULT '' NOT NULL")
+            )
+        if "activity_steps" not in chk_cols:
+            await conn.execute(
+                text("ALTER TABLE ho_daily_checkins ADD COLUMN activity_steps INTEGER DEFAULT 0 NOT NULL")
+            )
+
+
 async def init_models() -> None:
     import app.models  # noqa: F401 — регистрирует таблицы в Base.metadata
 
@@ -40,6 +83,7 @@ async def init_models() -> None:
     log.info("Initializing database schema on %s", backend_kind)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await _ensure_schema_columns(conn)
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
