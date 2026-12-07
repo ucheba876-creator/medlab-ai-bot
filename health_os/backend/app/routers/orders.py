@@ -104,6 +104,7 @@ async def mark_order_done(
         raise HTTPException(status_code=400, detail="Отметка выполнения доступна только для регулярных действий.")
 
     now_utc = datetime.now(timezone.utc)
+    was_due = bool(_serialize_order(order, now_utc)["is_due"])
     order.last_done_at = now_utc
     today_str = local_today(user.timezone).isoformat()
     orders_done_today = int(
@@ -117,7 +118,7 @@ async def mark_order_done(
         or 0
     )
     xp_gained = 0
-    if orders_done_today < DOCTOR_ORDER_DAILY_LIMIT:
+    if was_due and orders_done_today < DOCTOR_ORDER_DAILY_LIMIT:
         xp_gained = await award_xp_once_per_day(
             db, user.id, today_str, f"order_{order.id}", DOCTOR_ORDER_DONE_XP
         )

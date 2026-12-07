@@ -467,9 +467,9 @@ export default function CoachTab({ onXpEarned }) {
   }
 
   return (
-    <section className="lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start space-y-4 lg:space-y-0 pb-[164px] md:pb-6">
-      {/* Левая колонка (или верхняя карточка на смартфоне): контекст + кролик + подбор еды */}
-      <div className="lg:col-span-4 lg:sticky lg:top-6 space-y-3">
+    <section className="md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start space-y-4 md:space-y-0 pb-[164px] md:pb-6">
+      {/* Левая колонка на ПК (или верхняя карточка на смартфоне): контекст + кролик + подбор еды */}
+      <div className="md:col-span-5 lg:col-span-4 md:sticky md:top-6 space-y-3">
         <div className="relative pt-5">
           <div className="absolute right-4 -top-1 z-10">
             <MascotRabbit
@@ -565,7 +565,7 @@ export default function CoachTab({ onXpEarned }) {
       </div>
 
       {/* Правая колонка: лента сообщений и строка ввода */}
-      <div className="lg:col-span-8 flex flex-col space-y-3.5 min-w-0">
+      <div className="md:col-span-7 lg:col-span-8 flex flex-col space-y-3.5 min-w-0">
         {error && (
           <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
             {error}

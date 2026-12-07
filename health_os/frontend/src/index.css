@@ -201,16 +201,31 @@ html.dark {
 @keyframes fade-in-up {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .animate-fade-in {
-  animation: fade-in-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fade-in-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-modal-pop {
+  animation: modal-pop 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes sheet-up {
@@ -310,8 +325,8 @@ html.dark {
 }
 
 .flame-origin {
-  transform-box: view-box;
-  transform-origin: 28px 45px;
+  transform-box: fill-box;
+  transform-origin: 50% 88%;
 }
 
 .flame-spark {
@@ -327,32 +342,32 @@ html.dark {
 }
 
 .flame-core {
-  transform-box: view-box;
-  transform-origin: 28px 42px;
+  transform-box: fill-box;
+  transform-origin: 50% 88%;
   animation: flame-core-flicker 1.5s ease-in-out infinite;
 }
 
 .flame-aura {
-  transform-box: view-box;
-  transform-origin: 28px 31px;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
   animation: flame-halo 2.6s ease-in-out infinite;
 }
 
 .ember-a {
-  transform-box: view-box;
-  transform-origin: 17px 20px;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
   animation: ember-rise-a 2.1s ease-out infinite;
 }
 
 .ember-b {
-  transform-box: view-box;
-  transform-origin: 39px 18px;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
   animation: ember-rise-b 2.5s ease-out 0.75s infinite;
 }
 
 .ember-c {
-  transform-box: view-box;
-  transform-origin: 28px 10px;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
   animation: ember-rise-a 1.9s ease-out 1.25s infinite;
 }
 

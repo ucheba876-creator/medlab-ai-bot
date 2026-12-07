@@ -78,8 +78,15 @@ async function request(path, options = {}) {
   const res = await fetch(path, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    let rawDetail = data.detail;
+    if (Array.isArray(rawDetail)) {
+      rawDetail = rawDetail
+        .map((d) => (typeof d === "string" ? d : d?.msg || ""))
+        .filter(Boolean)
+        .join("; ");
+    }
     const err = new Error(
-      cleanUiText(data.detail || `Ошибка запроса (${res.status})`, {
+      cleanUiText(rawDetail || `Ошибка запроса (${res.status})`, {
         preserveNewlines: false,
       })
     );
@@ -309,6 +316,14 @@ export const api = {
     request("/api/coach/history", { method: "DELETE" }),
 
   // Вкладка «Анализы»
+  getLabsMarkers: async (lang, gender) => {
+    const params = new URLSearchParams();
+    if (lang) params.set("lang", lang);
+    if (gender) params.set("gender", gender);
+    const qs = params.toString();
+    const data = await request(`/api/labs/markers${qs ? `?${qs}` : ""}`);
+    return sanitizeLabPayload(data);
+  },
   getLabsOverview: async (lang) => {
     const data = await request(
       `/api/labs/overview${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`

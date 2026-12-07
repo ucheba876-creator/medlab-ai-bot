@@ -217,16 +217,15 @@ async def mark_coach_action_done(
         }
 
     # Проверяем, что сообщение содержит реальные практические шаги (не оффтоп и не экстренный блок)
-    eligible_for_xp = True
+    eligible_for_xp = False
     try:
         parsed_payload = json.loads(row.payload_json or "{}")
         if isinstance(parsed_payload, dict):
-            if parsed_payload.get("is_off_topic") or parsed_payload.get("is_emergency"):
-                eligible_for_xp = False
-            elif not (parsed_payload.get("options") or parsed_payload.get("suggestions")):
-                eligible_for_xp = False
+            if not parsed_payload.get("is_off_topic") and not parsed_payload.get("is_emergency"):
+                if parsed_payload.get("options") or parsed_payload.get("suggestions"):
+                    eligible_for_xp = True
     except Exception:
-        eligible_for_xp = True
+        eligible_for_xp = False
 
     row.action_done = True
 

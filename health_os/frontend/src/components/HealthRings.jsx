@@ -45,12 +45,12 @@ const RING_CONFIG = [
   },
   {
     key: "stress",
-    label: "Спокойствие",
+    label: "Стресс",
     Icon: CalmSphereIcon,
     color: "var(--ring-stress)",
     track: "var(--ring-track-stress)",
     subtitle: (c) =>
-      c?.stress_level ? `Напряжение ${c.stress_level} из 5` : "Не отмечено",
+      c?.stress_level ? `Уровень ${c.stress_level} из 5` : "Не отмечено",
   },
   {
     key: "nutrition",

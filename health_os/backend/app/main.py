@@ -22,11 +22,18 @@ from app.auth import (
     verify_telegram_login_widget,
 )
 from app.config import FRONTEND_DIST_DIR, settings
-from app.database import AsyncSessionLocal, get_db, init_models
+from app.database import AsyncSessionLocal, engine, get_db, init_models
 from app.demo_seed import delete_all_user_data, ensure_demo_user, get_user_tz
 from app.models import DailyCheckin, DoctorOrder, LabResult, User, XPEvent
 from app.routers import coach, dashboard, focus, labs, ml_risks, orders
-from app.services.health_logic import DAILY_RHYTHMS, normalize_daily_rhythm
+from app.services.health_logic import (
+    AGE_MAX,
+    AGE_MIN,
+    AGE_RANGE_ERROR_RU,
+    DAILY_RHYTHMS,
+    is_valid_adult_age,
+    normalize_daily_rhythm,
+)
 from app.services.ml_service import MODEL_ARTIFACT_PATH, get_process_rss_mb, is_ml_loaded, load_ml_bundle
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -72,13 +79,16 @@ async def lifespan(_: FastAPI):
     if MODEL_ARTIFACT_PATH.exists():
         load_ml_bundle()
         log.info("Loaded NHANES ML models into memory (RSS=%.2f MB)", get_process_rss_mb())
-    yield
+    try:
+        yield
+    finally:
+        await engine.dispose()
 
 
 app = FastAPI(
     title="MedLab Health OS API",
-    version="0.3.4",
-    description="Ежедневный помощник по здоровью (Спринт 3 Волна 4 — закрытие беты в health_os/)",
+    version="0.4.1",
+    description="Ежедневный помощник по здоровью (Спринт 4 Волна 1 — взрослые нормы 18–50 лет в health_os/)",
     lifespan=lifespan,
 )
 
@@ -98,7 +108,7 @@ class TelegramAuthRequest(BaseModel):
 class RegisterProfileRequest(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=64)
     gender: str = Field(default="f", pattern="^(f|m)$")
-    age: int = Field(default=22, ge=14, le=90)
+    age: int = Field(default=22)
     daily_rhythm: str = Field(default="standard", pattern="^(gentle|standard|intensive)$")
     lang: str = Field(default="ru", pattern="^(ru|kk)$")
     timezone: str = Field(default="Asia/Almaty", min_length=3, max_length=64)
@@ -220,6 +230,11 @@ async def get_auth_config():
         "bot_username": bot_username,
         "telegram_widget_enabled": bool(bot_username and settings.effective_bot_token),
         "rhythm_options": list(DAILY_RHYTHMS.values()),
+        "age_range": {
+            "min": AGE_MIN,
+            "max": AGE_MAX,
+            "error_message": AGE_RANGE_ERROR_RU,
+        },
     }
 
 
@@ -228,6 +243,8 @@ async def register_local_profile(payload: RegisterProfileRequest, db: AsyncSessi
     clean_name = payload.first_name.strip()
     if not clean_name:
         raise HTTPException(status_code=400, detail="Укажите имя для создания профиля.")
+    if not is_valid_adult_age(payload.age):
+        raise HTTPException(status_code=422, detail=AGE_RANGE_ERROR_RU)
 
     uid = LOCAL_PROFILE_BASE_ID + (int(time.time() * 1000) % 900_000_000_000) * 10 + secrets.randbelow(10)
     while await db.get(User, uid) is not None:

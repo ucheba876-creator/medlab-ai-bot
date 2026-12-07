@@ -17,12 +17,12 @@ import re
 from typing import Any
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import get_current_user
+from app.auth import decode_session_token, get_current_user
 from app.database import get_db
 from app.demo_seed import get_user_tz
 from app.models import DailyCheckin, DoctorOrder, FocusSession, LabResult, User, XPEvent
@@ -35,6 +35,8 @@ from app.services.clinical_markers import (
     clean_values,
     compute_scale_position,
     fmt_val,
+    get_clinical_sources,
+    get_reference_meta,
     get_retest_weeks,
     group_title,
     marker_coach_role,
@@ -47,6 +49,7 @@ from app.services.clinical_markers import (
     marker_unit,
     normalize_gender,
     normalize_lang,
+    panel_essence,
     panel_subtitle,
     panel_title,
 )
@@ -162,6 +165,8 @@ def _build_catalog(gender: str, lang: str) -> list[dict[str, Any]]:
             "unit": marker_unit(c, lk),
             "canonical_unit": MARKERS[c]["unit"],
             "range": marker_range(c, g),
+            "range_f": marker_range(c, "f"),
+            "range_m": marker_range(c, "m"),
             "norms": list(MARKERS[c]["norms"][g]),
             "group": MARKERS[c]["group"],
             "group_title": group_title(MARKERS[c]["group"], lk),
@@ -190,6 +195,7 @@ def _build_panels_directory(gender: str, lang: str, saved_codes: set[str]) -> li
         out.append({
             "panel": p_code,
             "title": panel_title(p_code, lk),
+            "essence": panel_essence(p_code, lk),
             "subtitle": panel_subtitle(p_code, lk),
             "order": p_meta["order"],
             "is_doctor_block": bool(p_meta.get("is_doctor_block")),
@@ -469,6 +475,7 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
             "panel": p_code,
             "group": p_code,
             "title": panel_title(p_code, lk),
+            "essence": panel_essence(p_code, lk),
             "subtitle": panel_subtitle(p_code, lk),
             "order": p_meta["order"],
             "is_doctor_block": is_doc_block,
@@ -487,6 +494,8 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
             panels_summary.append({
                 "panel": p_code,
                 "title": panel_title(p_code, lk),
+                "essence": panel_essence(p_code, lk),
+                "subtitle": panel_subtitle(p_code, lk),
                 "order": p_meta["order"],
                 "status_code": p_status,
                 "submitted_count": len(p_items),
@@ -527,9 +536,49 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
         "before_after": before_after,
         "clinical_summary": clinical_summary,
         "coach_rules": coach_rules,
+        "reference_meta": get_reference_meta(lk),
+        "clinical_sources": get_clinical_sources(lk),
         "markers_catalog": _build_catalog(g, lk),
         "panels_directory": _build_panels_directory(g, lk, set(latest_vals.keys())),
         "demo_presets": demo_list,
+        "disclaimer": disclaimer_text(lk),
+    }
+
+
+@router.get("/markers")
+async def get_supported_markers_catalog(
+    lang: str | None = None,
+    gender: str | None = None,
+    authorization: str | None = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    """Возвращает полный справочник 37 маркеров (взрослые нормы 18–50 лет с учётом пола) и клинические источники."""
+    user: User | None = None
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+        try:
+            payload = decode_session_token(token)
+            user = await db.get(User, int(payload["uid"]))
+        except Exception:
+            user = None
+
+    g = normalize_gender(gender or (user.gender if user else "f"))
+    lk = normalize_lang(lang or (user.lang if user else "ru"))
+    saved_codes: set[str] = set()
+    if user:
+        latest_rows, _, _ = await _load_latest_and_prev_by_marker(db, user.id)
+        saved_codes = set(latest_rows.keys())
+
+    return {
+        "lang": lk,
+        "gender": g,
+        "total_supported_markers": len(CODES),
+        "lifestyle_supported_count": len(LIFESTYLE_CODES),
+        "clinical_only_supported_count": len(CODES) - len(LIFESTYLE_CODES),
+        "reference_meta": get_reference_meta(lk),
+        "clinical_sources": get_clinical_sources(lk),
+        "panels_directory": _build_panels_directory(g, lk, saved_codes),
+        "markers": _build_catalog(g, lk),
         "disclaimer": disclaimer_text(lk),
     }
 

@@ -125,12 +125,36 @@ FOCUS_PRESETS = {
     },
 }
 
+AGE_MIN = 18
+AGE_MAX = 50
+AGE_RANGE_ERROR_RU = (
+    "Сейчас MedLab работает с возрастными нормами от 18 до 50 лет. "
+    "Для других возрастов требуются отдельные медицинские референсы — "
+    "поддержка аудитории 50+ запланирована в будущих обновлениях."
+)
+
+ALLOWED_MEAL_TAGS = {
+    "homemade",
+    "protein",
+    "vegetables",
+    "fruit",
+    "breakfast",
+    "sweet",
+    "fastfood",
+    "soda",
+    "late_meal",
+}
+
 MILESTONE_BADGES = [
     {"days": 3, "code": "streak_3", "icon": "spark", "title": "3 дня подряд", "subtitle": "Начало серии"},
     {"days": 7, "code": "streak_7", "icon": "shield", "title": "7 дней подряд", "subtitle": "Неделя в ритме"},
     {"days": 14, "code": "streak_14", "icon": "star", "title": "14 дней подряд", "subtitle": "Две недели"},
     {"days": 30, "code": "streak_30", "icon": "crown", "title": "30 дней подряд", "subtitle": "Месяц привычки"},
 ]
+
+
+def is_valid_adult_age(age: int | None) -> bool:
+    return age is not None and AGE_MIN <= int(age) <= AGE_MAX
 
 
 def normalize_daily_rhythm(code: str | None) -> str:
@@ -403,44 +427,44 @@ def compute_rings_and_index(
 
 
 def compute_rank(xp_14d: int) -> dict:
-    """Уровень регулярности по сумме очков за последние 14 дней (простой человеческий язык)."""
+    """Лестница рангов за последние 14 дней: Начальный шаг -> Уверенный темп -> Высокий тонус -> Эталон дисциплины."""
     if xp_14d >= 350:
-        return {"code": "iron", "title": "Устойчивая привычка", "next_threshold": None}
+        return {"code": "iron", "title": "Эталон дисциплины", "next_threshold": None}
     if xp_14d >= 200:
-        return {"code": "strong", "title": "Стабильный ритм", "next_threshold": 350}
+        return {"code": "strong", "title": "Высокий тонус", "next_threshold": 350}
     if xp_14d >= 80:
-        return {"code": "steady", "title": "Регулярный ритм", "next_threshold": 200}
-    return {"code": "starter", "title": "Начало ритма", "next_threshold": 80}
+        return {"code": "steady", "title": "Уверенный темп", "next_threshold": 200}
+    return {"code": "starter", "title": "Начальный шаг", "next_threshold": 80}
 
 
 def compute_badge_temperature(days_without_marks: int | None) -> dict:
-    """Статус регулярности простыми словами без давления и слов «срыв/штраф/вина» (MAIN_PROJECT.md §5)."""
+    """Статус регулярности без давления и слов «срыв/штраф/вина» (На пике / Импульс слабеет / Почти угас / Ждёт искры)."""
     if days_without_marks is None or days_without_marks >= 14:
         return {
             "status": "cold",
             "days_idle": days_without_marks if days_without_marks is not None else 14,
-            "label": "Давно не заходили",
+            "label": "Ждёт искры",
             "message": "Любая отметка сегодня обновит баланс дня и запустит серию.",
         }
     if days_without_marks <= 2:
         return {
             "status": "warm",
             "days_idle": days_without_marks,
-            "label": "Ритм активен",
-            "message": "Вы заходите регулярно — продолжайте в удобном для себя темпе.",
+            "label": "На пике",
+            "message": "Регулярный ритм сохранён — продолжайте в удобном для себя темпе.",
         }
     if days_without_marks <= 6:
         return {
             "status": "cooling",
             "days_idle": days_without_marks,
-            "label": "Пауза несколько дней",
+            "label": "Импульс слабеет",
             "message": "Не было отметок пару дней — начните с любой одной сферы.",
         }
     return {
         "status": "almost_cold",
         "days_idle": days_without_marks,
-        "label": "Неделя без отметок",
-        "message": "Короткая отметка сна или воды за полминуты вернёт рабочий ритм.",
+        "label": "Почти угас",
+        "message": "Около недели без отметок — короткая запись сна или воды вернёт темп.",
     }
 
 
@@ -502,6 +526,27 @@ async def award_xp_once_per_day(
     db.add(XPEvent(user_id=user_id, date=local_date_str, xp=xp_amount, type=xp_type))
     await db.flush()
     return xp_amount
+
+
+def has_any_checkin_sphere(checkin: DailyCheckin | None) -> bool:
+    """Проверяет, что в записи дня реально заполнена хотя бы одна сфера (защита от пустых строк в стрике)."""
+    if not checkin:
+        return False
+    if checkin.sleep_hours is not None and float(checkin.sleep_hours) > 0:
+        return True
+    if checkin.stress_level is not None:
+        return True
+    if (checkin.water_glasses or 0) > 0:
+        return True
+    try:
+        tags = json.loads(checkin.meals_tags_json or "[]")
+        if isinstance(tags, list) and len(tags) > 0:
+            return True
+    except Exception:
+        pass
+    act_min = int(checkin.activity_minutes or 0)
+    act_steps = int(getattr(checkin, "activity_steps", 0) or 0)
+    return bool(checkin.activity_done) and (act_min > 0 or act_steps > 0)
 
 
 def is_all_four_spheres_filled(checkin: DailyCheckin | None) -> bool:
@@ -608,8 +653,8 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
     )
 
     checkin_rows = (
-        await db.execute(
-            select(DailyCheckin.date, DailyCheckin.sleep_hours)
+        await db.scalars(
+            select(DailyCheckin)
             .where(DailyCheckin.user_id == user.id)
             .order_by(DailyCheckin.date.desc())
         )
@@ -617,16 +662,26 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
     xp_dates = (
         await db.scalars(
             select(func.distinct(XPEvent.date))
-            .where(XPEvent.user_id == user.id)
+            .where(
+                XPEvent.user_id == user.id,
+                XPEvent.xp > 0,
+                XPEvent.type != "labs_saved",
+            )
             .order_by(XPEvent.date.desc())
         )
     ).all()
 
-    all_active_dates = sorted({r[0] for r in checkin_rows} | set(xp_dates), reverse=True)
-    sleep_good_dates = [r[0] for r in checkin_rows if r[1] is not None and 7.0 <= float(r[1]) <= 9.0]
+    valid_checkin_dates = {c.date for c in checkin_rows if has_any_checkin_sphere(c)}
+    all_active_dates = sorted(valid_checkin_dates | set(xp_dates), reverse=True)
+    sleep_good_dates = [
+        c.date
+        for c in checkin_rows
+        if c.sleep_hours is not None and 7.0 <= float(c.sleep_hours) <= 9.0
+    ]
 
     streak_days, sleep_streak_days = compute_streaks(all_active_dates, sleep_good_dates, today)
     best_streak_days = max(streak_days, compute_longest_streak(all_active_dates))
+    streak_active_today = today_iso in all_active_dates
 
     if all_active_dates:
         last_date_obj = date.fromisoformat(all_active_dates[0])
@@ -663,6 +718,7 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
         "streak_days": streak_days,
         "best_streak_days": best_streak_days,
         "sleep_streak_days": sleep_streak_days,
+        "streak_active_today": streak_active_today,
         "xp_14d": xp_14d,
         "xp_today": xp_today,
         "xp_rules": {

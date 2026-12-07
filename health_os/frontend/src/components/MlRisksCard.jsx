@@ -13,19 +13,19 @@ const LEVEL_BADGE = {
   elevated: {
     label: "Повышенный риск",
     dot: "bg-rose-500",
-    cls: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    cls: "bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300",
     bar: "bg-rose-500",
   },
   moderate: {
     label: "Умеренный риск",
     dot: "bg-amber-500",
-    cls: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+    cls: "bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-300",
     bar: "bg-amber-500",
   },
   low: {
     label: "Низкий риск",
     dot: "bg-brand",
-    cls: "bg-brand-soft text-brand",
+    cls: "bg-brand-soft border-brand-border text-brand",
     bar: "bg-brand",
   },
 };
@@ -54,7 +54,9 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
       <section className="surface-card p-4 sm:p-5">
         <div className="flex items-center gap-2 text-sm font-semibold text-ink">
           <ChartRiskIcon size={16} className="text-brand shrink-0" />
-          <span>Вероятность дефицитов по привычкам</span>
+          <span className="whitespace-normal break-words">
+            Вероятность дефицитов по привычкам
+          </span>
         </div>
         <p className="text-xs text-ink-muted mt-1.5">
           Расчёт по данным анкеты и отметок дня…
@@ -67,15 +69,15 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
 
   return (
     <section className="surface-card p-4 sm:p-5 space-y-3.5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-2">
             <ChartRiskIcon size={16} className="text-brand shrink-0" />
             <h2 className="text-sm font-semibold text-ink whitespace-normal break-words">
               Оценка рисков дефицитов
             </h2>
           </div>
-          <p className="text-xs text-ink-muted tabular-nums whitespace-normal break-words">
+          <p className="text-xs text-ink-muted tabular-nums whitespace-normal break-words leading-snug">
             По анкете и режиму дня (выборка NHANES) · учтено дней:{" "}
             {mlData.checkin_days_analyzed ?? 0}
           </p>
@@ -104,17 +106,17 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
 
           return (
             <div key={code} className="sub-panel p-3.5 space-y-2.5">
-              {/* Полное название без обрезки + статичный статус */}
-              <div className="space-y-1.5">
-                <div className="text-xs sm:text-[13px] font-semibold text-ink leading-snug whitespace-normal break-words">
+              {/* Полное название дефицита с переносом строк без обрезки на 360–390 px */}
+              <div className="space-y-2">
+                <div className="text-[13px] font-semibold text-ink leading-snug whitespace-normal break-words">
                   {cleanUiText(r.title_ru, { preserveNewlines: false })}
                 </div>
 
                 <div className="flex items-center justify-between gap-2 flex-wrap tabular-nums">
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium select-none ${lvl.cls}`}
+                    className={`static-pill px-2 py-0.5 text-[11px] font-medium border ${lvl.cls}`}
                   >
-                    <span className={`w-1.5 h-1.5 rounded-full ${lvl.dot}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${lvl.dot}`} />
                     <span>{lvl.label}</span>
                   </span>
                   <span className="text-sm font-bold text-ink">
@@ -186,8 +188,8 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
                 </div>
               )}
 
-              {/* Явно кликабельные действия карточки: раскрытие факторов и переход к панели анализов */}
-              <div className="pt-2 border-t border-app-line/70 flex items-center justify-between gap-2 flex-wrap">
+              {/* Адаптивная сетка кнопок: стек на узких экранах (360–420px), 2 колонки на широких */}
+              <div className="pt-2 border-t border-app-line/70 grid grid-cols-1 min-[440px]:grid-cols-2 gap-2">
                 <button
                   type="button"
                   aria-expanded={isOpen}
@@ -195,12 +197,14 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
                     hapticImpact("light");
                     setExpandedCode(isOpen ? "" : code);
                   }}
-                  className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-app-card hover:bg-app-elevated border border-app-line px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                  className="tactile-btn w-full inline-flex items-center justify-between gap-1.5 rounded-xl bg-app-card hover:bg-app-elevated border border-app-line px-3 py-2 text-[11px] font-medium text-ink-secondary hover:text-ink text-left"
                 >
-                  <span>{isOpen ? "Скрыть факторы" : "Факторы расчёта"}</span>
+                  <span className="whitespace-normal break-words leading-tight">
+                    {isOpen ? "Скрыть факторы" : "Факторы расчёта"}
+                  </span>
                   <ChevronDownIcon
                     size={13}
-                    className={`transition-transform duration-200 ${
+                    className={`shrink-0 transition-transform duration-200 ${
                       isOpen ? "rotate-180" : ""
                     }`}
                   />
@@ -210,9 +214,11 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
                   <button
                     type="button"
                     onClick={() => onOpenLabsPanel(panelLink.panel)}
-                    className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-brand-soft hover:bg-brand-soft/80 border border-brand-border px-2.5 py-1.5 text-[11px] font-semibold text-brand whitespace-normal text-left"
+                    className="tactile-btn w-full inline-flex items-center justify-between gap-1.5 rounded-xl bg-brand-soft hover:bg-brand-soft/80 border border-brand-border px-3 py-2 text-[11px] font-semibold text-brand text-left"
                   >
-                    <span>Анализы: {panelLink.panelTitle}</span>
+                    <span className="whitespace-normal break-words leading-tight">
+                      К панели «{panelLink.panelTitle}»
+                    </span>
                     <ArrowRightIcon size={12} className="shrink-0" />
                   </button>
                 )}
@@ -233,7 +239,7 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
           }}
           className="tactile-btn w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[11px] text-ink-muted hover:text-ink-secondary"
         >
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 whitespace-normal break-words">
             <InfoIcon size={13} className="shrink-0" />
             <span>Не заменяет анализы · о расчёте модели</span>
           </span>

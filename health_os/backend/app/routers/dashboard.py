@@ -12,10 +12,13 @@ from app.demo_seed import get_user_tz
 from app.models import DailyCheckin, User
 from app.services.health_logic import (
     ACTIVITY_LIBRARY,
+    AGE_RANGE_ERROR_RU,
+    ALLOWED_MEAL_TAGS,
     SPHERE_CHECKIN_XP,
     award_xp_once_per_day,
     build_dashboard_state,
     calc_sleep_hours,
+    is_valid_adult_age,
     local_today,
     maybe_award_all_spheres_bonus,
     normalize_daily_rhythm,
@@ -61,7 +64,7 @@ class ProfileSettingsUpdateRequest(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=64)
     lang: str | None = Field(default=None, pattern="^(ru|kk)$")
     gender: str | None = Field(default=None, pattern="^(f|m)$")
-    age: int | None = Field(default=None, ge=14, le=90)
+    age: int | None = Field(default=None)
     daily_rhythm: str | None = Field(default=None, pattern="^(gentle|standard|intensive)$")
     allergies: str | None = Field(default=None, max_length=255)
     timezone: str | None = Field(default=None, min_length=3, max_length=64)
@@ -114,7 +117,9 @@ async def update_profile_settings(
     if payload.gender is not None:
         user.gender = payload.gender
     if payload.age is not None:
-        user.age = payload.age
+        if not is_valid_adult_age(payload.age):
+            raise HTTPException(status_code=422, detail=AGE_RANGE_ERROR_RU)
+        user.age = int(payload.age)
     if payload.daily_rhythm is not None:
         user.daily_rhythm = normalize_daily_rhythm(payload.daily_rhythm)
     if payload.allergies is not None:
@@ -219,12 +224,13 @@ async def checkin_nutrition(
     db: AsyncSession = Depends(get_db),
 ):
     checkin, today_str = await _get_or_create_today_checkin(db, user)
-    clean_tags = [str(t).strip().lower()[:32] for t in payload.meals_tags if str(t).strip()]
+    raw_tags = [str(t).strip().lower()[:32] for t in payload.meals_tags if str(t).strip()]
+    clean_tags = list(dict.fromkeys(t for t in raw_tags if t in ALLOWED_MEAL_TAGS))
     checkin.meals_tags_json = json.dumps(clean_tags, ensure_ascii=False)
     checkin.water_glasses = payload.water_glasses
 
     sphere_xp = 0
-    if len(clean_tags) > 0 or payload.water_glasses > 0:
+    if len(clean_tags) > 0 or payload.water_glasses >= 1:
         sphere_xp = await award_xp_once_per_day(db, user.id, today_str, "nutrition", SPHERE_CHECKIN_XP)
     bonus_xp = await maybe_award_all_spheres_bonus(db, user.id, checkin, today_str)
 
@@ -279,12 +285,12 @@ async def checkin_activity(
         else:
             new_minutes = prev_minutes if delta_minutes is None else max(0, min(300, int(delta_minutes)))
             new_steps = prev_steps if payload.activity_steps is None else max(0, min(60000, int(payload.activity_steps)))
-            if delta_minutes is None and payload.activity_steps is None and not payload.activity_code:
-                new_minutes = 15
-            if title:
+            if title and (new_minutes > 0 or new_steps > 0):
                 checkin.activity_title = title[:128]
-            elif not checkin.activity_title:
+            elif not checkin.activity_title and (new_minutes > 0 or new_steps > 0):
                 checkin.activity_title = "Движение за день" if new_steps > 0 and new_minutes == 0 else "Разминка / прогулка"
+            elif new_minutes == 0 and new_steps == 0:
+                checkin.activity_title = ""
 
         checkin.activity_minutes = new_minutes
         checkin.activity_steps = new_steps

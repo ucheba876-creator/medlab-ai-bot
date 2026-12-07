@@ -14,49 +14,60 @@ const REGULARITY_STYLES = {
   warm: {
     dot: "bg-brand",
     bar: "bg-brand",
-    fallbackLabel: "Ритм активен",
-    reaction: "Ритм активен",
+    fallbackLabel: "На пике",
+    reaction: "На пике",
   },
   cooling: {
     dot: "bg-amber-500",
     bar: "bg-amber-500",
-    fallbackLabel: "Пауза несколько дней",
-    reaction: "Начнём с малого",
+    fallbackLabel: "Импульс слабеет",
+    reaction: "Начнём с одной сферы",
   },
   almost_cold: {
-    dot: "bg-slate-400",
-    bar: "bg-slate-400",
-    fallbackLabel: "Неделя без отметок",
-    reaction: "Можно отметить день",
+    dot: "bg-orange-500",
+    bar: "bg-orange-500",
+    fallbackLabel: "Почти угас",
+    reaction: "Вернём темп за полминуты",
   },
   cold: {
     dot: "bg-slate-400",
     bar: "bg-slate-400",
-    fallbackLabel: "Давно не заходили",
-    reaction: "Спокойный старт",
+    fallbackLabel: "Ждёт искры",
+    reaction: "Ждёт искры",
   },
 };
 
-function normalizeRegularityLabel(rawLabel, fallback) {
-  const cleaned = cleanUiText(rawLabel || "", { preserveNewlines: false });
-  const map = {
-    "Тёплый значок": "Ритм активен",
-    "Форма остывает": "Пауза несколько дней",
-    "Почти остыл": "Неделя без отметок",
-    "Значок остыл": "Давно не заходили",
-  };
-  return map[cleaned] || cleaned || fallback;
+const RANK_LADDER = [
+  { code: "starter", title: "Начальный шаг", threshold: 0 },
+  { code: "steady", title: "Уверенный темп", threshold: 80 },
+  { code: "strong", title: "Высокий тонус", threshold: 200 },
+  { code: "iron", title: "Эталон дисциплины", threshold: 350 },
+];
+
+const RANK_BY_CODE = {
+  starter: "Начальный шаг",
+  steady: "Уверенный темп",
+  strong: "Высокий тонус",
+  iron: "Эталон дисциплины",
+};
+
+function resolveRegularityLabel(temp, fallback) {
+  if (temp?.status && REGULARITY_STYLES[temp.status]) {
+    return REGULARITY_STYLES[temp.status].fallbackLabel;
+  }
+  const cleaned = cleanUiText(temp?.label || "", { preserveNewlines: false });
+  return cleaned || fallback;
 }
 
-function normalizeRankTitle(rawTitle) {
-  const cleaned = cleanUiText(rawTitle || "", { preserveNewlines: false });
-  const map = {
-    "Железная дисциплина": "Устойчивая привычка",
-    "Крепкая форма": "Стабильный ритм",
-    "Уверенный ритм": "Регулярный ритм",
-    "Старт привычки": "Начало ритма",
-  };
-  return map[cleaned] || cleaned || "Начало ритма";
+function resolveRankTitle(rank) {
+  if (rank?.code && RANK_BY_CODE[rank.code]) {
+    return RANK_BY_CODE[rank.code];
+  }
+  const cleaned = cleanUiText(rank?.title || "", { preserveNewlines: false });
+  if (RANK_LADDER.some((r) => r.title === cleaned)) {
+    return cleaned;
+  }
+  return "Начальный шаг";
 }
 
 function resolveHomeMascotState(dashboard) {
@@ -104,22 +115,20 @@ export default function DisciplineBanner({
 
   const temp = dashboard?.badge_temperature || {
     status: "warm",
-    label: "Ритм активен",
+    label: "На пике",
     message: "",
   };
   const style = REGULARITY_STYLES[temp.status] || REGULARITY_STYLES.warm;
-  const regularityLabel = normalizeRegularityLabel(
-    temp.label,
-    style.fallbackLabel
-  );
+  const regularityLabel = resolveRegularityLabel(temp, style.fallbackLabel);
 
   const xp = dashboard?.xp_14d ?? 0;
   const xpToday = dashboard?.xp_today ?? 0;
   const rank = dashboard?.rank || {
-    title: "Начало ритма",
+    code: "starter",
+    title: "Начальный шаг",
     next_threshold: 80,
   };
-  const rankTitle = normalizeRankTitle(rank.title);
+  const rankTitle = resolveRankTitle(rank);
   const rhythmTitle = dashboard?.daily_rhythm?.title || "Стандартный";
   const progressPct = rank.next_threshold
     ? Math.min(100, Math.round((xp / rank.next_threshold) * 100))
@@ -184,7 +193,7 @@ export default function DisciplineBanner({
             <span className="text-xs font-normal text-ink-muted">/100</span>
           </div>
           <div className="text-[10px] text-ink-muted mt-1 leading-tight">
-            по 4 сферам дня
+            по 4 сферам
           </div>
         </div>
       </div>
@@ -235,6 +244,7 @@ export default function DisciplineBanner({
         streakDays={dashboard.streak_days}
         bestStreakDays={dashboard.best_streak_days}
         sleepStreakDays={dashboard.sleep_streak_days}
+        streakActiveToday={Boolean(dashboard.streak_active_today)}
         badges={dashboard.badges || []}
       />
 
@@ -292,11 +302,35 @@ export default function DisciplineBanner({
               </div>
             </div>
 
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {RANK_LADDER.map((step) => {
+                const isActive = step.title === rankTitle;
+                const isReached = xp >= step.threshold;
+                return (
+                  <div
+                    key={step.code}
+                    className={`rounded-lg border px-2 py-1.5 text-[10px] leading-tight select-none ${
+                      isActive
+                        ? "bg-brand-soft border-brand text-brand font-semibold"
+                        : isReached
+                        ? "bg-app-card border-brand-border text-ink-secondary"
+                        : "bg-app-card/70 border-app-line text-ink-muted"
+                    }`}
+                  >
+                    <div>{step.title}</div>
+                    <div className="tabular-nums opacity-80 mt-0.5">
+                      от {step.threshold} XP
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
             <div className="rounded-lg bg-app-card border border-app-line p-2.5 text-[11px] text-ink-muted leading-relaxed">
               <strong className="font-semibold text-ink-secondary">
                 Как считается баланс дня:
               </strong>{" "}
-              сон — 30%, спокойствие — 25%, питание и вода — 25%, движение — 20%
+              сон — 30%, стресс — 25%, питание и вода — 25%, движение — 20%
               с учётом вашего ритма «{rhythmTitle}».
             </div>
           </div>

@@ -1,4 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  InfoIcon,
+} from "./components/Icons.jsx";
 import CheckinModals from "./components/CheckinModals.jsx";
 import CoachTab from "./components/CoachTab.jsx";
 import DisciplineBanner from "./components/DisciplineBanner.jsx";
@@ -129,6 +135,26 @@ function ThemeIcon({ theme }) {
       <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
     </svg>
   );
+}
+
+const AGE_MIN = 18;
+const AGE_MAX = 50;
+const AGE_RANGE_NOTICE =
+  "Сейчас MedLab работает с возрастными нормами от 18 до 50 лет. Для других возрастов требуются отдельные медицинские референсы — поддержка аудитории 50+ запланирована в будущих обновлениях.";
+
+function parseAgeValidation(rawAge) {
+  const str = String(rawAge ?? "").trim();
+  if (!str) {
+    return { valid: false, num: null, showRangeNotice: false };
+  }
+  const num = Number(str);
+  if (!Number.isFinite(num) || !Number.isInteger(num)) {
+    return { valid: false, num: null, showRangeNotice: true };
+  }
+  if (num < AGE_MIN || num > AGE_MAX) {
+    return { valid: false, num, showRangeNotice: true };
+  }
+  return { valid: true, num, showRangeNotice: false };
 }
 
 const TABS = [
@@ -343,6 +369,12 @@ export default function App() {
       setError("Введите ваше имя для создания профиля.");
       return;
     }
+    const ageCheck = parseAgeValidation(regAge);
+    if (!ageCheck.valid) {
+      setError(AGE_RANGE_NOTICE);
+      hapticNotify("warning");
+      return;
+    }
     hapticImpact("medium");
     setBusy(true);
     setError("");
@@ -350,7 +382,7 @@ export default function App() {
       const res = await api.registerProfile({
         first_name: trimmed,
         gender: regGender,
-        age: Math.max(14, Math.min(90, Number(regAge) || 22)),
+        age: ageCheck.num,
         daily_rhythm: regRhythm,
       });
       setStoredToken(res.token);
@@ -509,11 +541,17 @@ export default function App() {
       setError("Имя профиля не может быть пустым.");
       return;
     }
+    const ageCheck = parseAgeValidation(editAge);
+    if (!ageCheck.valid) {
+      setError(AGE_RANGE_NOTICE);
+      hapticNotify("warning");
+      return;
+    }
     await handleProfileUpdate(
       {
         first_name: trimmed,
         gender: editGender,
-        age: Math.max(14, Math.min(90, Number(editAge) || 22)),
+        age: ageCheck.num,
         allergies: editAllergies.trim(),
       },
       "Профиль сохранён"
@@ -584,8 +622,9 @@ export default function App() {
   }
 
   if (!profile || !dashboard) {
+    const regAgeState = parseAgeValidation(regAge);
     return (
-      <div className="min-h-screen flex flex-col justify-between bg-app-bg px-4 sm:px-5 py-6 max-w-lg mx-auto">
+      <div className="min-h-screen flex flex-col justify-between bg-app-bg px-4 sm:px-6 lg:px-8 py-6 max-w-md md:max-w-[1140px] mx-auto">
         <div className="space-y-6 mt-1 animate-fade-in">
           <div className="flex items-center justify-between gap-3">
             <MedLabLogo size="md" />
@@ -593,166 +632,224 @@ export default function App() {
               type="button"
               onClick={handleToggleTheme}
               aria-label="Переключить тему"
-              className="btn-secondary rounded-xl p-2 text-ink-secondary"
+              className="btn-secondary rounded-xl px-3 py-2 text-xs text-ink-secondary inline-flex items-center gap-1.5"
             >
               <ThemeIcon theme={theme} />
+              <span className="hidden sm:inline">
+                {theme === "dark" ? "Светлая тема" : "Тёмная тема"}
+              </span>
             </button>
           </div>
 
-          <div className="relative pt-8">
-            <div className="absolute right-5 -top-1 z-10">
-              <MascotRabbit variant="peek" state="idle" size={62} />
+          {error && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2.5">
+              <InfoIcon size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="md:grid md:grid-cols-12 md:gap-6 md:items-start space-y-5 md:space-y-0 pt-2">
+            {/* Левая колонка на ПК: описание сервиса, сохранённые профили и демо-вход */}
+            <div className="md:col-span-5 space-y-4">
+              <div className="relative pt-7">
+                <div className="absolute right-5 -top-1 z-10">
+                  <MascotRabbit variant="peek" state="idle" size={62} />
+                </div>
+
+                <div className="surface-card p-5 sm:p-6 space-y-4">
+                  <div className="space-y-2 pr-14">
+                    <span className="static-pill px-2.5 py-0.5 text-[11px] font-medium border border-brand-border bg-brand-soft text-brand">
+                      Взрослые нормы 18–50 лет
+                    </span>
+                    <h1 className="text-xl font-bold tracking-tight text-ink leading-snug">
+                      Спокойный контроль здоровья каждый день
+                    </h1>
+                    <p className="text-xs text-ink-secondary leading-relaxed">
+                      Баланс дня по 4 сферам (сон, стресс, питание, движение), разбор 37 лабораторных показателей по клиническим источникам и рекомендации Коуча.
+                    </p>
+                  </div>
+
+                  {/* Сохранённые профили на устройстве */}
+                  {savedProfiles.length > 0 && (
+                    <div className="space-y-2 pt-2 border-t border-app-line">
+                      <div className="text-xs font-semibold text-ink-secondary">
+                        Сохранённые профили на устройстве
+                      </div>
+                      <div className="space-y-1.5">
+                        {savedProfiles.map((sp) => (
+                          <div
+                            key={sp.user_id}
+                            className="sub-panel px-3 py-2 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-ink whitespace-normal break-words">
+                                {sp.first_name}
+                              </div>
+                              <div className="text-[11px] text-ink-muted tabular-nums">
+                                {sp.gender === "m" ? "Муж." : "Жен."}, {sp.age} лет
+                                {sp.is_demo ? " · Демо" : ""}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleSwitchSavedProfile(sp)}
+                                className="btn-primary rounded-lg px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                              >
+                                <span>Войти</span>
+                                <ChevronRightIcon size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Убрать из списка"
+                                onClick={() =>
+                                  setSavedProfiles(removeSavedProfile(sp.user_id))
+                                }
+                                className="btn-secondary rounded-lg px-2 py-1.5 text-xs text-ink-muted"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Демо-вход */}
+                  <div className="pt-3 border-t border-app-line flex items-center justify-between gap-3">
+                    <span className="text-[11px] text-ink-muted leading-snug">
+                      Готовый пример с заполненными анализами и историей за 14 дней
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleDemoLogin}
+                      disabled={busy}
+                      className="btn-secondary shrink-0 rounded-xl px-3.5 py-2 text-xs inline-flex items-center gap-1 text-brand border-brand-border"
+                    >
+                      <span>Демо-режим</span>
+                      <ArrowRightIcon size={12} />
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div className="surface-card p-5 sm:p-6 space-y-4">
-              <div className="space-y-1.5 pr-16">
-                <h1 className="text-xl font-bold tracking-tight text-ink leading-snug">
-                  Спокойный контроль здоровья каждый день
-                </h1>
-                <p className="text-xs text-ink-secondary leading-relaxed">
-                  Создайте свой личный профиль с подходящим ритмом дня, войдите через Telegram или откройте готовый демо-режим.
-                </p>
-              </div>
-
-              {error && (
-                <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-700 dark:text-rose-300">
-                  {error}
-                </div>
-              )}
-
-              {/* Сохранённые профили на устройстве для быстрого переключения */}
-              {savedProfiles.length > 0 && (
-                <div className="space-y-2 pt-1">
-                  <div className="text-xs font-semibold text-ink-secondary">
-                    Сохранённые профили на этом устройстве
+            {/* Правая колонка на ПК: форма создания личного профиля (18–50 лет) и вход через Telegram */}
+            <div className="md:col-span-7">
+              <div className="surface-card p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-sm font-semibold text-ink">
+                    Новый личный профиль
                   </div>
-                  <div className="space-y-1.5">
-                    {savedProfiles.map((sp) => (
-                      <div
-                        key={sp.user_id}
-                        className="sub-panel px-3 py-2 flex items-center justify-between gap-2"
+                  <span className="static-pill px-2 py-0.5 text-[11px] border border-app-line text-ink-muted tabular-nums">
+                    Возраст: {AGE_MIN}–{AGE_MAX} лет
+                  </span>
+                </div>
+
+                <form
+                  noValidate
+                  onSubmit={handleRegisterProfile}
+                  className="space-y-3.5"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <div className="sm:col-span-6 space-y-1">
+                      <label className="text-[11px] text-ink-muted block">
+                        Имя
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={64}
+                        placeholder="Ваше имя"
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        className="input-field w-full px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-3 space-y-1">
+                      <label className="text-[11px] text-ink-muted block">
+                        Пол (референсы)
+                      </label>
+                      <select
+                        value={regGender}
+                        onChange={(e) => setRegGender(e.target.value)}
+                        className="input-field w-full px-2.5 py-2 text-xs"
                       >
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-ink truncate">
-                            {sp.first_name}
-                          </div>
-                          <div className="text-[11px] text-ink-muted tabular-nums">
-                            {sp.gender === "m" ? "Муж." : "Жен."}, {sp.age} лет
-                            {sp.is_demo ? " · Демо" : ""}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => handleSwitchSavedProfile(sp)}
-                            className="btn-primary rounded-lg px-3 py-1.5 text-xs"
-                          >
-                            Войти
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Убрать из списка"
-                            onClick={() =>
-                              setSavedProfiles(removeSavedProfile(sp.user_id))
-                            }
-                            className="btn-secondary rounded-lg px-2 py-1.5 text-xs text-ink-muted"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                        <option value="f">Женский</option>
+                        <option value="m">Мужской</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-3 space-y-1">
+                      <label className="text-[11px] text-ink-muted block">
+                        Возраст (18–50)
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        aria-valuemin={AGE_MIN}
+                        aria-valuemax={AGE_MAX}
+                        value={regAge}
+                        onChange={(e) => {
+                          setRegAge(e.target.value);
+                          if (error === AGE_RANGE_NOTICE) setError("");
+                        }}
+                        aria-label="Возраст"
+                        placeholder="18–50"
+                        className={`input-field w-full px-2.5 py-2 text-xs text-center tabular-nums ${
+                          regAgeState.showRangeNotice
+                            ? "border-amber-500 focus:border-amber-500"
+                            : ""
+                        }`}
+                      />
+                    </div>
                   </div>
-                </div>
-              )}
 
-              {/* Создание своего профиля с нуля */}
-              <form
-                onSubmit={handleRegisterProfile}
-                className="space-y-3 pt-2 border-t border-app-line"
-              >
-                <div className="text-xs font-semibold text-ink">
-                  Новый личный профиль
-                </div>
+                  {regAgeState.showRangeNotice && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2 animate-fade-in">
+                      <InfoIcon
+                        size={15}
+                        className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
+                      />
+                      <span>{AGE_RANGE_NOTICE}</span>
+                    </div>
+                  )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <input
-                    type="text"
-                    required
-                    maxLength={64}
-                    placeholder="Ваше имя"
-                    value={regName}
-                    onChange={(e) => setRegName(e.target.value)}
-                    className="input-field sm:col-span-6 px-3 py-2 text-xs"
-                  />
-                  <select
-                    value={regGender}
-                    onChange={(e) => setRegGender(e.target.value)}
-                    className="input-field sm:col-span-3 px-2.5 py-2 text-xs"
+                  <div className="space-y-1.5">
+                    <div className="text-xs text-ink-muted">Ритм дня:</div>
+                    <RhythmSelector
+                      value={regRhythm}
+                      options={rhythmOptions}
+                      onChange={setRegRhythm}
+                      disabled={busy}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busy || regAgeState.showRangeNotice}
+                    className="btn-primary w-full rounded-xl py-3 px-4 text-sm disabled:opacity-50"
                   >
-                    <option value="f">Женский</option>
-                    <option value="m">Мужской</option>
-                  </select>
-                  <input
-                    type="number"
-                    min={14}
-                    max={90}
-                    value={regAge}
-                    onChange={(e) => setRegAge(e.target.value)}
-                    aria-label="Возраст"
-                    placeholder="Возраст"
-                    className="input-field sm:col-span-3 px-2.5 py-2 text-xs text-center tabular-nums"
-                  />
-                </div>
+                    {busy ? "Создание…" : "Создать свой профиль"}
+                  </button>
+                </form>
 
-                <div className="space-y-1.5">
-                  <div className="text-xs text-ink-muted">Ритм дня:</div>
-                  <RhythmSelector
-                    value={regRhythm}
-                    options={rhythmOptions}
-                    onChange={setRegRhythm}
-                    disabled={busy}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="btn-primary w-full rounded-xl py-3 px-4 text-sm disabled:opacity-60"
-                >
-                  {busy ? "Создание…" : "Создать свой профиль"}
-                </button>
-              </form>
-
-              {/* Официальный вход через Telegram Login Widget (вне Telegram Mini App) */}
-              {!isInsideTelegramMiniApp && (
-                <TelegramLoginWidget
-                  botUsername={authConfig?.bot_username || ""}
-                  onAuth={handleTelegramWidgetAuth}
-                  disabled={busy}
-                />
-              )}
-
-              {/* Вспомогательный демо-вход */}
-              <div className="pt-2 border-t border-app-line flex items-center justify-between gap-3">
-                <span className="text-[11px] text-ink-muted leading-snug">
-                  Нужен готовый пример с заполненными анализами?
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDemoLogin}
-                  disabled={busy}
-                  className="btn-secondary shrink-0 rounded-xl px-3.5 py-2 text-xs"
-                >
-                  Демо-режим
-                </button>
+                {!isInsideTelegramMiniApp && (
+                  <div className="pt-2 border-t border-app-line">
+                    <TelegramLoginWidget
+                      botUsername={authConfig?.bot_username || ""}
+                      onAuth={handleTelegramWidgetAuth}
+                      disabled={busy}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </div>
 
-        <footer className="pt-5 mt-4 border-t border-app-line flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
+        <footer className="pt-5 mt-6 border-t border-app-line flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
           <span>
             База:{" "}
             <strong className="font-medium text-ink-secondary">
@@ -778,10 +875,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Адаптивный каркас: мобильная колонка / десктоп с боковой навигацией */}
-      <div className="max-w-6xl mx-auto px-4 pt-3.5 pb-24 md:px-6 md:py-6 md:flex md:items-start md:gap-6">
+      {/* Адаптивный каркас: мобильная колонка / широкий ПК-контейнер (~1200px) с боковой навигацией */}
+      <div className="max-w-[1200px] mx-auto px-3.5 sm:px-5 pt-3.5 pb-24 md:px-6 lg:px-8 md:py-6 md:flex md:items-start md:gap-6">
         {/* Боковая панель для ноутбука и ПК */}
-        <aside className="hidden md:flex md:flex-col md:w-60 lg:w-64 shrink-0 md:sticky md:top-6 space-y-4">
+        <aside className="hidden md:flex md:flex-col md:w-56 lg:w-60 shrink-0 md:sticky md:top-6 space-y-4">
           <div className="surface-card p-4 space-y-4">
             <MedLabLogo size="md" />
 
@@ -796,39 +893,50 @@ export default function App() {
                       hapticImpact("light");
                       setActiveTab(tab.id);
                     }}
-                    className={`tactile-btn w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-semibold border ${
+                    className={`tactile-btn w-full flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs font-semibold border ${
                       active
                         ? "bg-brand-soft text-brand border-brand-border"
                         : "text-ink-secondary hover:text-ink hover:bg-app-subtle border-transparent"
                     }`}
                   >
-                    <TabIcon id={tab.id} />
-                    <span>{tab.label}</span>
+                    <span className="inline-flex items-center gap-2.5">
+                      <TabIcon id={tab.id} />
+                      <span>{tab.label}</span>
+                    </span>
+                    <ChevronRightIcon
+                      size={13}
+                      className={active ? "text-brand" : "text-ink-muted/60"}
+                    />
                   </button>
                 );
               })}
             </nav>
 
             <div className="pt-3 border-t border-app-line space-y-2">
-              <div className="flex items-center justify-between text-xs tabular-nums">
+              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                 <span className="text-ink-muted">Профиль</span>
-                <span className="font-semibold text-ink truncate max-w-[120px]">
+                <span className="font-semibold text-ink truncate max-w-[116px]">
                   {profile.first_name}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs tabular-nums">
+              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                 <span className="text-ink-muted">Ритм дня</span>
                 <span className="font-medium text-brand">
                   {dashboard.daily_rhythm?.title || "Стандартный"}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs tabular-nums">
-                <span className="text-ink-muted">Индекс дня</span>
+              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                <div>
+                  <div className="text-ink-muted leading-none">Баланс дня</div>
+                  <div className="text-[10px] text-ink-muted/80 mt-0.5">
+                    по 4 сферам
+                  </div>
+                </div>
                 <span className="font-bold text-brand">
                   {dashboard.health_index}/100
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs tabular-nums">
+              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                 <span className="text-ink-muted">Серия подряд</span>
                 <span className="font-semibold text-ink">
                   {dashboard.streak_days} дн.
@@ -918,9 +1026,9 @@ export default function App() {
           {activeTab === "home" && (
             <div
               key="tab-home"
-              className="lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start space-y-3.5 lg:space-y-0 animate-fade-in"
+              className="md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start space-y-3.5 md:space-y-0 animate-fade-in"
             >
-              <div className="lg:col-span-7 space-y-3.5">
+              <div className="md:col-span-7 space-y-3.5">
                 <DisciplineBanner
                   profile={profile}
                   dashboard={dashboard}
@@ -948,7 +1056,7 @@ export default function App() {
                 />
               </div>
 
-              <div className="lg:col-span-5 space-y-3.5">
+              <div className="md:col-span-5 space-y-3.5">
                 <DoctorOrdersCard
                   ordersData={ordersData}
                   onRefresh={loadAllUserData}
@@ -1004,16 +1112,19 @@ export default function App() {
           )}
 
           {/* ВКЛАДКА 4: ПРОФИЛЬ */}
-          {activeTab === "profile" && (
+          {activeTab === "profile" && (() => {
+            const editAgeState = parseAgeValidation(editAge);
+            const tabRegAgeState = parseAgeValidation(regAge);
+            return (
             <section
               key="tab-profile"
-              className="lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start space-y-3.5 lg:space-y-0 animate-fade-in"
+              className="md:grid md:grid-cols-2 md:gap-5 lg:gap-6 md:items-start space-y-3.5 md:space-y-0 animate-fade-in"
             >
               {/* Колонка 1: Редактирование профиля и Ритм дня */}
               <div className="surface-card p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
-                    <h2 className="text-base font-semibold text-ink">
+                    <h2 className="text-base font-semibold text-ink whitespace-normal break-words">
                       {profile.first_name}
                     </h2>
                     <p className="text-xs text-ink-muted tabular-nums mt-0.5">
@@ -1023,7 +1134,7 @@ export default function App() {
                     </p>
                   </div>
                   <span
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium border ${
+                    className={`static-pill px-2.5 py-1 text-[11px] font-medium border ${
                       profile.is_demo
                         ? "bg-app-subtle border-app-line text-ink-secondary"
                         : profile.auth_source === "telegram"
@@ -1039,13 +1150,19 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* Форма редактирования имени, пола, возраста и особенностей */}
+                {/* Форма редактирования имени, пола, возраста (18–50) и особенностей */}
                 <form
+                  noValidate
                   onSubmit={handleProfileFormSubmit}
                   className="space-y-3 pt-3 border-t border-app-line"
                 >
-                  <div className="text-xs font-semibold text-ink">
-                    Личные данные
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ink">
+                      Личные данные
+                    </span>
+                    <span className="static-pill px-2 py-0.5 text-[10px] border border-app-line text-ink-muted tabular-nums">
+                      Нормы {AGE_MIN}–{AGE_MAX} лет
+                    </span>
                   </div>
 
                   <div className="space-y-1">
@@ -1060,7 +1177,7 @@ export default function App() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="space-y-1">
                       <label className="text-xs text-ink-muted block">
                         Пол (для референсов):
@@ -1076,18 +1193,36 @@ export default function App() {
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs text-ink-muted block">
-                        Возраст (лет):
+                        Возраст (18–50 лет):
                       </label>
                       <input
                         type="number"
-                        min={14}
-                        max={90}
+                        inputMode="numeric"
+                        aria-valuemin={AGE_MIN}
+                        aria-valuemax={AGE_MAX}
                         value={editAge}
-                        onChange={(e) => setEditAge(e.target.value)}
-                        className="input-field w-full px-2.5 py-2 text-xs tabular-nums"
+                        onChange={(e) => {
+                          setEditAge(e.target.value);
+                          if (error === AGE_RANGE_NOTICE) setError("");
+                        }}
+                        className={`input-field w-full px-2.5 py-2 text-xs tabular-nums ${
+                          editAgeState.showRangeNotice
+                            ? "border-amber-500 focus:border-amber-500"
+                            : ""
+                        }`}
                       />
                     </div>
                   </div>
+
+                  {editAgeState.showRangeNotice && (
+                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2 animate-fade-in">
+                      <InfoIcon
+                        size={15}
+                        className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
+                      />
+                      <span>{AGE_RANGE_NOTICE}</span>
+                    </div>
+                  )}
 
                   <div className="space-y-1">
                     <label className="text-xs text-ink-muted block">
@@ -1105,10 +1240,11 @@ export default function App() {
 
                   <button
                     type="submit"
-                    disabled={busy}
-                    className="btn-primary w-full rounded-xl py-2.5 text-xs disabled:opacity-60"
+                    disabled={busy || editAgeState.showRangeNotice}
+                    className="btn-primary w-full rounded-xl py-2.5 text-xs disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
                   >
-                    Сохранить профиль
+                    <CheckIcon size={13} />
+                    <span>Сохранить профиль</span>
                   </button>
                 </form>
 
@@ -1241,6 +1377,7 @@ export default function App() {
 
                     {showNewProfileFormInTab && (
                       <form
+                        noValidate
                         onSubmit={handleRegisterProfile}
                         className="sub-panel p-3 space-y-2.5 animate-fade-in"
                       >
@@ -1249,28 +1386,42 @@ export default function App() {
                             type="text"
                             required
                             maxLength={64}
-                            placeholder="Имя нового профиля"
+                            placeholder="Имя профиля"
                             value={regName}
                             onChange={(e) => setRegName(e.target.value)}
-                            className="input-field col-span-6 px-2.5 py-1.5 text-xs"
+                            className="input-field col-span-12 sm:col-span-6 px-2.5 py-1.5 text-xs"
                           />
                           <select
                             value={regGender}
                             onChange={(e) => setRegGender(e.target.value)}
-                            className="input-field col-span-3 px-2 py-1.5 text-xs"
+                            className="input-field col-span-6 sm:col-span-3 px-2 py-1.5 text-xs"
                           >
                             <option value="f">Жен.</option>
                             <option value="m">Муж.</option>
                           </select>
                           <input
                             type="number"
-                            min={14}
-                            max={90}
+                            inputMode="numeric"
+                            aria-valuemin={AGE_MIN}
+                            aria-valuemax={AGE_MAX}
+                            placeholder="18–50"
                             value={regAge}
-                            onChange={(e) => setRegAge(e.target.value)}
-                            className="input-field col-span-3 px-2 py-1.5 text-xs text-center tabular-nums"
+                            onChange={(e) => {
+                              setRegAge(e.target.value);
+                              if (error === AGE_RANGE_NOTICE) setError("");
+                            }}
+                            className={`input-field col-span-6 sm:col-span-3 px-2 py-1.5 text-xs text-center tabular-nums ${
+                              tabRegAgeState.showRangeNotice
+                                ? "border-amber-500 focus:border-amber-500"
+                                : ""
+                            }`}
                           />
                         </div>
+                        {tabRegAgeState.showRangeNotice && (
+                          <div className="rounded-lg bg-amber-500/10 border border-amber-500/35 px-2.5 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                            {AGE_RANGE_NOTICE}
+                          </div>
+                        )}
                         <RhythmSelector
                           value={regRhythm}
                           options={rhythmOptions}
@@ -1279,8 +1430,8 @@ export default function App() {
                         />
                         <button
                           type="submit"
-                          disabled={busy}
-                          className="btn-primary w-full rounded-xl py-2 text-xs"
+                          disabled={busy || tabRegAgeState.showRangeNotice}
+                          className="btn-primary w-full rounded-xl py-2 text-xs disabled:opacity-50"
                         >
                           Создать и переключиться
                         </button>
@@ -1301,7 +1452,7 @@ export default function App() {
                               className="sub-panel px-3 py-2 flex items-center justify-between gap-2"
                             >
                               <div className="min-w-0">
-                                <div className="text-xs font-medium text-ink truncate">
+                                <div className="text-xs font-medium text-ink whitespace-normal break-words">
                                   {sp.first_name}
                                 </div>
                                 <div className="text-[10px] text-ink-muted tabular-nums">
@@ -1435,7 +1586,8 @@ export default function App() {
                 </div>
               </div>
             </section>
-          )}
+            );
+          })()}
         </main>
       </div>
 

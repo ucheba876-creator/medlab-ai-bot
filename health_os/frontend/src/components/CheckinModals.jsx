@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   hapticImpact,
   hapticNotify,
@@ -96,6 +97,15 @@ export default function CheckinModals({
     setActTitle(todayCheckin?.activity_title || "");
   }, [sphere, todayCheckin, dailyRhythm]);
 
+  useEffect(() => {
+    if (!sphere) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sphere, onClose]);
+
   if (!sphere) return null;
 
   function toggleTag(id) {
@@ -125,9 +135,11 @@ export default function CheckinModals({
       ? 0
       : Math.min(100, Math.max(5, Math.round(100 * previewActRatio)));
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-3"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] p-3"
       onClick={onClose}
     >
       <div
@@ -645,4 +657,8 @@ export default function CheckinModals({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 }

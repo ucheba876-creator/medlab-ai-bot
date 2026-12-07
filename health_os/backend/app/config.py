@@ -69,7 +69,7 @@ class Settings(BaseSettings):
         clean_url = urlunsplit(
             (parts.scheme, parts.netloc, parts.path, urlencode(filtered_query), parts.fragment)
         )
-        return clean_url, {"ssl": "require", "timeout": 6, "command_timeout": 10}
+        return clean_url, {"ssl": "require", "timeout": 15, "command_timeout": 20}
 
 
 settings = Settings()

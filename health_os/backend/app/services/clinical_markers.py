@@ -19,6 +19,13 @@ MARKERS_JSON_PATH = Path(__file__).resolve().parent.parent / "data" / "markers.j
 with MARKERS_JSON_PATH.open("r", encoding="utf-8") as _f:
     _RAW_DATA = json.load(_f)
 
+REFERENCE_META: dict[str, Any] = _RAW_DATA.get("reference_meta") or {
+    "age_min": 18,
+    "age_max": 50,
+    "note_ru": "Расчёт референсных диапазонов ведётся по стандартным взрослым нормам для возраста 18–50 лет с учётом пола.",
+    "note_kk": "Референстік диапазондар жынысты ескере отырып, 18–50 жас аралығындағы ересектерге арналған стандартты нормалар бойынша есептеледі.",
+}
+CLINICAL_SOURCES: list[dict[str, str]] = list(_RAW_DATA.get("clinical_sources") or [])
 PANELS: dict[str, dict[str, Any]] = _RAW_DATA["panels"]
 GROUPS: dict[str, dict[str, Any]] = _RAW_DATA["groups"]
 MARKERS: dict[str, dict[str, Any]] = {
@@ -206,6 +213,37 @@ def panel_subtitle(panel_code: str, lang: str = "ru") -> str:
     meta = PANELS.get(panel_code) or {}
     key = "subtitle_kk" if lk == "kk" else "subtitle_ru"
     return str(meta.get(key) or "")
+
+
+def panel_essence(panel_code: str, lang: str = "ru") -> str:
+    lk = normalize_lang(lang)
+    meta = PANELS.get(panel_code) or {}
+    key = "essence_kk" if lk == "kk" else "essence_ru"
+    return str(meta.get(key) or "")
+
+
+def get_reference_meta(lang: str = "ru") -> dict[str, Any]:
+    lk = normalize_lang(lang)
+    return {
+        "age_min": int(REFERENCE_META.get("age_min", 18)),
+        "age_max": int(REFERENCE_META.get("age_max", 50)),
+        "age_range": f"{REFERENCE_META.get('age_min', 18)}–{REFERENCE_META.get('age_max', 50)}",
+        "note": str(REFERENCE_META.get("note_kk" if lk == "kk" else "note_ru") or ""),
+    }
+
+
+def get_clinical_sources(lang: str = "ru") -> list[dict[str, str]]:
+    lk = normalize_lang(lang)
+    t_key = "title_kk" if lk == "kk" else "title_ru"
+    s_key = "scope_kk" if lk == "kk" else "scope_ru"
+    return [
+        {
+            "id": str(src.get("id") or ""),
+            "title": str(src.get(t_key) or src.get("title_ru") or ""),
+            "scope": str(src.get(s_key) or src.get("scope_ru") or ""),
+        }
+        for src in CLINICAL_SOURCES
+    ]
 
 
 def group_title(group_code: str, lang: str = "ru") -> str:

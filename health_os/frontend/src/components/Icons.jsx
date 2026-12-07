@@ -209,91 +209,195 @@ export function LockMiniIcon({ size = 12, className = "" }) {
   );
 }
 
+export function CloseIcon({ size = 15, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+export function PanelEnergyIcon({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="M13 2.8 5.5 13.5h5.8L10.5 21.2 18.5 10.5h-5.8L13 2.8Z" />
+    </svg>
+  );
+}
+
+export function PanelSleepThyroidIcon({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="M19.8 14.5A7.8 7.8 0 0 1 9.5 4.2a7.8 7.8 0 1 0 10.3 10.3Z" />
+      <path d="M17.5 4.5v3M16 6h3" />
+    </svg>
+  );
+}
+
+export function PanelMetabolismIcon({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="M12 3.2c-3.9 4.5-6.2 7.8-6.2 11a6.2 6.2 0 0 0 12.4 0c0-3.2-2.3-6.5-6.2-11Z" />
+      <path d="M9.5 14.5h5M12 12v5" />
+    </svg>
+  );
+}
+
+export function PanelImmunityIcon({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="M12 3 5 5.8v5.5c0 4.6 3 8.1 7 9.7 4-1.6 7-5.1 7-9.7V5.8L12 3Z" />
+      <path d="M12 8.8v5.4M9.3 11.5h5.4" />
+    </svg>
+  );
+}
+
+export function DoctorCheckupIcon({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="M6 4v5a4 4 0 0 0 8 0V4" />
+      <path d="M4.5 4h3M12.5 4h3" />
+      <path d="M10 13v2.5a4.5 4.5 0 0 0 9 0V13" />
+      <circle cx="19" cy="11.5" r="1.8" />
+    </svg>
+  );
+}
+
+export function SparkRuleIcon({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="m12 3 1.9 4.9L18.8 9.8l-4.9 1.9L12 16.6l-1.9-4.9L5.2 9.8l4.9-1.9L12 3Z" />
+      <path d="M18.5 16.5v3.5M16.75 18.25h3.5" />
+    </svg>
+  );
+}
+
+export function TrendCompareIcon({ size = 16, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="m3.5 15.5 5-5 3.8 3.8 7.2-7.3" />
+      <path d="M14.5 7h5v5" />
+    </svg>
+  );
+}
+
+export function BookCatalogIcon({ size = 15, className = "" }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...baseProps}>
+      <path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h12.5v16.5H7a2.5 2.5 0 0 0-2.5 2V5.5Z" />
+      <path d="M4.5 19.5A2.5 2.5 0 0 1 7 17h12.5" />
+      <path d="M8.5 7.5h7M8.5 11h5" />
+    </svg>
+  );
+}
+
 /**
- * Единые векторные иконки наград серии (3 / 7 / 14 / 30 дней),
- * хорошо различимые и в светлой, и в тёмной теме.
+ * Контрастные векторные иконки наград серии (3 / 7 / 14 / 30 дней),
+ * чётко видимые как в светлой, так и в тёмной теме.
  */
-export function MilestoneBadgeIcon({ kind = "spark", unlocked = false, size = 18 }) {
-  const toneClass = unlocked ? "text-brand" : "text-ink-muted";
+export function MilestoneBadgeIcon({
+  kind = "spark",
+  days = 0,
+  unlocked = false,
+  size = 18,
+}) {
+  const key = String(kind || "").toLowerCase();
+  const numDays = Number(days) || 0;
+  const strokeColor = unlocked ? "currentColor" : "currentColor";
+  const fillTone = unlocked ? "currentColor" : "none";
+  const fillAlpha = unlocked ? "0.22" : "0";
 
-  if (kind === "spark" || kind === "streak_3") {
+  if (key === "spark" || key === "streak_3" || numDays === 3) {
     return (
       <svg
         width={size}
         height={size}
         viewBox="0 0 24 24"
-        className={toneClass}
-        {...baseProps}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth="1.95"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
       >
         <path
-          d="M12 3.2c0 0-5.4 5.4-5.4 10.4a5.4 5.4 0 0 0 10.8 0c0-3.1-2-6.3-5.4-10.4Z"
-          fill={unlocked ? "currentColor" : "none"}
-          fillOpacity={unlocked ? "0.18" : "0"}
+          d="M12 2.8c0 0-5.8 5.8-5.8 11.1a5.8 5.8 0 0 0 11.6 0c0-3.4-2.1-6.8-5.8-11.1Z"
+          fill={fillTone}
+          fillOpacity={fillAlpha}
         />
-        <circle
-          cx="12"
-          cy="14.5"
-          r="1.8"
+        <path
+          d="M12 11.2c0 0-2.1 2.2-2.1 4.1a2.1 2.1 0 0 0 4.2 0c0-1.9-2.1-4.1-2.1-4.1Z"
           fill={unlocked ? "currentColor" : "none"}
+          fillOpacity={unlocked ? "0.45" : "0"}
         />
       </svg>
     );
   }
 
-  if (kind === "shield" || kind === "streak_7") {
+  if (key === "shield" || key === "streak_7" || numDays === 7) {
     return (
       <svg
         width={size}
         height={size}
         viewBox="0 0 24 24"
-        className={toneClass}
-        {...baseProps}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth="1.95"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
       >
         <path
-          d="M12 3.2 5.2 6v5.4c0 4.5 2.9 7.9 6.8 9.4 3.9-1.5 6.8-4.9 6.8-9.4V6L12 3.2Z"
-          fill={unlocked ? "currentColor" : "none"}
-          fillOpacity={unlocked ? "0.18" : "0"}
+          d="M12 3 5 5.8v5.5c0 4.6 3 8.1 7 9.7 4-1.6 7-5.1 7-9.7V5.8L12 3Z"
+          fill={fillTone}
+          fillOpacity={fillAlpha}
         />
-        <path d="m9.2 12.2 2 2 3.8-3.8" />
+        <path d="m9 12.1 2.1 2.1 4-4" />
       </svg>
     );
   }
 
-  if (kind === "star" || kind === "streak_14") {
+  if (key === "star" || key === "streak_14" || numDays === 14) {
     return (
       <svg
         width={size}
         height={size}
         viewBox="0 0 24 24"
-        className={toneClass}
-        {...baseProps}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth="1.95"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
       >
         <polygon
-          points="12 3.3 14.7 8.8 20.7 9.6 16.3 13.9 17.4 19.9 12 17 6.6 19.9 7.7 13.9 3.3 9.6 9.3 8.8 12 3.3"
-          fill={unlocked ? "currentColor" : "none"}
-          fillOpacity={unlocked ? "0.18" : "0"}
+          points="12 3.1 14.8 8.7 21 9.6 16.5 13.9 17.6 20.1 12 17.1 6.4 20.1 7.5 13.9 3 9.6 9.2 8.7 12 3.1"
+          fill={fillTone}
+          fillOpacity={fillAlpha}
         />
       </svg>
     );
   }
 
+  // 30 дней подряд — корона эталона серии
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      className={toneClass}
-      {...baseProps}
+      fill="none"
+      stroke={strokeColor}
+      strokeWidth="1.95"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
     >
-      <circle
-        cx="12"
-        cy="9.8"
-        r="5.6"
-        fill={unlocked ? "currentColor" : "none"}
-        fillOpacity={unlocked ? "0.18" : "0"}
+      <path
+        d="M3.8 17.5 2.8 7.8l5 3.8L12 5.2l4.2 6.4 5-3.8-1 9.7H3.8Z"
+        fill={fillTone}
+        fillOpacity={fillAlpha}
       />
-      <path d="m8.8 14.5-1.6 6.2 4.8-2.3 4.8 2.3-1.6-6.2" />
-      <path d="m10.3 9.8 1.3 1.3 2.4-2.4" />
+      <path d="M4.2 20.2h15.6" />
     </svg>
   );
 }
