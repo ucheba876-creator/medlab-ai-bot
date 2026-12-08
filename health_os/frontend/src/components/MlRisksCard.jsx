@@ -11,19 +11,19 @@ import {
 
 const LEVEL_BADGE = {
   elevated: {
-    label: "Повышенный риск",
+    label: "Повышенная вероятность",
     dot: "bg-rose-500",
     cls: "bg-rose-500/10 border-rose-500/25 text-rose-700 dark:text-rose-300",
     bar: "bg-rose-500",
   },
   moderate: {
-    label: "Умеренный риск",
+    label: "Умеренная вероятность",
     dot: "bg-amber-500",
     cls: "bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-300",
     bar: "bg-amber-500",
   },
   low: {
-    label: "Низкий риск",
+    label: "Низкая вероятность",
     dot: "bg-brand",
     cls: "bg-brand-soft border-brand-border text-brand",
     bar: "bg-brand",
@@ -45,8 +45,29 @@ const TARGET_LAB_PANEL = {
   },
 };
 
-export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
+const DEFAULT_PROBABILITY_HUMAN = {
+  low: "Низкая статистическая вероятность — у людей с похожим профилем дефицит встречается редко; точный ответ даёт только анализ крови.",
+  moderate:
+    "Умеренная статистическая вероятность — в выборке NHANES при близких параметрах снижение встречается периодически; при жалобах стоит проверить анализ.",
+  elevated:
+    "Повышенная статистическая вероятность — в выборке NHANES при похожем профиле дефицит встречается чаще среднего; имеет смысл обсудить проверку с врачом.",
+};
+
+function formatPctRu(val) {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) {
+    return "—";
+  }
+  return `${Number(val).toFixed(1).replace(".", ",")}%`;
+}
+
+export default function MlRisksCard({
+  mlData,
+  profileGender,
+  onRefresh,
+  onOpenLabsPanel,
+}) {
   const [expandedCode, setExpandedCode] = useState("");
+  const [showTooltip, setShowTooltip] = useState(false);
   const [showMethodNote, setShowMethodNote] = useState(false);
 
   if (!mlData || !mlData.risks) {
@@ -55,31 +76,68 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
         <div className="flex items-center gap-2 text-sm font-semibold text-ink">
           <ChartRiskIcon size={16} className="text-brand shrink-0" />
           <span className="whitespace-normal break-words">
-            Вероятность дефицитов по привычкам
+            Статистическая оценка дефицитов (NHANES)
           </span>
         </div>
         <p className="text-xs text-ink-muted mt-1.5">
-          Расчёт по данным анкеты и отметок дня…
+          Расчёт по данным профиля…
         </p>
       </section>
     );
   }
 
-  const orderedCodes = ["FERRITIN", "HGB", "VITD"];
+  const effectiveGender = (
+    profileGender ||
+    mlData.gender ||
+    "f"
+  ).toLowerCase();
+  const isMale = effectiveGender === "m";
+
+  // Для женщин — все 3 модели (FERRITIN, HGB, VITD); для мужчин — 2 активные модели (HGB, VITD) + честная строка по ферритину
+  const activeCodes = isMale
+    ? ["HGB", "VITD"]
+    : ["FERRITIN", "HGB", "VITD"];
+  const ferritinObj = mlData.risks.FERRITIN;
+
+  const tooltipText = cleanUiText(
+    mlData.tooltip_ru ||
+      "Процент — это статистическая вероятность по популяционной базе CDC NHANES (подсказка, что стоит проверить в лаборатории), а не медицинский диагноз.",
+    { preserveNewlines: false }
+  );
+
+  const lifestyleContext = Array.isArray(mlData.lifestyle_context)
+    ? mlData.lifestyle_context
+    : [];
 
   return (
     <section className="surface-card p-4 sm:p-5 space-y-3.5">
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <ChartRiskIcon size={16} className="text-brand shrink-0" />
             <h2 className="text-sm font-semibold text-ink whitespace-normal break-words">
-              Оценка рисков дефицитов
+              Оценка вероятности дефицитов
             </h2>
+            <button
+              type="button"
+              aria-label="Пояснение о статистической вероятности NHANES"
+              aria-expanded={showTooltip}
+              onClick={() => {
+                hapticImpact("light");
+                setShowTooltip((v) => !v);
+              }}
+              className={`tactile-btn inline-flex items-center justify-center w-5 h-5 rounded-full border text-[11px] font-bold leading-none ${
+                showTooltip
+                  ? "bg-brand text-brand-on border-brand"
+                  : "bg-app-subtle text-ink-secondary border-app-line hover:border-brand"
+              }`}
+              title={tooltipText}
+            >
+              ?
+            </button>
           </div>
           <p className="text-xs text-ink-muted tabular-nums whitespace-normal break-words leading-snug">
-            По анкете и режиму дня (выборка NHANES) · учтено дней:{" "}
-            {mlData.checkin_days_analyzed ?? 0}
+            Популяционная выборка CDC NHANES 2017–2018
           </p>
         </div>
 
@@ -96,17 +154,29 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
         </button>
       </div>
 
+      {/* Аккуратный тултип (?) по нажатию */}
+      {showTooltip && (
+        <div className="rounded-xl bg-brand-soft/75 border border-brand-border px-3 py-2.5 text-xs text-ink leading-relaxed animate-fade-in">
+          {tooltipText}
+        </div>
+      )}
+
       <div className="space-y-3">
-        {orderedCodes.map((code) => {
+        {activeCodes.map((code) => {
           const r = mlData.risks[code];
-          if (!r) return null;
+          if (!r || r.applicable === false) return null;
           const lvl = LEVEL_BADGE[r.risk_level] || LEVEL_BADGE.low;
           const isOpen = expandedCode === code;
           const panelLink = TARGET_LAB_PANEL[code];
+          const humanExplanation = cleanUiText(
+            r.probability_human_ru ||
+              DEFAULT_PROBABILITY_HUMAN[r.risk_level] ||
+              DEFAULT_PROBABILITY_HUMAN.low,
+            { preserveNewlines: false }
+          );
 
           return (
             <div key={code} className="sub-panel p-3.5 space-y-2.5">
-              {/* Полное название дефицита с переносом строк без обрезки на 360–390 px */}
               <div className="space-y-2">
                 <div className="text-[13px] font-semibold text-ink leading-snug whitespace-normal break-words">
                   {cleanUiText(r.title_ru, { preserveNewlines: false })}
@@ -116,11 +186,13 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
                   <span
                     className={`static-pill px-2 py-0.5 text-[11px] font-medium border ${lvl.cls}`}
                   >
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${lvl.dot}`} />
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${lvl.dot}`}
+                    />
                     <span>{lvl.label}</span>
                   </span>
                   <span className="text-sm font-bold text-ink">
-                    {r.probability_pct}%
+                    {formatPctRu(r.probability_pct)}
                   </span>
                 </div>
               </div>
@@ -129,42 +201,48 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${lvl.bar}`}
                   style={{
-                    width: `${Math.min(100, Math.max(4, r.probability_pct))}%`,
+                    width: `${Math.min(
+                      100,
+                      Math.max(4, Number(r.probability_pct) || 0)
+                    )}%`,
                   }}
                 />
               </div>
 
+              {/* Человеческий перевод процента рядом с оценкой */}
+              <p className="text-xs text-ink-secondary leading-relaxed whitespace-normal break-words">
+                {humanExplanation}
+              </p>
+
               <div className="text-[11px] text-ink-muted tabular-nums leading-snug whitespace-normal break-words">
-                Порог дефицита: {r.threshold_clinical} · средний уровень в выборке:{" "}
-                {r.population_baseline_pct}%
+                Лабораторный порог в модели: {r.threshold_clinical} · базовая
+                частота в выборке: {formatPctRu(r.population_baseline_pct)}
               </div>
 
-              {r.applicability_warning && (
-                <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-2 text-[11px] text-amber-800 dark:text-amber-300 leading-snug whitespace-normal break-words">
-                  {cleanUiText(r.applicability_warning, {
-                    preserveNewlines: false,
-                  })}
-                </div>
-              )}
-
-              {/* Раскрываемые факторы модели простым языком */}
+              {/* Честный блок «Вклад факторов» — только реальные признаки модели (веса / Linear SHAP, без выдуманных %) */}
               {isOpen && (
                 <div className="pt-2.5 border-t border-app-line space-y-2 animate-fade-in">
-                  <div className="text-[11px] font-medium text-ink-muted tabular-nums whitespace-normal break-words">
-                    Что сильнее всего повлияло на оценку (точность ROC-AUC{" "}
+                  <div className="text-[11px] font-semibold text-ink tabular-nums whitespace-normal break-words">
+                    Вклад факторов модели (Linear SHAP · ROC-AUC{" "}
                     {r.model_roc_auc}):
                   </div>
 
                   <div className="space-y-1.5">
                     {(r.top_factors || []).map((f) => {
                       const inc = f.direction === "increases_risk";
+                      const shapVal = Number(f.log_odds_contribution || 0);
+                      const shapStr =
+                        (shapVal >= 0 ? "+" : "") +
+                        shapVal.toFixed(2).replace(".", ",");
                       return (
                         <div
                           key={f.feature}
                           className="rounded-lg bg-app-card border border-app-line/80 px-2.5 py-2 flex items-start justify-between gap-2 text-xs"
                         >
                           <span className="text-ink-secondary leading-snug whitespace-normal break-words flex-1 min-w-0">
-                            {cleanUiText(f.label_ru, { preserveNewlines: false })}
+                            {cleanUiText(f.label_ru, {
+                              preserveNewlines: false,
+                            })}
                           </span>
                           <span
                             className={`shrink-0 text-[11px] font-medium tabular-nums ${
@@ -173,22 +251,15 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
                                 : "text-brand"
                             }`}
                           >
-                            {inc ? "Повышает" : "Снижает"}
+                            {inc ? "Выше фон" : "Ниже фон"} ({shapStr})
                           </span>
                         </div>
                       );
                     })}
                   </div>
-
-                  {r.advice_ru && (
-                    <p className="text-[11px] text-ink-muted leading-relaxed whitespace-normal break-words">
-                      {cleanUiText(r.advice_ru, { preserveNewlines: false })}
-                    </p>
-                  )}
                 </div>
               )}
 
-              {/* Адаптивная сетка кнопок: стек на узких экранах (360–420px), 2 колонки на широких */}
               <div className="pt-2 border-t border-app-line/70 grid grid-cols-1 min-[440px]:grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -200,7 +271,7 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
                   className="tactile-btn w-full inline-flex items-center justify-between gap-1.5 rounded-xl bg-app-card hover:bg-app-elevated border border-app-line px-3 py-2 text-[11px] font-medium text-ink-secondary hover:text-ink text-left"
                 >
                   <span className="whitespace-normal break-words leading-tight">
-                    {isOpen ? "Скрыть факторы" : "Факторы расчёта"}
+                    {isOpen ? "Скрыть вклад факторов" : "Вклад факторов"}
                   </span>
                   <ChevronDownIcon
                     size={13}
@@ -226,9 +297,50 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
             </div>
           );
         })}
+
+        {/* Для мужчин: одна честная строка по ферритину без ложного процента */}
+        {(isMale || ferritinObj?.applicable === false) && (
+          <div className="rounded-xl bg-app-subtle border border-app-line px-3.5 py-2.5 text-xs text-ink-secondary leading-relaxed">
+            <span className="font-semibold text-ink">Ферритин: </span>
+            {cleanUiText(
+              ferritinObj?.not_applicable_reason_ru ||
+                "модель NHANES 2017–2018 валидирована только для женской выборки (12–49 лет); для мужчин запас железа оценивается напрямую по анализу крови.",
+              { preserveNewlines: false }
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Компактная раскрываемая сноска о методике и медицинском ограничении */}
+      {/* Отдельный честный блок «Контекст образа жизни» из дневника и профиля (не смешан с математикой ML) */}
+      {lifestyleContext.length > 0 && (
+        <div className="sub-panel p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-ink">
+              Контекст образа жизни
+            </span>
+            <span className="text-[10px] text-ink-muted">
+              Факты дневника и профиля (отдельно от ML)
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {lifestyleContext.map((item, idx) => (
+              <div
+                key={idx}
+                className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-3 text-xs border-t first:border-t-0 border-app-line/60 pt-1.5 first:pt-0"
+              >
+                <span className="text-[11px] font-medium text-ink-muted shrink-0">
+                  {cleanUiText(item.label, { preserveNewlines: false })}
+                </span>
+                <span className="text-xs text-ink-secondary sm:text-right tabular-nums whitespace-normal break-words">
+                  {cleanUiText(item.value, { preserveNewlines: false })}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Сноска об ограничениях статистической модели */}
       <div className="rounded-xl border border-app-line bg-app-subtle/70 overflow-hidden">
         <button
           type="button"
@@ -241,7 +353,7 @@ export default function MlRisksCard({ mlData, onRefresh, onOpenLabsPanel }) {
         >
           <span className="inline-flex items-center gap-1.5 whitespace-normal break-words">
             <InfoIcon size={13} className="shrink-0" />
-            <span>Не заменяет анализы · о расчёте модели</span>
+            <span>Не является диагнозом · методика NHANES</span>
           </span>
           <ChevronDownIcon
             size={13}

@@ -9,138 +9,118 @@ import {
   NutritionSphereIcon,
 } from "./Icons.jsx";
 
-function formatActivitySubtitle(checkin, dailyRhythm) {
-  const min = Number(checkin?.activity_minutes || 0);
+function buildSleepDetail(checkin) {
+  if (!checkin?.sleep_hours) return "Нажмите, чтобы отметить длительность";
+  const note = (checkin.sleep_note || "").trim();
+  if (note) return note;
+  if (checkin.sleep_quality === "normal") return "Всё было нормально";
+  return checkin.sleep_quality_label || "Записано";
+}
+
+function buildNutritionDetail(checkin, nlpFlags) {
+  const needsClar = Boolean(nlpFlags?.nutrition?.needs_clarification);
+  const txt = (checkin?.nutrition_text || "").trim();
+  if (needsClar) {
+    return "Уточните состав блюда";
+  }
+  if (txt) {
+    return txt.length > 52 ? `${txt.slice(0, 52)}…` : txt;
+  }
+  if (checkin?.hydration_label) {
+    return "Жидкость отмечена · рацион не записан";
+  }
+  return "Нажмите, чтобы записать еду и воду";
+}
+
+function buildActivityDetail(checkin) {
   const steps = Number(checkin?.activity_steps || 0);
-  const targetMin = Number(dailyRhythm?.activity_target_minutes || 30);
-
-  if (!checkin?.activity_done && min === 0 && steps === 0) {
-    return `Цель: ${targetMin} мин`;
-  }
-  if (min > 0 && steps > 0) {
-    return `${min} мин · ${steps.toLocaleString("ru-RU")} шаг.`;
-  }
+  const note = (checkin?.activity_note || "").trim();
+  const parts = [];
   if (steps > 0) {
-    return `${steps.toLocaleString("ru-RU")} шагов`;
+    parts.push(`${steps.toLocaleString("ru-RU")} шаг.`);
   }
-  return `${min} из ${targetMin} мин`;
+  if (
+    note &&
+    note !== checkin?.activity_level_label &&
+    note !== "Движение за день"
+  ) {
+    parts.push(note.length > 44 ? `${note.slice(0, 44)}…` : note);
+  }
+  if (parts.length > 0) return parts.join(" · ");
+  if (checkin?.activity_level) return "Отмечено за сегодня";
+  return "Нажмите, чтобы выбрать уровень нагрузки";
 }
 
-function formatSleepSubtitle(checkin) {
-  if (!checkin?.sleep_hours) return "Не отмечено";
-  const qLabel = checkin.sleep_quality_label || "";
-  return qLabel
-    ? `${checkin.sleep_hours} ч · ${qLabel}`
-    : `${checkin.sleep_hours} ч`;
+function buildStressDetail(checkin) {
+  const note = (checkin?.stress_note || "").trim();
+  if (note) {
+    return note.length > 50 ? `${note.slice(0, 50)}…` : note;
+  }
+  if (checkin?.stress_state) return "Отмечено за сегодня";
+  return "Нажмите, чтобы отметить состояние";
 }
 
-const RING_CONFIG = [
+const CONTEXT_CARDS = [
   {
     key: "sleep",
     label: "Сон",
     Icon: MoonSphereIcon,
-    color: "var(--ring-sleep)",
-    track: "var(--ring-track-sleep)",
-    subtitle: (c) => formatSleepSubtitle(c),
-  },
-  {
-    key: "stress",
-    label: "Стресс",
-    Icon: CalmSphereIcon,
-    color: "var(--ring-stress)",
-    track: "var(--ring-track-stress)",
-    subtitle: (c) =>
-      c?.stress_level ? `Уровень ${c.stress_level} из 5` : "Не отмечено",
+    accent: "var(--ring-sleep)",
+    detail: (c) => buildSleepDetail(c),
   },
   {
     key: "nutrition",
-    label: "Питание и вода",
+    label: "Питание",
     Icon: NutritionSphereIcon,
-    color: "var(--ring-nutrition)",
-    track: "var(--ring-track-nutrition)",
-    subtitle: (c, rhythm) => {
-      const targetWater = rhythm?.water_target_glasses || 6;
-      return c?.water_glasses || c?.meals_tags?.length
-        ? `Вода: ${c.water_glasses}/${targetWater} ст.`
-        : "Не отмечено";
-    },
+    accent: "var(--ring-nutrition)",
+    detail: (c, nlp) => buildNutritionDetail(c, nlp),
   },
   {
     key: "activity",
     label: "Движение",
     Icon: ActivitySphereIcon,
-    color: "var(--ring-activity)",
-    track: "var(--ring-track-activity)",
-    subtitle: (c, rhythm) => formatActivitySubtitle(c, rhythm),
+    accent: "var(--ring-activity)",
+    detail: (c) => buildActivityDetail(c),
+  },
+  {
+    key: "stress",
+    label: "Стресс",
+    Icon: CalmSphereIcon,
+    accent: "var(--ring-stress)",
+    detail: (c) => buildStressDetail(c),
   },
 ];
 
-function SingleRing({ value, color, track }) {
-  const size = 56;
-  const stroke = 5.5;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(100, Number(value) || 0));
-  const offset = circumference - (clamped / 100) * circumference;
-
-  return (
-    <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
-      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={track}
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          className="ring-progress"
-        />
-      </svg>
-      <span className="absolute text-xs font-bold text-ink tabular-nums">
-        {clamped}
-      </span>
-    </div>
-  );
-}
-
 export default function HealthRings({
-  rings,
+  sphereFacts,
   todayCheckin,
-  dailyRhythm,
+  nlpFlags,
+  filledCount = 0,
   allSpheresCompleted = false,
   onSelectSphere,
 }) {
   return (
     <section className="space-y-2.5">
       <div className="flex items-center justify-between px-0.5 gap-2 flex-wrap">
-        <h2 className="text-sm font-semibold text-ink">Четыре сферы дня</h2>
+        <h2 className="text-sm font-semibold text-ink">Контекст дня</h2>
         {allSpheresCompleted ? (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-brand select-none">
             <CheckIcon size={13} />
-            <span>Все 4 сферы заполнены</span>
+            <span>Все 4 карточки заполнены</span>
           </span>
         ) : (
-          <span className="text-xs text-ink-muted select-none">
-            Нажмите на карточку для отметки
+          <span className="text-xs text-ink-muted tabular-nums select-none">
+            Заполнено: {filledCount} из 4
           </span>
         )}
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-        {RING_CONFIG.map((cfg) => {
-          const val = rings?.[cfg.key] ?? 0;
+        {CONTEXT_CARDS.map((cfg) => {
+          const fact = sphereFacts?.[cfg.key] || "—";
+          const isFilled = fact !== "—";
           const SphereIcon = cfg.Icon;
+
           return (
             <button
               key={cfg.key}
@@ -149,37 +129,34 @@ export default function HealthRings({
                 hapticImpact("light");
                 onSelectSphere(cfg.key);
               }}
-              className="interactive-card p-3.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+              className="interactive-card p-3.5 text-left flex flex-col justify-between gap-2 min-h-[108px]"
             >
-              <div className="flex items-center justify-between sm:justify-start gap-2.5 w-full sm:w-auto">
-                <SingleRing value={val} color={cfg.color} track={cfg.track} />
-                <span
-                  className="sm:hidden inline-flex items-center gap-1 rounded-lg bg-app-subtle border border-app-line px-2 py-1 text-[11px] font-semibold"
-                  style={{ color: cfg.color }}
-                >
-                  <span>{val > 0 ? "Изменить" : "Отметить"}</span>
+              <div className="flex items-center justify-between gap-2 w-full">
+                <div className="inline-flex items-center gap-1.5 min-w-0">
+                  <span style={{ color: cfg.accent }} className="shrink-0">
+                    <SphereIcon size={14} />
+                  </span>
+                  <span className="text-xs font-semibold text-ink-secondary">
+                    {cfg.label}
+                  </span>
+                </div>
+
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-brand shrink-0">
+                  <span>{isFilled ? "Изменить" : "Записать"}</span>
                   <ChevronRightIcon size={12} />
                 </span>
               </div>
 
-              <div className="min-w-0 flex-1 w-full">
-                <div className="flex items-center gap-1.5">
-                  <span style={{ color: cfg.color }} className="shrink-0">
-                    <SphereIcon size={14} />
-                  </span>
-                  <span className="text-sm font-semibold text-ink leading-snug whitespace-normal break-words">
-                    {cfg.label}
-                  </span>
-                </div>
-                <div className="text-xs text-ink-secondary mt-0.5 tabular-nums leading-snug whitespace-normal break-words">
-                  {cfg.subtitle(todayCheckin, dailyRhythm)}
-                </div>
+              <div className="space-y-1 w-full">
                 <div
-                  className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold mt-1.5"
-                  style={{ color: cfg.color }}
+                  className={`text-sm font-bold leading-snug tabular-nums whitespace-normal break-words ${
+                    isFilled ? "text-ink" : "text-ink-muted"
+                  }`}
                 >
-                  <span>{val > 0 ? "Изменить" : "Отметить"}</span>
-                  <ChevronRightIcon size={12} />
+                  {fact}
+                </div>
+                <div className="text-[11px] text-ink-muted leading-snug whitespace-normal break-words">
+                  {cfg.detail(todayCheckin, nlpFlags)}
                 </div>
               </div>
             </button>

@@ -2,18 +2,13 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import DoctorOrder, User, XPEvent
-from app.services.health_logic import (
-    DOCTOR_ORDER_DAILY_LIMIT,
-    DOCTOR_ORDER_DONE_XP,
-    award_xp_once_per_day,
-    local_today,
-)
+from app.services.health_logic import local_today
 
 router = APIRouter(prefix="/api/orders", tags=["doctor orders"])
 
@@ -104,26 +99,20 @@ async def mark_order_done(
         raise HTTPException(status_code=400, detail="Отметка выполнения доступна только для регулярных действий.")
 
     now_utc = datetime.now(timezone.utc)
-    was_due = bool(_serialize_order(order, now_utc)["is_due"])
     order.last_done_at = now_utc
     today_str = local_today(user.timezone).isoformat()
-    orders_done_today = int(
-        await db.scalar(
-            select(func.count(XPEvent.id)).where(
-                XPEvent.user_id == user.id,
-                XPEvent.date == today_str,
-                XPEvent.type.like("order_%"),
-            )
+    # Нейтральный журнал выполнения (для сводки соблюдения назначений в памятке врачу), без очков: xp=0
+    already_logged = await db.scalar(
+        select(XPEvent.id).where(
+            XPEvent.user_id == user.id,
+            XPEvent.date == today_str,
+            XPEvent.type == f"order_{order.id}",
         )
-        or 0
     )
-    xp_gained = 0
-    if was_due and orders_done_today < DOCTOR_ORDER_DAILY_LIMIT:
-        xp_gained = await award_xp_once_per_day(
-            db, user.id, today_str, f"order_{order.id}", DOCTOR_ORDER_DONE_XP
-        )
+    if not already_logged:
+        db.add(XPEvent(user_id=user.id, date=today_str, xp=0, type=f"order_{order.id}"))
     await db.commit()
-    return {"xp_gained": xp_gained, "order": _serialize_order(order, now_utc)}
+    return {"done": True, "order": _serialize_order(order, now_utc)}
 
 
 @router.delete("/{order_id}")

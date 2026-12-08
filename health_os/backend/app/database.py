@@ -35,14 +35,24 @@ AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_co
 
 
 async def _ensure_schema_columns(conn) -> None:
-    """Мягкая идемпотентная миграция новых колонок Волны 4 Спринта 3 на живой БД Neon / SQLite."""
+    """Мягкая идемпотентная миграция колонок Спринта 3–4 на живой БД Neon PostgreSQL / SQLite."""
     if settings.is_postgres:
         statements = [
             "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS telegram_id BIGINT",
             "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS auth_source VARCHAR(24) DEFAULT 'local' NOT NULL",
             "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS daily_rhythm VARCHAR(24) DEFAULT 'standard' NOT NULL",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS height_cm DOUBLE PRECISION",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS weight_kg DOUBLE PRECISION",
             "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS sleep_quality VARCHAR(24) DEFAULT '' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS sleep_note TEXT DEFAULT '' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS stress_state VARCHAR(24) DEFAULT '' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS stress_note TEXT DEFAULT '' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS nutrition_text TEXT DEFAULT '' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS hydration_level VARCHAR(24) DEFAULT '' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS activity_level VARCHAR(24) DEFAULT '' NOT NULL",
             "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS activity_steps INTEGER DEFAULT 0 NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS activity_note TEXT DEFAULT '' NOT NULL",
+            "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS nlp_flags_json TEXT DEFAULT '{}' NOT NULL",
             "CREATE INDEX IF NOT EXISTS ix_ho_users_telegram_id ON ho_users (telegram_id)",
             "UPDATE ho_users SET auth_source = 'demo' WHERE is_demo = TRUE AND auth_source = 'local'",
             (
@@ -63,17 +73,28 @@ async def _ensure_schema_columns(conn) -> None:
             await conn.execute(
                 text("ALTER TABLE ho_users ADD COLUMN daily_rhythm VARCHAR(24) DEFAULT 'standard' NOT NULL")
             )
+        if "height_cm" not in user_cols:
+            await conn.execute(text("ALTER TABLE ho_users ADD COLUMN height_cm FLOAT"))
+        if "weight_kg" not in user_cols:
+            await conn.execute(text("ALTER TABLE ho_users ADD COLUMN weight_kg FLOAT"))
 
         chk_cols_res = await conn.execute(text("PRAGMA table_info(ho_daily_checkins)"))
         chk_cols = {row[1] for row in chk_cols_res.fetchall()}
-        if "sleep_quality" not in chk_cols:
-            await conn.execute(
-                text("ALTER TABLE ho_daily_checkins ADD COLUMN sleep_quality VARCHAR(24) DEFAULT '' NOT NULL")
-            )
-        if "activity_steps" not in chk_cols:
-            await conn.execute(
-                text("ALTER TABLE ho_daily_checkins ADD COLUMN activity_steps INTEGER DEFAULT 0 NOT NULL")
-            )
+        sqlite_checkin_additions = [
+            ("sleep_quality", "VARCHAR(24) DEFAULT '' NOT NULL"),
+            ("sleep_note", "TEXT DEFAULT '' NOT NULL"),
+            ("stress_state", "VARCHAR(24) DEFAULT '' NOT NULL"),
+            ("stress_note", "TEXT DEFAULT '' NOT NULL"),
+            ("nutrition_text", "TEXT DEFAULT '' NOT NULL"),
+            ("hydration_level", "VARCHAR(24) DEFAULT '' NOT NULL"),
+            ("activity_level", "VARCHAR(24) DEFAULT '' NOT NULL"),
+            ("activity_steps", "INTEGER DEFAULT 0 NOT NULL"),
+            ("activity_note", "TEXT DEFAULT '' NOT NULL"),
+            ("nlp_flags_json", "TEXT DEFAULT '{}' NOT NULL"),
+        ]
+        for col_name, col_def in sqlite_checkin_additions:
+            if col_name not in chk_cols:
+                await conn.execute(text(f"ALTER TABLE ho_daily_checkins ADD COLUMN {col_name} {col_def}"))
 
 
 async def init_models() -> None:

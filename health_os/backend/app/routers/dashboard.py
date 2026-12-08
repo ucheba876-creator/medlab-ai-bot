@@ -10,18 +10,29 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.demo_seed import get_user_tz
 from app.models import DailyCheckin, User
+from app.services.checkin_nlp_service import (
+    analyze_activity_text,
+    analyze_nutrition_text,
+    analyze_sleep_text,
+    analyze_stress_text,
+    merge_sphere_nlp_flags,
+)
 from app.services.health_logic import (
+    ACTIVITY_LEVELS,
     ACTIVITY_LIBRARY,
     AGE_RANGE_ERROR_RU,
     ALLOWED_MEAL_TAGS,
-    SPHERE_CHECKIN_XP,
-    award_xp_once_per_day,
+    HYDRATION_LEVELS,
+    STRESS_STATES,
     build_dashboard_state,
     calc_sleep_hours,
+    compute_bmi,
+    compute_bmi_note,
     is_valid_adult_age,
     local_today,
-    maybe_award_all_spheres_bonus,
     normalize_daily_rhythm,
+    normalize_height_cm,
+    normalize_weight_kg,
 )
 
 router = APIRouter(prefix="/api", tags=["dashboard & checkins"])
@@ -34,24 +45,45 @@ class SleepCheckinRequest(BaseModel):
     sleep_bedtime: str | None = None
     sleep_waketime: str | None = None
     sleep_hours: float | None = Field(default=None, ge=1.0, le=16.0)
+    sleep_all_good: bool | None = Field(default=None, description="Быстрый выбор «Всё было нормально»")
+    sleep_note: str | None = Field(default=None, max_length=400, description="Свободный текст «Как спалось?»")
     sleep_quality: str | None = Field(default=None, max_length=24)
 
 
 class StressCheckinRequest(BaseModel):
-    stress_level: int = Field(..., ge=1, le=5)
-    stress_reason: str = Field(default="", max_length=128)
+    stress_state: str | None = Field(
+        default=None,
+        max_length=24,
+        description="'calm' | 'tension' | 'high_stress' | 'exhaustion'",
+    )
+    stress_level: int | None = Field(default=None, ge=1, le=5)
+    stress_note: str | None = Field(default=None, max_length=400)
+    stress_reason: str = Field(default="", max_length=256)
 
 
 class NutritionCheckinRequest(BaseModel):
+    nutrition_text: str = Field(default="", max_length=600)
+    hydration_level: str | None = Field(
+        default=None,
+        max_length=24,
+        description="'under_1l' | '1_2l' | '2_3l' | '3l_plus' | ''",
+    )
     meals_tags: list[str] = Field(default_factory=list)
-    water_glasses: int = Field(default=0, ge=0, le=20)
+    water_glasses: int | None = Field(default=None, ge=0, le=20)
 
 
 class ActivityCheckinRequest(BaseModel):
+    activity_level: str | None = Field(
+        default=None,
+        max_length=24,
+        description="'minimal' | 'short_walk' | 'active_day' | 'workout'",
+    )
+    activity_note: str | None = Field(default=None, max_length=400)
+    activity_steps: int | None = Field(default=None, ge=0, le=60000)
+    # Обратная совместимость со старыми вызовами
     activity_code: str | None = None
     activity_title: str = Field(default="", max_length=128)
     activity_minutes: int | None = Field(default=None, ge=0, le=300)
-    activity_steps: int | None = Field(default=None, ge=0, le=60000)
     mode: str = Field(default="set", pattern="^(set|add)$")
     activity_done: bool = True
 
@@ -65,6 +97,8 @@ class ProfileSettingsUpdateRequest(BaseModel):
     lang: str | None = Field(default=None, pattern="^(ru|kk)$")
     gender: str | None = Field(default=None, pattern="^(f|m)$")
     age: int | None = Field(default=None)
+    height_cm: float | None = Field(default=None)
+    weight_kg: float | None = Field(default=None)
     daily_rhythm: str | None = Field(default=None, pattern="^(gentle|standard|intensive)$")
     allergies: str | None = Field(default=None, max_length=255)
     timezone: str | None = Field(default=None, min_length=3, max_length=64)
@@ -83,6 +117,17 @@ async def _get_or_create_today_checkin(db: AsyncSession, user: User) -> tuple[Da
         db.add(checkin)
         await db.flush()
     return checkin, today_str
+
+
+def _format_checkin_response(state: dict) -> dict:
+    return {
+        "saved": True,
+        "sphere_facts": state["sphere_facts"],
+        "nlp_flags": state["nlp_flags"],
+        "daily_focus": state["daily_focus"],
+        "observation_days": state["observation_days"],
+        "dashboard": state,
+    }
 
 
 @router.get("/dashboard")
@@ -120,6 +165,16 @@ async def update_profile_settings(
         if not is_valid_adult_age(payload.age):
             raise HTTPException(status_code=422, detail=AGE_RANGE_ERROR_RU)
         user.age = int(payload.age)
+    if "height_cm" in payload.model_fields_set:
+        try:
+            user.height_cm = normalize_height_cm(payload.height_cm)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if "weight_kg" in payload.model_fields_set:
+        try:
+            user.weight_kg = normalize_weight_kg(payload.weight_kg)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     if payload.daily_rhythm is not None:
         user.daily_rhythm = normalize_daily_rhythm(payload.daily_rhythm)
     if payload.allergies is not None:
@@ -128,6 +183,7 @@ async def update_profile_settings(
         user.timezone = payload.timezone.strip()
     await db.commit()
     await db.refresh(user)
+    bmi = compute_bmi(user.height_cm, user.weight_kg)
     return {
         "user_id": user.id,
         "telegram_id": user.telegram_id,
@@ -137,6 +193,10 @@ async def update_profile_settings(
         "lang": user.lang,
         "gender": user.gender,
         "age": user.age,
+        "height_cm": user.height_cm,
+        "weight_kg": user.weight_kg,
+        "bmi": bmi,
+        "bmi_note": compute_bmi_note(bmi, user.lang),
         "daily_rhythm": normalize_daily_rhythm(user.daily_rhythm),
         "allergies": user.allergies,
         "timezone": user.timezone,
@@ -150,14 +210,8 @@ async def checkin_sleep(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    checkin, today_str = await _get_or_create_today_checkin(db, user)
+    checkin, _ = await _get_or_create_today_checkin(db, user)
     now_hhmm = datetime.now(get_user_tz(user.timezone)).strftime("%H:%M")
-
-    if payload.sleep_quality is not None:
-        sq = payload.sleep_quality.strip().lower()
-        if sq not in VALID_SLEEP_QUALITIES:
-            raise HTTPException(status_code=400, detail="Некорректная оценка качества сна.")
-        checkin.sleep_quality = sq
 
     if payload.action == "bedtime":
         checkin.sleep_bedtime = payload.sleep_bedtime or now_hhmm
@@ -173,25 +227,38 @@ async def checkin_sleep(
         if payload.sleep_waketime is not None:
             checkin.sleep_waketime = payload.sleep_waketime
         if payload.sleep_hours is not None:
-            checkin.sleep_hours = round(float(payload.sleep_hours), 2)
+            # Нормализуем к шагу 0.5 ч
+            checkin.sleep_hours = round(float(payload.sleep_hours) * 2.0) / 2.0
         elif checkin.sleep_bedtime and checkin.sleep_waketime:
             computed = calc_sleep_hours(checkin.sleep_bedtime, checkin.sleep_waketime)
             if computed is not None:
                 checkin.sleep_hours = computed
 
-    sphere_xp = 0
-    if checkin.sleep_hours is not None and float(checkin.sleep_hours) > 0:
-        sphere_xp = await award_xp_once_per_day(db, user.id, today_str, "sleep", SPHERE_CHECKIN_XP)
-    bonus_xp = await maybe_award_all_spheres_bonus(db, user.id, checkin, today_str)
+    # Обработка заметки «Как спалось?» или быстрого выбора «Всё было нормально»
+    if payload.sleep_all_good:
+        checkin.sleep_note = ""
+        sleep_nlp = {"flags": []}
+        checkin.sleep_quality = "normal"
+    elif payload.sleep_note is not None:
+        note_clean = payload.sleep_note.strip()
+        checkin.sleep_note = note_clean
+        sleep_nlp = await analyze_sleep_text(note_clean)
+        checkin.sleep_quality = "groggy" if sleep_nlp.get("flags") else "normal"
+    else:
+        if payload.sleep_quality is not None:
+            sq = payload.sleep_quality.strip().lower()
+            if sq not in VALID_SLEEP_QUALITIES:
+                raise HTTPException(status_code=400, detail="Некорректная оценка качества сна.")
+            checkin.sleep_quality = sq
+        sleep_nlp = await analyze_sleep_text(checkin.sleep_note or "")
+
+    merged_flags = merge_sphere_nlp_flags(checkin.nlp_flags_json, "sleep", sleep_nlp)
+    checkin.nlp_flags_json = json.dumps(merged_flags, ensure_ascii=False)
+    checkin.daily_goal_text = ""
 
     await db.commit()
     state = await build_dashboard_state(db, user)
-    return {
-        "xp_gained": sphere_xp + bonus_xp,
-        "sphere_xp": sphere_xp,
-        "all_spheres_bonus_xp": bonus_xp,
-        "dashboard": state,
-    }
+    return _format_checkin_response(state)
 
 
 @router.post("/checkins/stress")
@@ -200,21 +267,41 @@ async def checkin_stress(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    checkin, today_str = await _get_or_create_today_checkin(db, user)
-    checkin.stress_level = payload.stress_level
-    checkin.stress_reason = payload.stress_reason.strip()
+    checkin, _ = await _get_or_create_today_checkin(db, user)
 
-    sphere_xp = await award_xp_once_per_day(db, user.id, today_str, "stress", SPHERE_CHECKIN_XP)
-    bonus_xp = await maybe_award_all_spheres_bonus(db, user.id, checkin, today_str)
+    state_code = (payload.stress_state or "").strip().lower()
+    if state_code:
+        if state_code not in STRESS_STATES:
+            raise HTTPException(status_code=400, detail="Некорректный статус состояния стресса.")
+        checkin.stress_state = state_code
+        checkin.stress_level = STRESS_STATES[state_code]["legacy_level"]
+    elif payload.stress_level is not None:
+        lvl = int(payload.stress_level)
+        checkin.stress_level = lvl
+        if lvl <= 1:
+            checkin.stress_state = "calm"
+        elif lvl <= 3:
+            checkin.stress_state = "tension"
+        elif lvl == 4:
+            checkin.stress_state = "high_stress"
+        else:
+            checkin.stress_state = "exhaustion"
+    else:
+        raise HTTPException(status_code=400, detail="Выберите состояние стресса.")
+
+    raw_note = payload.stress_note if payload.stress_note is not None else payload.stress_reason
+    note_clean = (raw_note or "").strip()
+    checkin.stress_note = note_clean
+    checkin.stress_reason = note_clean[:128]
+
+    stress_nlp = await analyze_stress_text(note_clean)
+    merged_flags = merge_sphere_nlp_flags(checkin.nlp_flags_json, "stress", stress_nlp)
+    checkin.nlp_flags_json = json.dumps(merged_flags, ensure_ascii=False)
+    checkin.daily_goal_text = ""
 
     await db.commit()
     state = await build_dashboard_state(db, user)
-    return {
-        "xp_gained": sphere_xp + bonus_xp,
-        "sphere_xp": sphere_xp,
-        "all_spheres_bonus_xp": bonus_xp,
-        "dashboard": state,
-    }
+    return _format_checkin_response(state)
 
 
 @router.post("/checkins/nutrition")
@@ -223,25 +310,64 @@ async def checkin_nutrition(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    checkin, today_str = await _get_or_create_today_checkin(db, user)
-    raw_tags = [str(t).strip().lower()[:32] for t in payload.meals_tags if str(t).strip()]
-    clean_tags = list(dict.fromkeys(t for t in raw_tags if t in ALLOWED_MEAL_TAGS))
-    checkin.meals_tags_json = json.dumps(clean_tags, ensure_ascii=False)
-    checkin.water_glasses = payload.water_glasses
+    checkin, _ = await _get_or_create_today_checkin(db, user)
 
-    sphere_xp = 0
-    if len(clean_tags) > 0 or payload.water_glasses >= 1:
-        sphere_xp = await award_xp_once_per_day(db, user.id, today_str, "nutrition", SPHERE_CHECKIN_XP)
-    bonus_xp = await maybe_award_all_spheres_bonus(db, user.id, checkin, today_str)
+    nut_text = (payload.nutrition_text or "").strip()
+    hyd_code = (payload.hydration_level or "").strip().lower()
+    if hyd_code and hyd_code not in HYDRATION_LEVELS:
+        raise HTTPException(status_code=400, detail="Некорректный уровень объёма жидкости.")
+
+    checkin.nutrition_text = nut_text
+    if payload.hydration_level is not None:
+        checkin.hydration_level = hyd_code
+        checkin.water_glasses = HYDRATION_LEVELS[hyd_code]["legacy_glasses"] if hyd_code else 0
+    elif payload.water_glasses is not None:
+        wg = int(payload.water_glasses)
+        checkin.water_glasses = wg
+        if wg <= 0:
+            checkin.hydration_level = ""
+        elif wg <= 3:
+            checkin.hydration_level = "under_1l"
+        elif wg <= 7:
+            checkin.hydration_level = "1_2l"
+        elif wg <= 10:
+            checkin.hydration_level = "2_3l"
+        else:
+            checkin.hydration_level = "3l_plus"
+
+    nutrition_nlp = await analyze_nutrition_text(nut_text)
+    extracted_flags = list(nutrition_nlp.get("flags") or [])
+
+    # Синхронизируем с legacy meals_tags_json для ML-признаков NHANES и проверки ограничений врача
+    mapped_tags: list[str] = []
+    if payload.meals_tags:
+        for t in payload.meals_tags:
+            ct = str(t).strip().lower()[:32]
+            if ct in ALLOWED_MEAL_TAGS and ct not in mapped_tags:
+                mapped_tags.append(ct)
+    flag_to_tag = {
+        "protein": "protein",
+        "veggies": "vegetables",
+        "sweet": "sweet",
+        "fatty_fastfood": "fastfood",
+        "late_meal": "late_meal",
+    }
+    for fl in extracted_flags:
+        tg = flag_to_tag.get(fl)
+        if tg and tg not in mapped_tags:
+            mapped_tags.append(tg)
+    if nut_text and not nutrition_nlp.get("needs_clarification") and "fatty_fastfood" not in extracted_flags:
+        if "homemade" not in mapped_tags:
+            mapped_tags.append("homemade")
+    checkin.meals_tags_json = json.dumps(mapped_tags, ensure_ascii=False)
+
+    merged_flags = merge_sphere_nlp_flags(checkin.nlp_flags_json, "nutrition", nutrition_nlp)
+    checkin.nlp_flags_json = json.dumps(merged_flags, ensure_ascii=False)
+    checkin.daily_goal_text = ""
 
     await db.commit()
     state = await build_dashboard_state(db, user)
-    return {
-        "xp_gained": sphere_xp + bonus_xp,
-        "sphere_xp": sphere_xp,
-        "all_spheres_bonus_xp": bonus_xp,
-        "dashboard": state,
-    }
+    return _format_checkin_response(state)
 
 
 @router.post("/checkins/activity")
@@ -250,62 +376,73 @@ async def checkin_activity(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    checkin, today_str = await _get_or_create_today_checkin(db, user)
-    title = payload.activity_title.strip()
-    delta_minutes = payload.activity_minutes
+    checkin, _ = await _get_or_create_today_checkin(db, user)
 
-    if payload.activity_code:
-        matched = next((a for a in ACTIVITY_LIBRARY if a["code"] == payload.activity_code), None)
-        if not matched:
-            raise HTTPException(status_code=400, detail="Неизвестный код карточки активности.")
-        title = title or matched["title"]
-        if delta_minutes is None:
-            delta_minutes = int(matched["minutes"])
-
-    if not payload.activity_done:
-        checkin.activity_done = False
-        checkin.activity_minutes = 0
-        checkin.activity_steps = 0
-        checkin.activity_title = ""
+    act_code = (payload.activity_level or "").strip().lower()
+    if act_code:
+        if act_code not in ACTIVITY_LEVELS:
+            raise HTTPException(status_code=400, detail="Некорректный уровень движения.")
+        meta = ACTIVITY_LEVELS[act_code]
+        note_clean = (payload.activity_note if payload.activity_note is not None else payload.activity_title).strip()
+        checkin.activity_level = act_code
+        checkin.activity_note = note_clean
+        checkin.activity_title = (note_clean or meta["title"])[:128]
+        checkin.activity_minutes = (
+            max(0, min(300, int(payload.activity_minutes)))
+            if payload.activity_minutes is not None
+            else int(meta["legacy_minutes"])
+        )
+        if payload.activity_steps is not None:
+            checkin.activity_steps = max(0, min(60000, int(payload.activity_steps)))
+        checkin.activity_done = True
     else:
-        prev_minutes = max(0, int(checkin.activity_minutes or 0))
-        prev_steps = max(0, int(checkin.activity_steps or 0))
+        # Обратная совместимость со старым форматом запроса
+        title = (payload.activity_note or payload.activity_title or "").strip()
+        delta_minutes = payload.activity_minutes
 
-        if payload.mode == "add":
-            add_min = max(0, int(delta_minutes or 0))
-            add_steps = max(0, int(payload.activity_steps or 0))
-            new_minutes = min(300, prev_minutes + add_min)
-            new_steps = min(60000, prev_steps + add_steps)
-            if title:
-                if checkin.activity_title and title not in checkin.activity_title:
-                    combined_title = f"{checkin.activity_title}, {title}"
-                    checkin.activity_title = combined_title[:128]
-                elif not checkin.activity_title:
-                    checkin.activity_title = title[:128]
+        if payload.activity_code:
+            matched = next((a for a in ACTIVITY_LIBRARY if a["code"] == payload.activity_code), None)
+            if not matched:
+                raise HTTPException(status_code=400, detail="Неизвестный код карточки активности.")
+            title = title or matched["title"]
+            if delta_minutes is None:
+                delta_minutes = int(matched["minutes"])
+
+        if not payload.activity_done:
+            checkin.activity_done = False
+            checkin.activity_level = ""
+            checkin.activity_minutes = 0
+            checkin.activity_steps = 0
+            checkin.activity_title = ""
+            checkin.activity_note = ""
         else:
-            new_minutes = prev_minutes if delta_minutes is None else max(0, min(300, int(delta_minutes)))
-            new_steps = prev_steps if payload.activity_steps is None else max(0, min(60000, int(payload.activity_steps)))
-            if title and (new_minutes > 0 or new_steps > 0):
-                checkin.activity_title = title[:128]
-            elif not checkin.activity_title and (new_minutes > 0 or new_steps > 0):
-                checkin.activity_title = "Движение за день" if new_steps > 0 and new_minutes == 0 else "Разминка / прогулка"
-            elif new_minutes == 0 and new_steps == 0:
-                checkin.activity_title = ""
+            prev_minutes = max(0, int(checkin.activity_minutes or 0))
+            prev_steps = max(0, int(checkin.activity_steps or 0))
+            if payload.mode == "add":
+                new_minutes = min(300, prev_minutes + max(0, int(delta_minutes or 0)))
+                new_steps = min(60000, prev_steps + max(0, int(payload.activity_steps or 0)))
+            else:
+                new_minutes = prev_minutes if delta_minutes is None else max(0, min(300, int(delta_minutes)))
+                new_steps = prev_steps if payload.activity_steps is None else max(0, min(60000, int(payload.activity_steps)))
+            checkin.activity_minutes = new_minutes
+            checkin.activity_steps = new_steps
+            checkin.activity_note = title
+            checkin.activity_title = (title or ("Движение за день" if (new_minutes > 0 or new_steps > 0) else ""))[:128]
+            checkin.activity_done = bool(new_minutes > 0 or new_steps > 0)
+            if new_minutes >= 40 or new_steps >= 10000:
+                checkin.activity_level = "workout"
+            elif new_minutes >= 28 or new_steps >= 7000:
+                checkin.activity_level = "active_day"
+            elif new_minutes >= 12 or new_steps >= 3500:
+                checkin.activity_level = "short_walk"
+            elif new_minutes > 0 or new_steps > 0:
+                checkin.activity_level = "minimal"
 
-        checkin.activity_minutes = new_minutes
-        checkin.activity_steps = new_steps
-        checkin.activity_done = bool(new_minutes > 0 or new_steps > 0)
-
-    sphere_xp = 0
-    if checkin.activity_done and ((checkin.activity_minutes or 0) >= 5 or (checkin.activity_steps or 0) >= 500):
-        sphere_xp = await award_xp_once_per_day(db, user.id, today_str, "activity", SPHERE_CHECKIN_XP)
-    bonus_xp = await maybe_award_all_spheres_bonus(db, user.id, checkin, today_str)
+    activity_nlp = await analyze_activity_text(checkin.activity_note or "", checkin.activity_level or "")
+    merged_flags = merge_sphere_nlp_flags(checkin.nlp_flags_json, "activity", activity_nlp)
+    checkin.nlp_flags_json = json.dumps(merged_flags, ensure_ascii=False)
+    checkin.daily_goal_text = ""
 
     await db.commit()
     state = await build_dashboard_state(db, user)
-    return {
-        "xp_gained": sphere_xp + bonus_xp,
-        "sphere_xp": sphere_xp,
-        "all_spheres_bonus_xp": bonus_xp,
-        "dashboard": state,
-    }
+    return _format_checkin_response(state)

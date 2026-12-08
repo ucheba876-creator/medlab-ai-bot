@@ -34,7 +34,11 @@ const CRAVING_SHORT_LABELS = {
   on_the_go: "Перекус на бегу",
 };
 
-export default function CoachTab({ onXpEarned }) {
+export default function CoachTab({
+  onActionDone,
+  initialPrompt = null,
+  onInitialPromptConsumed,
+}) {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -42,13 +46,34 @@ export default function CoachTab({ onXpEarned }) {
   const [contextBadges, setContextBadges] = useState([]);
   const [showContextList, setShowContextList] = useState(false);
   const [messages, setMessages] = useState([]);
-  const [coachXpAward, setCoachXpAward] = useState(8);
-  const [coachDailyLimit, setCoachDailyLimit] = useState(2);
-  const [coachXpUsed, setCoachXpUsed] = useState(0);
   const [inputText, setInputText] = useState("");
   const [openOptionByMsg, setOpenOptionByMsg] = useState({});
-  const [celebrateSignal, setCelebrateSignal] = useState(0);
   const bottomRef = useRef(null);
+  const inputRef = useRef(null);
+  const consumedPromptTsRef = useRef(null);
+
+  // Предзаполненный запрос (например, из карточки на Главной): кладём текст
+  // в поле ввода и фокусируем его, но не отправляем автоматически.
+  useEffect(() => {
+    const ts = initialPrompt?.ts;
+    const text = (initialPrompt?.text || "").trim();
+    if (!ts || !text || consumedPromptTsRef.current === ts) return;
+    consumedPromptTsRef.current = ts;
+    setInputText(text);
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (el) {
+        el.focus();
+        try {
+          el.setSelectionRange(text.length, text.length);
+        } catch {
+          /* noop */
+        }
+      }
+    });
+    onInitialPromptConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPrompt?.ts]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,15 +86,6 @@ export default function CoachTab({ onXpEarned }) {
         setCravingButtons(data.craving_buttons || []);
         setContextBadges(data.context_badges || []);
         setMessages(data.messages || []);
-        if (typeof data.coach_xp_award === "number") {
-          setCoachXpAward(data.coach_xp_award);
-        }
-        if (typeof data.coach_daily_limit === "number") {
-          setCoachDailyLimit(data.coach_daily_limit);
-        }
-        if (typeof data.coach_xp_used_today === "number") {
-          setCoachXpUsed(data.coach_xp_used_today);
-        }
       } catch (err) {
         if (!cancelled) setError(err.message);
       } finally {
@@ -128,14 +144,14 @@ export default function CoachTab({ onXpEarned }) {
     try {
       const res = await api.markCoachDone(msgId);
       setMessages((prev) =>
-        prev.map((m) => (m.id === msgId ? res.message : m))
+        prev.map((m) =>
+          m.id === msgId
+            ? res?.message || { ...m, action_done: true }
+            : m
+        )
       );
-      if (typeof res.coach_xp_used_today === "number") {
-        setCoachXpUsed(res.coach_xp_used_today);
-      }
-      setCelebrateSignal((n) => n + 1);
       hapticNotify("success");
-      onXpEarned?.(res.xp_gained);
+      onActionDone?.();
     } catch (err) {
       setError(err.message);
     }
@@ -443,9 +459,7 @@ export default function CoachTab({ onXpEarned }) {
             <span className="text-[11px] text-ink-muted tabular-nums">
               {msg.action_done
                 ? "Шаг учтён в дневнике"
-                : coachXpUsed >= coachDailyLimit
-                ? `Лимит очков на сегодня выполнен (${coachXpUsed}/${coachDailyLimit})`
-                : `+${coachXpAward} XP за выполненный шаг (${coachXpUsed}/${coachDailyLimit} сегодня)`}
+                : "Отметьте, если выполнили рекомендацию"}
             </span>
             <button
               type="button"
@@ -468,20 +482,11 @@ export default function CoachTab({ onXpEarned }) {
 
   return (
     <section className="md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start space-y-4 md:space-y-0 pb-[164px] md:pb-6">
-      {/* Левая колонка на ПК (или верхняя карточка на смартфоне): контекст + кролик + подбор еды */}
+      {/* Левая колонка на ПК (или верхняя карточка на смартфоне): контекст + подбор еды */}
       <div className="md:col-span-5 lg:col-span-4 md:sticky md:top-6 space-y-3">
-        <div className="relative pt-5">
-          <div className="absolute right-4 -top-1 z-10">
-            <MascotRabbit
-              variant="peek"
-              state={sending ? "thinking" : "idle"}
-              size={52}
-              celebrateSignal={celebrateSignal}
-            />
-          </div>
-
+        <div className="relative">
           <div className="surface-card p-4 space-y-3.5">
-            <div className="pr-14 space-y-0.5">
+            <div className="space-y-0.5">
               <h2 className="text-sm font-semibold text-ink">Коуч MedLab</h2>
               <p className="text-xs text-ink-muted leading-snug">
                 Рекомендации по сну, питанию, отдыху и движению
@@ -579,9 +584,12 @@ export default function CoachTab({ onXpEarned }) {
             </div>
           ) : messages.length === 0 ? (
             <div className="surface-card p-5 space-y-3">
-              <p className="text-xs text-ink-secondary leading-relaxed">
-                Выберите кнопку перекуса или опишите самочувствие своими словами. Примеры быстрых запросов:
-              </p>
+              <div className="flex items-center gap-3">
+                <MascotRabbit variant="full" size={56} className="shrink-0" />
+                <p className="text-xs text-ink-secondary leading-relaxed">
+                  Выберите кнопку перекуса или опишите самочувствие своими словами. Примеры быстрых запросов:
+                </p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {QUICK_STARTERS.map((item) => (
                   <button
@@ -613,11 +621,9 @@ export default function CoachTab({ onXpEarned }) {
 
           {sending && (
             <div className="surface-card p-3.5 flex items-center gap-3 text-xs text-ink-secondary animate-fade-in">
-              <MascotRabbit
-                variant="full"
-                state="thinking"
-                size={42}
-                interactive={false}
+              <span
+                className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 border-brand/30 border-t-brand animate-spin"
+                aria-hidden="true"
               />
               <span>Подбираем рекомендации по вашему профилю…</span>
             </div>
@@ -635,6 +641,7 @@ export default function CoachTab({ onXpEarned }) {
         >
           <div className="max-w-md mx-auto md:max-w-none flex items-center gap-2">
             <input
+              ref={inputRef}
               type="text"
               value={inputText}
               disabled={sending}

@@ -1,6 +1,5 @@
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
 import logging
 import os
 import secrets
@@ -23,16 +22,21 @@ from app.auth import (
 )
 from app.config import FRONTEND_DIST_DIR, settings
 from app.database import AsyncSessionLocal, engine, get_db, init_models
-from app.demo_seed import delete_all_user_data, ensure_demo_user, get_user_tz
-from app.models import DailyCheckin, DoctorOrder, LabResult, User, XPEvent
-from app.routers import coach, dashboard, focus, labs, ml_risks, orders
+from app.demo_seed import delete_all_user_data, ensure_demo_user
+from app.models import DailyCheckin, DoctorOrder, LabResult, User
+from app.routers import coach, dashboard, labs, ml_risks, orders
 from app.services.health_logic import (
     AGE_MAX,
     AGE_MIN,
     AGE_RANGE_ERROR_RU,
     DAILY_RHYTHMS,
+    compute_bmi,
+    compute_bmi_note,
+    has_any_checkin_sphere,
     is_valid_adult_age,
     normalize_daily_rhythm,
+    normalize_height_cm,
+    normalize_weight_kg,
 )
 from app.services.ml_service import MODEL_ARTIFACT_PATH, get_process_rss_mb, is_ml_loaded, load_ml_bundle
 
@@ -87,8 +91,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="MedLab Health OS API",
-    version="0.4.1",
-    description="Ежедневный помощник по здоровью (Спринт 4 Волна 1 — взрослые нормы 18–50 лет в health_os/)",
+    version="0.4.2",
+    description="Спокойный HealthTech-ассистент здоровья (Спринт 4 Волна 2 — нормы 18–50 лет, Контекст дня, ИМТ и NHANES)",
     lifespan=lifespan,
 )
 
@@ -109,6 +113,8 @@ class RegisterProfileRequest(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=64)
     gender: str = Field(default="f", pattern="^(f|m)$")
     age: int = Field(default=22)
+    height_cm: float | None = Field(default=None)
+    weight_kg: float | None = Field(default=None)
     daily_rhythm: str = Field(default="standard", pattern="^(gentle|standard|intensive)$")
     lang: str = Field(default="ru", pattern="^(ru|kk)$")
     timezone: str = Field(default="Asia/Almaty", min_length=3, max_length=64)
@@ -124,17 +130,22 @@ class ProfileSummaryResponse(BaseModel):
     lang: str
     gender: str
     age: int
+    height_cm: float | None = None
+    weight_kg: float | None = None
+    bmi: float | None = None
+    bmi_note: str = ""
     daily_rhythm: str = "standard"
     allergies: str = ""
     timezone: str
     is_demo: bool
-    xp_14d: int
+    observation_days: int
     checkin_days_total: int
     active_orders_count: int
     lab_markers_count: int
 
 
 def _serialize_user(user: User) -> dict:
+    bmi = compute_bmi(user.height_cm, user.weight_kg)
     return {
         "user_id": user.id,
         "telegram_id": user.telegram_id,
@@ -144,6 +155,10 @@ def _serialize_user(user: User) -> dict:
         "lang": user.lang,
         "gender": user.gender,
         "age": user.age,
+        "height_cm": user.height_cm,
+        "weight_kg": user.weight_kg,
+        "bmi": bmi,
+        "bmi_note": compute_bmi_note(bmi, user.lang),
         "daily_rhythm": normalize_daily_rhythm(user.daily_rhythm),
         "allergies": user.allergies or "",
         "timezone": user.timezone,
@@ -245,6 +260,11 @@ async def register_local_profile(payload: RegisterProfileRequest, db: AsyncSessi
         raise HTTPException(status_code=400, detail="Укажите имя для создания профиля.")
     if not is_valid_adult_age(payload.age):
         raise HTTPException(status_code=422, detail=AGE_RANGE_ERROR_RU)
+    try:
+        norm_h = normalize_height_cm(payload.height_cm)
+        norm_w = normalize_weight_kg(payload.weight_kg)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     uid = LOCAL_PROFILE_BASE_ID + (int(time.time() * 1000) % 900_000_000_000) * 10 + secrets.randbelow(10)
     while await db.get(User, uid) is not None:
@@ -259,6 +279,8 @@ async def register_local_profile(payload: RegisterProfileRequest, db: AsyncSessi
         lang=payload.lang,
         gender=payload.gender,
         age=payload.age,
+        height_cm=norm_h,
+        weight_kg=norm_w,
         daily_rhythm=normalize_daily_rhythm(payload.daily_rhythm),
         timezone=payload.timezone.strip(),
         allergies=payload.allergies.strip(),
@@ -329,21 +351,10 @@ async def reset_demo(db: AsyncSession = Depends(get_db)):
 
 @app.get("/api/me", response_model=ProfileSummaryResponse)
 async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    tz = get_user_tz(user.timezone)
-    window_start = (datetime.now(tz).date() - timedelta(days=13)).isoformat()
-
-    xp_14d = (
-        await db.scalar(
-            select(func.coalesce(func.sum(XPEvent.xp), 0)).where(
-                XPEvent.user_id == user.id,
-                XPEvent.date >= window_start,
-            )
-        )
-        or 0
+    checkin_rows = list(
+        (await db.scalars(select(DailyCheckin).where(DailyCheckin.user_id == user.id))).all()
     )
-    checkin_days = (
-        await db.scalar(select(func.count(DailyCheckin.id)).where(DailyCheckin.user_id == user.id)) or 0
-    )
+    obs_days = len({c.date for c in checkin_rows if has_any_checkin_sphere(c)})
     orders_cnt = (
         await db.scalar(
             select(func.count(DoctorOrder.id)).where(
@@ -359,6 +370,7 @@ async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depe
         )
         or 0
     )
+    bmi = compute_bmi(user.height_cm, user.weight_kg)
 
     return ProfileSummaryResponse(
         user_id=user.id,
@@ -369,12 +381,16 @@ async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depe
         lang=user.lang,
         gender=user.gender,
         age=user.age,
+        height_cm=user.height_cm,
+        weight_kg=user.weight_kg,
+        bmi=bmi,
+        bmi_note=compute_bmi_note(bmi, user.lang),
         daily_rhythm=normalize_daily_rhythm(user.daily_rhythm),
         allergies=user.allergies or "",
         timezone=user.timezone,
         is_demo=user.is_demo,
-        xp_14d=int(xp_14d),
-        checkin_days_total=int(checkin_days),
+        observation_days=int(obs_days),
+        checkin_days_total=int(obs_days),
         active_orders_count=int(orders_cnt),
         lab_markers_count=int(labs_cnt),
     )
@@ -388,7 +404,6 @@ async def delete_me(user: User = Depends(get_current_user), db: AsyncSession = D
 
 app.include_router(dashboard.router)
 app.include_router(orders.router)
-app.include_router(focus.router)
 app.include_router(ml_risks.router)
 app.include_router(coach.router)
 app.include_router(labs.router)

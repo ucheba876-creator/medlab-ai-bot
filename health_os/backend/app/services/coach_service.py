@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import CoachMessage, DailyCheckin, DoctorOrder, LabResult, User
+from app.services.checkin_nlp_service import load_nlp_flags_dict
 from app.services.clinical_markers import (
     LIFESTYLE_CODES,
     MARKERS,
@@ -23,7 +24,22 @@ from app.services.clinical_markers import (
     marker_unit,
     normalize_gender,
 )
-from app.services.health_logic import SLEEP_QUALITY_LABELS, get_rhythm_meta, local_today
+from app.services.health_logic import (
+    ACTIVITY_LEVELS,
+    HYDRATION_LEVELS,
+    SLEEP_FLAG_LABELS_RU,
+    SLEEP_QUALITY_LABELS,
+    STRESS_CATEGORY_LABELS_RU,
+    STRESS_STATES,
+    compute_bmi,
+    compute_bmi_note,
+    extract_recent_nutrition_entries,
+    get_rhythm_meta,
+    local_today,
+    resolve_activity_level,
+    resolve_hydration_level,
+    resolve_stress_state,
+)
 from app.services.ml_service import extract_features_from_history, predict_deficiency_risks
 
 log = logging.getLogger("health_os.coach")
@@ -40,7 +56,7 @@ SEVERE_DOCTOR_NOTE_RU = (
 
 CLINICAL_ONLY_DOCTOR_NOTE_RU = (
     "В бланке есть клинические показатели вне референсного коридора, которые не корректируются бытовыми привычками. "
-    "Они вынесены в «Шпаргалку врачу» во вкладке «Анализы» для очного обсуждения со специалистом."
+    "Их понятный разбор собран в разделе «Общая картина» во вкладке «Анализы» для очного обсуждения с врачом."
 )
 
 FOOD_CLOSING_PHRASE_RU = (
@@ -1164,6 +1180,7 @@ async def build_user_coach_context(db: AsyncSession, user: User) -> dict[str, An
             "level": info["risk_level"],
         }
         for code, info in ml_pred["risks"].items()
+        if info.get("applicable", True) and info.get("probability_pct") is not None
     }
 
     meals_today = []
@@ -1177,14 +1194,41 @@ async def build_user_coach_context(db: AsyncSession, user: User) -> dict[str, An
     sleep_q = (getattr(latest_c, "sleep_quality", "") or "") if latest_c else ""
     sleep_q_label = SLEEP_QUALITY_LABELS.get(sleep_q, "")
 
+    latest_nlp = load_nlp_flags_dict(getattr(latest_c, "nlp_flags_json", "{}") if latest_c else "{}")
+    sleep_flags = list((latest_nlp.get("sleep") or {}).get("flags") or [])
+    stress_cats = list((latest_nlp.get("stress") or {}).get("categories") or [])
+    nut_flags = list((latest_nlp.get("nutrition") or {}).get("flags") or [])
+    act_intensity = (latest_nlp.get("activity") or {}).get("intensity")
+
+    stress_code = resolve_stress_state(latest_c)
+    stress_title = STRESS_STATES[stress_code]["title"] if stress_code in STRESS_STATES else ""
+    hyd_code = resolve_hydration_level(latest_c)
+    hyd_label = HYDRATION_LEVELS[hyd_code]["label"] if hyd_code in HYDRATION_LEVELS else ""
+    act_code = resolve_activity_level(latest_c)
+    act_title = ACTIVITY_LEVELS[act_code]["title"] if act_code in ACTIVITY_LEVELS else ""
+
+    recent_meals_history = extract_recent_nutrition_entries(checkins, limit=5)
+
+    user_height_cm = getattr(user, "height_cm", None)
+    user_weight_kg = getattr(user, "weight_kg", None)
+    user_bmi = compute_bmi(user_height_cm, user_weight_kg)
+
     context_badges: list[str] = [f"Ритм: {rhythm_meta['title']}"]
+    if user_bmi is not None:
+        context_badges.append(f"ИМТ: {user_bmi} кг/м²")
     if latest_c and latest_c.sleep_hours is not None:
-        sleep_badge = f"Сон: {latest_c.sleep_hours} ч"
-        if sleep_q_label:
-            sleep_badge += f" ({sleep_q_label.lower()})"
+        sleep_badge = f"Сон: {float(latest_c.sleep_hours):g} ч"
+        if sleep_flags:
+            first_sf = SLEEP_FLAG_LABELS_RU.get(sleep_flags[0], "")
+            if first_sf:
+                sleep_badge += f" ({first_sf})"
         context_badges.append(sleep_badge)
-    if latest_c and latest_c.stress_level is not None:
-        context_badges.append(f"Стресс: {latest_c.stress_level}/5")
+    if stress_title:
+        context_badges.append(f"Стресс: {stress_title}")
+    if hyd_label:
+        context_badges.append(f"Жидкость: {hyd_label}")
+    if act_title:
+        context_badges.append(f"Движение: {act_title}")
     if restrictions:
         context_badges.append(f"Ограничения: {len(restrictions)}")
     flag_labels = {"low": "ниже нормы", "high": "выше нормы"}
@@ -1198,13 +1242,17 @@ async def build_user_coach_context(db: AsyncSession, user: User) -> dict[str, An
     elif latest_labs:
         context_badges.append(f"Маркеры режима: {len(latest_labs)}")
     if clinical_only_deviations_count > 0:
-        context_badges.append("Клинические пок.: в шпаргалке врачу")
+        context_badges.append("Клинические пок.: в «Общей картине»")
 
     return {
         "profile": {
             "name": user.first_name or "Пользователь",
             "gender": "female" if g_key == "f" else "male",
             "age": user.age,
+            "height_cm": user_height_cm,
+            "weight_kg": user_weight_kg,
+            "bmi": user_bmi,
+            "bmi_note": compute_bmi_note(user_bmi, "ru"),
             "daily_rhythm": rhythm_meta["code"],
             "daily_rhythm_title": rhythm_meta["title"],
             "daily_rhythm_guidance": rhythm_meta["coach_hint"],
@@ -1214,14 +1262,28 @@ async def build_user_coach_context(db: AsyncSession, user: User) -> dict[str, An
             "date": latest_c.date if latest_c else None,
             "sleep_hours": latest_c.sleep_hours if latest_c else None,
             "sleep_quality": sleep_q_label or None,
+            "sleep_note": (getattr(latest_c, "sleep_note", "") or "") if latest_c else "",
+            "sleep_flags": sleep_flags,
+            "stress_state": stress_code or None,
+            "stress_state_label": stress_title or None,
             "stress_level_1_5": latest_c.stress_level if latest_c else None,
-            "stress_reason": latest_c.stress_reason if latest_c else "",
+            "stress_note": (getattr(latest_c, "stress_note", "") or (latest_c.stress_reason if latest_c else "")) if latest_c else "",
+            "stress_categories": [STRESS_CATEGORY_LABELS_RU.get(c, c) for c in stress_cats],
+            "nutrition_text": (getattr(latest_c, "nutrition_text", "") or "") if latest_c else "",
+            "nutrition_flags": nut_flags,
+            "hydration_level": hyd_code or None,
+            "hydration_label": hyd_label or None,
             "water_glasses": latest_c.water_glasses if latest_c else None,
             "meals_tags": meals_today,
             "activity_done": latest_c.activity_done if latest_c else False,
+            "activity_level": act_code or None,
+            "activity_level_label": act_title or None,
+            "activity_note": (getattr(latest_c, "activity_note", "") or (latest_c.activity_title if latest_c else "")) if latest_c else "",
+            "activity_intensity": act_intensity,
             "activity_minutes": latest_c.activity_minutes if latest_c else 0,
             "activity_steps": int(getattr(latest_c, "activity_steps", 0) or 0) if latest_c else 0,
         },
+        "recent_meals_history": recent_meals_history,
         "active_restrictions": restrictions,
         "regular_routines": regular_orders,
         "key_labs": latest_labs,
@@ -1522,11 +1584,18 @@ def _build_context_summary(compact_context: dict[str, Any]) -> tuple[list[str], 
         why_parts.append(f"{r_title.lower()} ритм дня")
         used_tags.append(f"Ритм: {r_title}")
     if rc.get("sleep_hours") is not None:
-        why_parts.append(f"недавний сон {rc['sleep_hours']} ч")
-        used_tags.append(f"Сон {rc['sleep_hours']} ч")
-    if rc.get("stress_level_1_5") is not None:
-        why_parts.append(f"уровень стресса {rc['stress_level_1_5']}/5")
+        why_parts.append(f"сон {float(rc['sleep_hours']):g} ч")
+        used_tags.append(f"Сон {float(rc['sleep_hours']):g} ч")
+    if rc.get("stress_state_label"):
+        s_lbl = str(rc["stress_state_label"])
+        why_parts.append(f"состояние «{s_lbl.lower()}»")
+        used_tags.append(f"Стресс: {s_lbl}")
+    elif rc.get("stress_level_1_5") is not None:
+        why_parts.append(f"уровень напряжения {rc['stress_level_1_5']}/5")
         used_tags.append(f"Стресс {rc['stress_level_1_5']}/5")
+    if rc.get("hydration_label"):
+        why_parts.append(f"жидкость {rc['hydration_label']}")
+        used_tags.append(f"Жидкость: {rc['hydration_label']}")
     for code in LIFESTYLE_CODES:
         if code in labs:
             l_item = labs[code]
@@ -1572,11 +1641,11 @@ def _build_clinical_marker_boundary_reply() -> dict[str, Any]:
         "is_off_topic": False,
         "topic": "wellbeing",
         "understood": "Клинические показатели печени, почек, щитовидной железы и воспаления не корректируются подбором бытовых перекусов или домашних упражнений.",
-        "why_context": "Такие маркеры оцениваются только врачом вместе с осмотром и жалобами, поэтому система относит их в «Шпаргалку врачу» во вкладке «Анализы».",
+        "why_context": "Такие маркеры оцениваются только врачом вместе с осмотром и самочувствием, поэтому их разбор вынесен в раздел «Общая картина» во вкладке «Анализы».",
         "context_used": ["Граница клинических маркеров"],
         "options": [],
         "suggestions": [],
-        "follow_up": "Откройте «Шпаргалку врачу» во вкладке «Анализы», чтобы подготовить сводку результатов и вопросы к приёму.",
+        "follow_up": "Откройте блок «Общая картина» во вкладке «Анализы», чтобы посмотреть спокойную сводку по показателям.",
         "disclaimer": CLINICAL_ONLY_DOCTOR_NOTE_RU,
     }
 

@@ -648,6 +648,7 @@ def build_deterministic_clinical_notes(
     vals: dict[str, float],
     gender: str,
     lang: str,
+    bmi: float | None = None,
 ) -> dict[str, str]:
     g = normalize_gender(gender)
     lk = normalize_lang(lang)
@@ -716,6 +717,14 @@ def build_deterministic_clinical_notes(
                 )
             )
         connections = " ".join(conn_parts)
+
+    if bmi is not None:
+        bmi_sentence = L(
+            lk,
+            f"Профильдегі ДСИ ескерілді: {bmi} кг/м² (көмірсу, липид алмасуын және D дәрумені деңгейін дәрігер дене салмағы индексімен бірге бағалайды).",
+            f"В профиле учтён ИМТ: {bmi} кг/м² (углеводный, липидный обмен и уровень витамина D врач сопоставляет с антропометрией).",
+        )
+        connections = f"{connections} {bmi_sentence}".strip()
 
     return {
         "explanation": normalize_kk_terminology(explanation) if lk == "kk" else explanation,
@@ -830,6 +839,7 @@ def build_structured_doctor_memo(
     gender: str,
     age: int,
     lang: str,
+    bmi: float | None = None,
 ) -> dict[str, Any]:
     """Строит структурированную 4-блочную «Шпаргалку врачу» (RU / ҚАЗ) и готовый текст для копирования."""
     g = normalize_gender(gender)
@@ -971,7 +981,8 @@ def build_structured_doctor_memo(
         b3_title = "3. Соңғы 14 күндегі режим жиынтығы"
         b4_title = "4. Терапевтке нақты сұрақтар"
         spec_line = f"Ұсынылатын бейінді маман: {spec}"
-        patient_line = f"Пациент профилі: {'Ер' if g == 'm' else 'Әйел'}, {age} жас · Көрсеткіштер саны: {len(vals)}"
+        bmi_part_kk = f" · ДСИ {bmi} кг/м²" if bmi is not None else ""
+        patient_line = f"Пациент профилі: {'Ер' if g == 'm' else 'Әйел'}, {age} жас{bmi_part_kk} · Көрсеткіштер саны: {len(vals)}"
     else:
         title = "Шпаргалка к приёму врача"
         b1_title = "1. Отклонения с референсами"
@@ -979,7 +990,8 @@ def build_structured_doctor_memo(
         b3_title = "3. Сводка режима за 14 дней"
         b4_title = "4. Вопросы врачу на приёме"
         spec_line = f"Рекомендуемый специалист: {spec}"
-        patient_line = f"Профиль: {'Муж.' if g == 'm' else 'Жен.'}, {age} лет · Проверено показателей: {len(vals)}"
+        bmi_part_ru = f" · ИМТ {bmi} кг/м²" if bmi is not None else ""
+        patient_line = f"Профиль: {'Муж.' if g == 'm' else 'Жен.'}, {age} лет{bmi_part_ru} · Проверено показателей: {len(vals)}"
 
     memo_plain = "\n".join(
         [

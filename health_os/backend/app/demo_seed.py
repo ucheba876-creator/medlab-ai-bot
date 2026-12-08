@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import CoachMessage, DailyCheckin, DoctorOrder, FocusSession, LabResult, User, XPEvent
@@ -29,8 +29,334 @@ async def delete_all_user_data(db: AsyncSession, user_id: int) -> None:
     await db.commit()
 
 
+# 16 осмысленных дней демо-истории для наглядной работы «Итогов периода» (Spotify Wrapped),
+# мини-истории питания и сопоставления прошлых/текущих недель.
+DEMO_HISTORY_DAYS = [
+    {
+        "days_ago": 16,
+        "sleep_hours": 7.5,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "calm",
+        "stress_level": 1,
+        "stress_note": "",
+        "stress_cats": [],
+        "nutrition_text": "Овсянка с бананом, куриный суп и гречка с котлетой",
+        "hydration_level": "1_2l",
+        "water_glasses": 6,
+        "nut_flags": ["protein"],
+        "meals_tags": ["homemade", "protein"],
+        "activity_level": "short_walk",
+        "activity_minutes": 25,
+        "activity_steps": 6400,
+        "activity_note": "Вечерняя прогулка у дома",
+        "act_intensity": "light",
+    },
+    {
+        "days_ago": 15,
+        "sleep_hours": 6.0,
+        "sleep_note": "Долго не могла уснуть из-за подготовки к семинару",
+        "sleep_flags": ["insomnia"],
+        "stress_state": "high_stress",
+        "stress_level": 4,
+        "stress_note": "Учёба, сложный семинар и много заданий",
+        "stress_cats": ["study_work", "overload"],
+        "nutrition_text": "Самса по дороге на пары, кофе с шоколадкой, вечером макароны",
+        "hydration_level": "under_1l",
+        "water_glasses": 3,
+        "nut_flags": ["sweet", "fatty_fastfood"],
+        "meals_tags": ["sweet", "fastfood"],
+        "activity_level": "minimal",
+        "activity_minutes": 8,
+        "activity_steps": 2300,
+        "activity_note": "Весь день за ноутбуком",
+        "act_intensity": None,
+    },
+    {
+        "days_ago": 14,
+        "sleep_hours": 5.5,
+        "sleep_note": "Уснула после 2 ночи, просыпалась под утро",
+        "sleep_flags": ["late_bedtime", "night_wakings"],
+        "stress_state": "high_stress",
+        "stress_level": 4,
+        "stress_note": "Дедлайны по курсовой и сильный недосып",
+        "stress_cats": ["overload", "sleep_deficit", "study_work"],
+        "nutrition_text": "Бутерброды с сыром, вечером бургер и сладкий чай поздно ночью",
+        "hydration_level": "under_1l",
+        "water_glasses": 3,
+        "nut_flags": ["protein", "sweet", "fatty_fastfood", "late_meal"],
+        "meals_tags": ["protein", "sweet", "fastfood", "late_meal"],
+        "activity_level": "minimal",
+        "activity_minutes": 10,
+        "activity_steps": 2600,
+        "activity_note": "",
+        "act_intensity": None,
+    },
+    {
+        "days_ago": 13,
+        "sleep_hours": 7.0,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "tension",
+        "stress_level": 2,
+        "stress_note": "Рабочие созвоны и учебные задачи",
+        "stress_cats": ["study_work"],
+        "nutrition_text": "Яичница с помидорами, суп-лапша с курицей и свежий салат",
+        "hydration_level": "1_2l",
+        "water_glasses": 6,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "short_walk",
+        "activity_minutes": 20,
+        "activity_steps": 5800,
+        "activity_note": "Пешком с учёбы",
+        "act_intensity": "light",
+    },
+    {
+        "days_ago": 12,
+        "sleep_hours": 6.0,
+        "sleep_note": "Просыпалась ночью, тревожный сон",
+        "sleep_flags": ["night_wakings"],
+        "stress_state": "exhaustion",
+        "stress_level": 5,
+        "stress_note": "Аврал по проекту, ссора и нехватка сна",
+        "stress_cats": ["overload", "relationships", "sleep_deficit"],
+        "nutrition_text": "Донер и картошка фри днём, вечером печенье с чаем перед сном",
+        "hydration_level": "under_1l",
+        "water_glasses": 3,
+        "nut_flags": ["sweet", "fatty_fastfood", "late_meal"],
+        "meals_tags": ["sweet", "fastfood", "late_meal"],
+        "activity_level": "minimal",
+        "activity_minutes": 5,
+        "activity_steps": 1900,
+        "activity_note": "",
+        "act_intensity": None,
+    },
+    {
+        "days_ago": 11,
+        "sleep_hours": 8.0,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "calm",
+        "stress_level": 1,
+        "stress_note": "",
+        "stress_cats": [],
+        "nutrition_text": "Творог с ягодами, плов с говядиной и салат из огурцов и томатов",
+        "hydration_level": "2_3l",
+        "water_glasses": 9,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "active_day",
+        "activity_minutes": 40,
+        "activity_steps": 8400,
+        "activity_note": "Долгая прогулка в парке",
+        "act_intensity": "moderate",
+    },
+    {
+        "days_ago": 10,
+        "sleep_hours": 8.5,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "calm",
+        "stress_level": 1,
+        "stress_note": "",
+        "stress_cats": [],
+        "nutrition_text": "Омлет с зеленью, запечённая рыба с рисом и овощной салат",
+        "hydration_level": "2_3l",
+        "water_glasses": 9,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "workout",
+        "activity_minutes": 45,
+        "activity_steps": 9100,
+        "activity_note": "Тренировка и растяжка для спины 45 мин",
+        "act_intensity": "moderate",
+    },
+    {
+        "days_ago": 9,
+        "sleep_hours": 6.5,
+        "sleep_note": "Лёгла около 1:30 ночи",
+        "sleep_flags": ["late_bedtime"],
+        "stress_state": "tension",
+        "stress_level": 2,
+        "stress_note": "Учёба и планирование расходов на месяц",
+        "stress_cats": ["study_work", "finances"],
+        "nutrition_text": "Овсянка с яблоком, чечевичный суп и лаваш с сыром",
+        "hydration_level": "1_2l",
+        "water_glasses": 6,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "short_walk",
+        "activity_minutes": 20,
+        "activity_steps": 5400,
+        "activity_note": "Короткая прогулка вечером",
+        "act_intensity": "light",
+    },
+    {
+        "days_ago": 8,
+        "sleep_hours": 7.5,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "calm",
+        "stress_level": 1,
+        "stress_note": "",
+        "stress_cats": [],
+        "nutrition_text": "Греческий йогурт с бананом, тушёная индейка с гречкой и огурцами",
+        "hydration_level": "1_2l",
+        "water_glasses": 6,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "active_day",
+        "activity_minutes": 35,
+        "activity_steps": 7900,
+        "activity_note": "Бодрая ходьба по делам",
+        "act_intensity": "moderate",
+    },
+    {
+        "days_ago": 7,
+        "sleep_hours": 7.5,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "tension",
+        "stress_level": 2,
+        "stress_note": "Подготовка отчёта по практике",
+        "stress_cats": ["study_work"],
+        "nutrition_text": "Тост с авокадо и яйцом, куриная грудка с овощами на ужин",
+        "hydration_level": "2_3l",
+        "water_glasses": 8,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "short_walk",
+        "activity_minutes": 25,
+        "activity_steps": 6300,
+        "activity_note": "Разминка шеи и вечерняя прогулка",
+        "act_intensity": "light",
+    },
+    {
+        "days_ago": 6,
+        "sleep_hours": 5.5,
+        "sleep_note": "Не могла уснуть до 3 ночи перед защитой модуля",
+        "sleep_flags": ["insomnia", "late_bedtime"],
+        "stress_state": "high_stress",
+        "stress_level": 4,
+        "stress_note": "Защита модуля в университете, дедлайн и недосып",
+        "stress_cats": ["study_work", "overload", "sleep_deficit"],
+        "nutrition_text": "Самса и сладкий латте утром, вечером пицца и шоколад",
+        "hydration_level": "under_1l",
+        "water_glasses": 3,
+        "nut_flags": ["sweet", "fatty_fastfood"],
+        "meals_tags": ["sweet", "fastfood"],
+        "activity_level": "minimal",
+        "activity_minutes": 10,
+        "activity_steps": 2900,
+        "activity_note": "",
+        "act_intensity": None,
+    },
+    {
+        "days_ago": 5,
+        "sleep_hours": 7.5,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "calm",
+        "stress_level": 1,
+        "stress_note": "",
+        "stress_cats": [],
+        "nutrition_text": "Овсянка с бананом, куриный суп и гречка с котлетой",
+        "hydration_level": "1_2l",
+        "water_glasses": 6,
+        "nut_flags": ["protein"],
+        "meals_tags": ["homemade", "protein"],
+        "activity_level": "active_day",
+        "activity_minutes": 30,
+        "activity_steps": 7400,
+        "activity_note": "Бодрая ходьба 30 мин",
+        "act_intensity": "moderate",
+    },
+    {
+        "days_ago": 4,
+        "sleep_hours": 8.0,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "calm",
+        "stress_level": 1,
+        "stress_note": "",
+        "stress_cats": [],
+        "nutrition_text": "Шакшука с брынзой и томатами, манты с тыквой и мясом, зелёный чай",
+        "hydration_level": "2_3l",
+        "water_glasses": 8,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "workout",
+        "activity_minutes": 45,
+        "activity_steps": 8800,
+        "activity_note": "Домашняя тренировка ОФП и растяжка",
+        "act_intensity": "moderate",
+    },
+    {
+        "days_ago": 3,
+        "sleep_hours": 7.5,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "tension",
+        "stress_level": 2,
+        "stress_note": "Рабочие задачи и учёба",
+        "stress_cats": ["study_work"],
+        "nutrition_text": "Творог с орехами, запечённая форель с овощным салатом",
+        "hydration_level": "2_3l",
+        "water_glasses": 8,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "short_walk",
+        "activity_minutes": 25,
+        "activity_steps": 6700,
+        "activity_note": "Спокойная прогулка перед сном",
+        "act_intensity": "light",
+    },
+    {
+        "days_ago": 2,
+        "sleep_hours": 6.0,
+        "sleep_note": "Просыпалась среди ночи, чуткий сон",
+        "sleep_flags": ["night_wakings"],
+        "stress_state": "high_stress",
+        "stress_level": 4,
+        "stress_note": "Много задач по учёбе и усталость глаз",
+        "stress_cats": ["study_work", "overload", "health"],
+        "nutrition_text": "Круассан с кофе, вечером бургер и кусочек торта",
+        "hydration_level": "1_2l",
+        "water_glasses": 5,
+        "nut_flags": ["sweet", "fatty_fastfood"],
+        "meals_tags": ["sweet", "fastfood"],
+        "activity_level": "minimal",
+        "activity_minutes": 10,
+        "activity_steps": 2800,
+        "activity_note": "",
+        "act_intensity": None,
+    },
+    {
+        "days_ago": 1,
+        "sleep_hours": 8.0,
+        "sleep_note": "",
+        "sleep_flags": [],
+        "stress_state": "calm",
+        "stress_level": 1,
+        "stress_note": "",
+        "stress_cats": [],
+        "nutrition_text": "Плов с говядиной и свежий салат ачичук, вечером кефир",
+        "hydration_level": "2_3l",
+        "water_glasses": 8,
+        "nut_flags": ["protein", "veggies"],
+        "meals_tags": ["homemade", "protein", "vegetables"],
+        "activity_level": "active_day",
+        "activity_minutes": 35,
+        "activity_steps": 8100,
+        "activity_note": "Утренняя разминка и прогулка 35 мин",
+        "act_intensity": "moderate",
+    },
+]
+
+
 async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
-    """Создаёт или обновляет синтетический демо-профиль для проверки без Telegram-аккаунта."""
+    """Создаёт или обновляет синтетический демо-профиль (16 дней записей с текстами и NLP-флагами)."""
     tz = get_user_tz("Asia/Almaty")
     now_local = datetime.now(tz)
     today = now_local.date()
@@ -40,16 +366,23 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
 
     existing = await db.get(User, DEMO_USER_ID)
     if existing:
-        # Если синтетические даты демо-профиля устарели относительно текущего дня, освежаем их,
-        # чтобы серия дней и статус регулярности в демо-режиме не залипали в нулевом состоянии.
-        latest_checkin_date = await db.scalar(
-            select(DailyCheckin.date)
+        latest_row = await db.scalar(
+            select(DailyCheckin)
             .where(DailyCheckin.user_id == DEMO_USER_ID)
             .order_by(DailyCheckin.date.desc())
             .limit(1)
         )
+        total_cnt = int(
+            await db.scalar(select(func.count(DailyCheckin.id)).where(DailyCheckin.user_id == DEMO_USER_ID)) or 0
+        )
         yesterday_iso = (today - timedelta(days=1)).isoformat()
-        if latest_checkin_date and latest_checkin_date >= yesterday_iso:
+        has_wave2_data = bool(
+            latest_row
+            and latest_row.date >= yesterday_iso
+            and total_cnt >= 14
+            and (getattr(latest_row, "nutrition_text", "") or getattr(latest_row, "stress_state", ""))
+        )
+        if has_wave2_data:
             return existing
         await delete_all_user_data(db, DEMO_USER_ID)
 
@@ -62,6 +395,8 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
         lang="ru",
         gender="f",
         age=22,
+        height_cm=166.0,
+        weight_kg=58.0,
         daily_rhythm="standard",
         timezone="Asia/Almaty",
         allergies="",
@@ -70,41 +405,44 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
     db.add(demo_user)
     await db.flush()
 
-    # Синтетическая серия за последние 5 дней в новой сдержанной шкале XP
-    sample_days = [
-        (5, 7.5, "refreshed", 2, ["homemade"], 6, True, 30, 6200, "Бодрая ходьба 30 мин"),
-        (4, 6.5, "normal", 3, ["homemade", "sweet"], 5, True, 20, 4800, "Прогулка 20 мин"),
-        (3, 7.5, "refreshed", 2, ["homemade", "protein"], 7, True, 30, 7600, "Домашняя тренировка / ОФП"),
-        (2, 6.0, "groggy", 4, ["fastfood"], 4, False, 0, 1900, ""),
-        (1, 8.0, "refreshed", 2, ["homemade", "vegetables"], 6, True, 25, 6800, "Утренняя разминка и прогулка"),
-    ]
-    for days_ago, sleep_h, sleep_q, stress, tags, water, act_done, act_min, act_steps, act_title in sample_days:
+    for item in DEMO_HISTORY_DAYS:
+        days_ago = int(item["days_ago"])
         d_str = (today - timedelta(days=days_ago)).isoformat()
+        nlp_payload = {
+            "sleep": {"flags": item["sleep_flags"]},
+            "stress": {"categories": item["stress_cats"]},
+            "nutrition": {"flags": item["nut_flags"], "needs_clarification": False},
+            "activity": {"intensity": item["act_intensity"]},
+        }
+        sleep_q = "groggy" if item["sleep_flags"] else "normal"
+
         db.add(
             DailyCheckin(
                 user_id=DEMO_USER_ID,
                 date=d_str,
                 sleep_bedtime="23:30",
                 sleep_waketime="07:00",
-                sleep_hours=sleep_h,
+                sleep_hours=float(item["sleep_hours"]),
                 sleep_quality=sleep_q,
-                stress_level=stress,
-                stress_reason="Учёба / дедлайны" if stress >= 3 else "Спокойный день",
-                meals_tags_json=json.dumps(tags, ensure_ascii=False),
-                water_glasses=water,
-                activity_done=act_done,
-                activity_minutes=act_min,
-                activity_steps=act_steps,
-                activity_title=act_title,
+                sleep_note=item["sleep_note"],
+                stress_level=int(item["stress_level"]),
+                stress_state=item["stress_state"],
+                stress_reason=item["stress_note"][:128],
+                stress_note=item["stress_note"],
+                meals_tags_json=json.dumps(item["meals_tags"], ensure_ascii=False),
+                nutrition_text=item["nutrition_text"],
+                hydration_level=item["hydration_level"],
+                water_glasses=int(item["water_glasses"]),
+                activity_done=True,
+                activity_level=item["activity_level"],
+                activity_minutes=int(item["activity_minutes"]),
+                activity_steps=int(item["activity_steps"]),
+                activity_title=(item["activity_note"] or "Движение за день")[:128],
+                activity_note=item["activity_note"],
+                nlp_flags_json=json.dumps(nlp_payload, ensure_ascii=False),
                 daily_goal_text="",
             )
         )
-        for sphere_type in ("sleep", "stress", "nutrition"):
-            db.add(XPEvent(user_id=DEMO_USER_ID, date=d_str, xp=7, type=sphere_type))
-        if act_done:
-            db.add(XPEvent(user_id=DEMO_USER_ID, date=d_str, xp=7, type="activity"))
-            db.add(XPEvent(user_id=DEMO_USER_ID, date=d_str, xp=10, type="all_spheres_bonus"))
-            db.add(XPEvent(user_id=DEMO_USER_ID, date=d_str, xp=12, type="focus_bonus"))
 
     # Назначения врача (MAIN_PROJECT.md §6)
     db.add_all(
@@ -136,6 +474,8 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
         (curr_date, "HGB", 124.0, "г/л"),
         (prev_date, "VITD", 16.5, "нг/мл"),
         (curr_date, "VITD", 24.8, "нг/мл"),
+        (prev_date, "MG", 0.63, "ммоль/л"),
+        (curr_date, "MG", 0.78, "ммоль/л"),
         (prev_date, "GLU", 5.8, "ммоль/л"),
         (curr_date, "GLU", 5.2, "ммоль/л"),
         (prev_date, "CHOL", 5.4, "ммоль/л"),

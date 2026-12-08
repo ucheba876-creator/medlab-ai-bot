@@ -29,7 +29,6 @@ import {
   TrendCompareIcon,
   UploadBlankIcon,
 } from "./Icons.jsx";
-import MascotRabbit from "./MascotRabbit.jsx";
 
 const PANEL_ICONS = {
   energy_iron: PanelEnergyIcon,
@@ -697,15 +696,11 @@ export default function LabsTab({
         setActiveLifePanel(firstSubmitted.panel);
       }
       hapticNotify("success");
-      onLabsSaved?.(res.xp_gained);
+      onLabsSaved?.();
       showToast?.(
-        res.xp_gained > 0
-          ? isKk
-            ? `Сақталды (${res.saved_count} көрсеткіш, +${res.xp_gained} XP)`
-            : `Анализы сохранены (${res.saved_count} пок., +${res.xp_gained} XP)`
-          : isKk
-          ? `Жаңартылды (${res.saved_count} көрсеткіш)`
-          : `Показатели обновлены (${res.saved_count} пок.)`
+        isKk
+          ? `Сақталды (${res.saved_count} көрсеткіш)`
+          : `Анализы сохранены (${res.saved_count} пок.)`
       );
     } catch (err) {
       setError(err.message);
@@ -1169,11 +1164,9 @@ export default function LabsTab({
 
             {parsing && (
               <div className="sub-panel px-3 py-2 flex items-center gap-2.5 text-xs text-ink-secondary animate-fade-in">
-                <MascotRabbit
-                  variant="full"
-                  state="thinking"
-                  size={38}
-                  interactive={false}
+                <span
+                  className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 border-brand/30 border-t-brand animate-spin"
+                  aria-hidden="true"
                 />
                 <span>
                   {isKk
@@ -1437,15 +1430,11 @@ export default function LabsTab({
             <>
               {/* Если бланков ещё нет — спокойная компактная карточка онбординга над сеткой 2×2 */}
               {!hasSavedLabs && (
-                <div className="surface-card p-4 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start gap-4">
-                  <div className="shrink-0">
-                    <MascotRabbit
-                      variant="full"
-                      state={parsing ? "thinking" : "idle"}
-                      size={60}
-                    />
+                <div className="surface-card p-4 sm:p-5 flex items-start gap-3.5">
+                  <div className="w-9 h-9 rounded-xl bg-brand-soft border border-brand-border flex items-center justify-center text-brand shrink-0">
+                    <ClipboardMedIcon size={18} />
                   </div>
-                  <div className="space-y-1.5 text-center sm:text-left min-w-0">
+                  <div className="space-y-1.5 min-w-0">
                     <h3 className="text-sm font-semibold text-ink">
                       {isKk
                         ? "Сақталған талдаулар әзірге жоқ — бұл қалыпты"
@@ -1624,7 +1613,7 @@ export default function LabsTab({
                 )}
               </div>
 
-              {/* БЛОК 2: ТРИ КОМПАКТНЫЕ КНОПКИ ДОП. БЛОКОВ С КОРОТКОЙ ВЫЖИМКОЙ ПРОСТЫМИ СЛОВАМИ */}
+              {/* БЛОК 2: ТРИ КОМПАКТНЫЕ КНОПКИ ДОПОЛНИТЕЛЬНЫХ РАЗДЕЛОВ */}
               <div ref={extraDrawerRef} className="space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {/* Кнопка 1: Базовый чекап (для врача) */}
@@ -1763,8 +1752,8 @@ export default function LabsTab({
                         </div>
                         <p className="text-xs text-ink-secondary leading-relaxed">
                           {isKk
-                            ? "Қысқаша мәні: бауыр мен бүйрек сынамалары, ақуыз және тромбоциттер тұрмыстық кеңестермен емес, дәрігермен бетпе-бет талқыланады. Барлық ауытқулар автоматты түрде «Дәрігерге шпаргалкаға» қосылады."
-                            : "Коротко простыми словами: печёночные и почечные пробы, белковый обмен и тромбоциты оценивает врач очно. Коуч не пытается «лечить» их едой, а при отклонениях бережно выносит их в «Шпаргалку врачу»."}
+                            ? "Бауыр мен бүйрек сынамалары, ақуыз және тромбоциттер тұрмыстық кеңестермен емес, дәрігермен бетпе-бет талқыланады. Барлық ауытқулар автоматты түрде «Дәрігерге шпаргалкаға» қосылады."
+                            : "Печёночные и почечные пробы, белковый обмен и тромбоциты оценивает врач очно. ИИ-Ассистент не пытается корректировать их едой, а при отклонениях выносит их в «Шпаргалку врачу»."}
                         </p>
                       </div>
                       <button
@@ -1807,8 +1796,8 @@ export default function LabsTab({
                         </h4>
                         <p className="text-xs text-ink-secondary leading-relaxed">
                           {isKk
-                            ? "Қысқаша мәні: тек тамақтану, ұйқы және демалыспен қолдауға болатын көрсеткіштер ескеріледі (дәрілік дозаларсыз)."
-                            : "Коротко простыми словами: здесь собраны только мягкие бытовые акценты по питанию, воде и отдыху на основе маркеров образа жизни (без лекарств и дозировок)."}
+                            ? "Мұнда тек тамақтану, ұйқы және демалыспен қолдауға болатын көрсеткіштер ескеріледі (дәрілік дозаларсыз)."
+                            : "Здесь собраны только мягкие бытовые акценты по питанию, воде и отдыху на основе маркеров образа жизни (без лекарств и дозировок)."}
                         </p>
                       </div>
                       <button

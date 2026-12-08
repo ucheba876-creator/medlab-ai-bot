@@ -2,13 +2,9 @@ import React, { useState } from "react";
 import { api } from "../lib/api.js";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact, hapticNotify } from "../lib/telegram.js";
-import { CheckIcon, ClipboardMedIcon, PlayIcon, PlusIcon } from "./Icons.jsx";
+import { CheckIcon, ClipboardMedIcon, PlusIcon } from "./Icons.jsx";
 
-export default function DoctorOrdersCard({
-  ordersData,
-  onRefresh,
-  onStartTimerForOrder,
-}) {
+export default function DoctorOrdersCard({ ordersData, onRefresh }) {
   const [showAdd, setShowAdd] = useState(false);
   const [kind, setKind] = useState("regular");
   const [title, setTitle] = useState("");
@@ -261,18 +257,6 @@ export default function DoctorOrdersCard({
                 >
                   <CheckIcon size={13} />
                   <span>Отметить</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    hapticImpact("medium");
-                    onStartTimerForOrder?.(item);
-                  }}
-                  className="tactile-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-soft hover:bg-brand-soft/80 border border-brand-border py-1.5 px-2.5 text-xs font-semibold text-brand"
-                >
-                  <PlayIcon size={11} />
-                  <span>Таймер</span>
                 </button>
               </div>
             </div>

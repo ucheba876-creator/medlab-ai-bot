@@ -9,7 +9,6 @@ import CheckinModals from "./components/CheckinModals.jsx";
 import CoachTab from "./components/CoachTab.jsx";
 import DisciplineBanner from "./components/DisciplineBanner.jsx";
 import DoctorOrdersCard from "./components/DoctorOrdersCard.jsx";
-import FocusTimerCard from "./components/FocusTimerCard.jsx";
 import HealthRings from "./components/HealthRings.jsx";
 import LabsTab from "./components/LabsTab.jsx";
 import MascotRabbit from "./components/MascotRabbit.jsx";
@@ -47,8 +46,10 @@ function TabIcon({ id }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <circle cx="12" cy="12" r="8.5" />
-        <circle cx="12" cy="12" r="4" />
+        <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2" />
+        <rect x="13" y="3.5" width="7.5" height="7.5" rx="2" />
+        <rect x="3.5" y="13" width="7.5" height="7.5" rx="2" />
+        <rect x="13" y="13" width="7.5" height="7.5" rx="2" />
       </svg>
     );
   }
@@ -142,6 +143,11 @@ const AGE_MAX = 50;
 const AGE_RANGE_NOTICE =
   "Сейчас MedLab работает с возрастными нормами от 18 до 50 лет. Для других возрастов требуются отдельные медицинские референсы — поддержка аудитории 50+ запланирована в будущих обновлениях.";
 
+const HEIGHT_MIN = 120;
+const HEIGHT_MAX = 230;
+const WEIGHT_MIN = 30;
+const WEIGHT_MAX = 250;
+
 function parseAgeValidation(rawAge) {
   const str = String(rawAge ?? "").trim();
   if (!str) {
@@ -157,9 +163,36 @@ function parseAgeValidation(rawAge) {
   return { valid: true, num, showRangeNotice: false };
 }
 
+function parseOptionalMetric(rawVal, min, max) {
+  const str = String(rawVal ?? "")
+    .trim()
+    .replace(",", ".");
+  if (!str) return { valid: true, num: null };
+  const num = Number(str);
+  if (!Number.isFinite(num) || num < min || num > max) {
+    return { valid: false, num: null };
+  }
+  return { valid: true, num: Math.round(num * 10) / 10 };
+}
+
+function computeLiveBmi(rawHeight, rawWeight) {
+  const h = parseOptionalMetric(rawHeight, HEIGHT_MIN, HEIGHT_MAX);
+  const w = parseOptionalMetric(rawWeight, WEIGHT_MIN, WEIGHT_MAX);
+  if (!h.valid || !w.valid || h.num === null || w.num === null) return null;
+  const hm = h.num / 100;
+  const bmi = Math.round((w.num / (hm * hm)) * 10) / 10;
+  let note = "В пределах стандартного референсного диапазона (18,5–24,9 кг/м²)";
+  if (bmi < 18.5) {
+    note = "Ниже стандартного референсного диапазона (18,5–24,9 кг/м²)";
+  } else if (bmi >= 25.0) {
+    note = "Выше стандартного референсного диапазона (18,5–24,9 кг/м²)";
+  }
+  return { bmi, note };
+}
+
 const TABS = [
   { id: "home", label: "Главная" },
-  { id: "coach", label: "Коуч" },
+  { id: "coach", label: "Ассистент" },
   { id: "labs", label: "Анализы" },
   { id: "profile", label: "Профиль" },
 ];
@@ -246,19 +279,20 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [dashboard, setDashboard] = useState(null);
   const [ordersData, setOrdersData] = useState(null);
-  const [focusInfo, setFocusInfo] = useState(null);
   const [mlData, setMlData] = useState(null);
   const [activeTab, setActiveTab] = useState("home");
   const [labsTargetPanel, setLabsTargetPanel] = useState(null);
+  const [coachInitialPrompt, setCoachInitialPrompt] = useState(null);
   const [activeSphere, setActiveSphere] = useState(null);
-  const [externalOrderStart, setExternalOrderStart] = useState(null);
+  const [nutritionClarifyPending, setNutritionClarifyPending] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [celebrateSignal, setCelebrateSignal] = useState(0);
 
-  // Поля создания нового профиля (на экране входа и во вкладке Профиль)
+  // Поля создания нового профиля
   const [regName, setRegName] = useState("");
   const [regGender, setRegGender] = useState("f");
   const [regAge, setRegAge] = useState(22);
+  const [regHeight, setRegHeight] = useState("");
+  const [regWeight, setRegWeight] = useState("");
   const [regRhythm, setRegRhythm] = useState("standard");
   const [showNewProfileFormInTab, setShowNewProfileFormInTab] = useState(false);
 
@@ -266,6 +300,8 @@ export default function App() {
   const [editName, setEditName] = useState("");
   const [editGender, setEditGender] = useState("f");
   const [editAge, setEditAge] = useState(22);
+  const [editHeight, setEditHeight] = useState("");
+  const [editWeight, setEditWeight] = useState("");
   const [editAllergies, setEditAllergies] = useState("");
 
   useEffect(() => {
@@ -277,6 +313,16 @@ export default function App() {
     setEditName(profile.first_name || "");
     setEditGender(profile.gender || "f");
     setEditAge(profile.age || 22);
+    setEditHeight(
+      profile.height_cm !== null && profile.height_cm !== undefined
+        ? String(profile.height_cm)
+        : ""
+    );
+    setEditWeight(
+      profile.weight_kg !== null && profile.weight_kg !== undefined
+        ? String(profile.weight_kg)
+        : ""
+    );
     setEditAllergies(profile.allergies || "");
   }, [profile]);
 
@@ -297,17 +343,15 @@ export default function App() {
   }, []);
 
   const loadAllUserData = useCallback(async () => {
-    const [me, dash, orders, presets, ml] = await Promise.all([
+    const [me, dash, orders, ml] = await Promise.all([
       api.getMe(),
       api.getDashboard(),
       api.getOrders(),
-      api.getFocusPresets(),
       api.getMlRisks().catch(() => null),
     ]);
     setProfile(me);
     setDashboard(dash);
     setOrdersData(orders);
-    setFocusInfo(presets);
     setMlData(ml);
     const tok = getStoredToken();
     if (tok && me) {
@@ -375,6 +419,16 @@ export default function App() {
       hapticNotify("warning");
       return;
     }
+    const hCheck = parseOptionalMetric(regHeight, HEIGHT_MIN, HEIGHT_MAX);
+    const wCheck = parseOptionalMetric(regWeight, WEIGHT_MIN, WEIGHT_MAX);
+    if (!hCheck.valid || !wCheck.valid) {
+      setError(
+        `Укажите корректный рост (${HEIGHT_MIN}–${HEIGHT_MAX} см) и вес (${WEIGHT_MIN}–${WEIGHT_MAX} кг) или оставьте поля пустыми.`
+      );
+      hapticNotify("warning");
+      return;
+    }
+
     hapticImpact("medium");
     setBusy(true);
     setError("");
@@ -383,14 +437,17 @@ export default function App() {
         first_name: trimmed,
         gender: regGender,
         age: ageCheck.num,
+        height_cm: hCheck.num,
+        weight_kg: wCheck.num,
         daily_rhythm: regRhythm,
       });
       setStoredToken(res.token);
       setSavedProfiles(upsertSavedProfile(res.user, res.token));
       await loadAllUserData();
       setRegName("");
+      setRegHeight("");
+      setRegWeight("");
       setShowNewProfileFormInTab(false);
-      setCelebrateSignal((n) => n + 1);
       hapticNotify("success");
       showToast(`Профиль «${res.user.first_name}» создан`);
     } catch (err) {
@@ -432,7 +489,6 @@ export default function App() {
       setStoredToken(res.token);
       setSavedProfiles(upsertSavedProfile(res.user, res.token));
       await loadAllUserData();
-      setCelebrateSignal((n) => n + 1);
       hapticNotify("success");
       showToast(`Вход через Telegram: ${res.user.first_name}`);
     } catch (err) {
@@ -452,7 +508,6 @@ export default function App() {
       setStoredToken(res.token);
       setSavedProfiles(upsertSavedProfile(res.user, res.token));
       await loadAllUserData();
-      setCelebrateSignal((n) => n + 1);
       hapticNotify("success");
     } catch (err) {
       setError(err.message);
@@ -493,7 +548,6 @@ export default function App() {
       setProfile(null);
       setDashboard(null);
       setOrdersData(null);
-      setFocusInfo(null);
       setMlData(null);
       setConfirmDelete(false);
       hapticNotify("success");
@@ -547,36 +601,50 @@ export default function App() {
       hapticNotify("warning");
       return;
     }
+    const hCheck = parseOptionalMetric(editHeight, HEIGHT_MIN, HEIGHT_MAX);
+    const wCheck = parseOptionalMetric(editWeight, WEIGHT_MIN, WEIGHT_MAX);
+    if (!hCheck.valid || !wCheck.valid) {
+      setError(
+        `Укажите корректный рост (${HEIGHT_MIN}–${HEIGHT_MAX} см) и вес (${WEIGHT_MIN}–${WEIGHT_MAX} кг) или оставьте поля пустыми.`
+      );
+      hapticNotify("warning");
+      return;
+    }
+
     await handleProfileUpdate(
       {
         first_name: trimmed,
         gender: editGender,
         age: ageCheck.num,
+        height_cm: hCheck.num,
+        weight_kg: wCheck.num,
         allergies: editAllergies.trim(),
       },
       "Профиль сохранён"
     );
   }
 
-  async function handleCheckinSave(fn, payload, sphereLabel) {
+  async function handleCheckinSave(fn, payload, sphereLabel, sphereCode) {
     setBusy(true);
     setError("");
     try {
       const res = await fn(payload);
       setDashboard(res.dashboard);
-      setActiveSphere(null);
-      setCelebrateSignal((n) => n + 1);
       api.getMlRisks().then(setMlData).catch(() => {});
       api.getMe().then(setProfile).catch(() => {});
 
-      if (res.all_spheres_bonus_xp > 0) {
-        showToast(
-          `Все 4 сферы заполнены (+${res.xp_gained} XP с дневным бонусом)`
-        );
-      } else if (res.xp_gained > 0) {
-        showToast(`${sphereLabel}: сохранено (+${res.xp_gained} XP)`);
+      const needsClar = Boolean(
+        sphereCode === "nutrition" &&
+          res?.nlp_flags?.nutrition?.needs_clarification
+      );
+
+      if (needsClar && !nutritionClarifyPending) {
+        setNutritionClarifyPending(true);
+        showToast("Запись сохранена · уточните состав блюда");
       } else {
-        showToast(`${sphereLabel}: данные обновлены`);
+        setNutritionClarifyPending(false);
+        setActiveSphere(null);
+        showToast(`${sphereLabel}: сохранено`);
       }
     } catch (err) {
       setError(err.message);
@@ -600,6 +668,12 @@ export default function App() {
     setActiveTab("labs");
   }
 
+  function handleAskCoachFromFocus(promptText) {
+    hapticImpact("light");
+    setCoachInitialPrompt({ text: promptText, ts: Date.now() });
+    setActiveTab("coach");
+  }
+
   const isInsideTelegramMiniApp = Boolean(getTelegramInitData());
   const tgVersion = getTelegramWebApp()?.version || null;
   const rhythmOptions =
@@ -609,12 +683,7 @@ export default function App() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-app-bg px-6">
         <div className="text-center space-y-3 flex flex-col items-center">
-          <MascotRabbit
-            variant="full"
-            state="thinking"
-            size={68}
-            interactive={false}
-          />
+          <MascotRabbit variant="full" size={64} />
           <p className="text-xs text-ink-muted">Загрузка MedLab…</p>
         </div>
       </div>
@@ -623,6 +692,7 @@ export default function App() {
 
   if (!profile || !dashboard) {
     const regAgeState = parseAgeValidation(regAge);
+    const regLiveBmi = computeLiveBmi(regHeight, regWeight);
     return (
       <div className="min-h-screen flex flex-col justify-between bg-app-bg px-4 sm:px-6 lg:px-8 py-6 max-w-md md:max-w-[1140px] mx-auto">
         <div className="space-y-6 mt-1 animate-fade-in">
@@ -643,7 +713,10 @@ export default function App() {
 
           {error && (
             <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2.5">
-              <InfoIcon size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300" />
+              <InfoIcon
+                size={15}
+                className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
+              />
               <span>{error}</span>
             </div>
           )}
@@ -653,7 +726,7 @@ export default function App() {
             <div className="md:col-span-5 space-y-4">
               <div className="relative pt-7">
                 <div className="absolute right-5 -top-1 z-10">
-                  <MascotRabbit variant="peek" state="idle" size={62} />
+                  <MascotRabbit variant="peek" size={58} />
                 </div>
 
                 <div className="surface-card p-5 sm:p-6 space-y-4">
@@ -665,7 +738,9 @@ export default function App() {
                       Спокойный контроль здоровья каждый день
                     </h1>
                     <p className="text-xs text-ink-secondary leading-relaxed">
-                      Баланс дня по 4 сферам (сон, стресс, питание, движение), разбор 37 лабораторных показателей по клиническим источникам и рекомендации Коуча.
+                      Дневник «Контекст дня» без баллов и давления, разбор 37
+                      лабораторных показателей по клиническим источникам,
+                      статистика NHANES и ИИ-Ассистент.
                     </p>
                   </div>
 
@@ -686,7 +761,8 @@ export default function App() {
                                 {sp.first_name}
                               </div>
                               <div className="text-[11px] text-ink-muted tabular-nums">
-                                {sp.gender === "m" ? "Муж." : "Жен."}, {sp.age} лет
+                                {sp.gender === "m" ? "Муж." : "Жен."}, {sp.age}{" "}
+                                лет
                                 {sp.is_demo ? " · Демо" : ""}
                               </div>
                             </div>
@@ -704,7 +780,9 @@ export default function App() {
                                 type="button"
                                 aria-label="Убрать из списка"
                                 onClick={() =>
-                                  setSavedProfiles(removeSavedProfile(sp.user_id))
+                                  setSavedProfiles(
+                                    removeSavedProfile(sp.user_id)
+                                  )
                                 }
                                 className="btn-secondary rounded-lg px-2 py-1.5 text-xs text-ink-muted"
                               >
@@ -720,7 +798,8 @@ export default function App() {
                   {/* Демо-вход */}
                   <div className="pt-3 border-t border-app-line flex items-center justify-between gap-3">
                     <span className="text-[11px] text-ink-muted leading-snug">
-                      Готовый пример с заполненными анализами и историей за 14 дней
+                      Готовый пример с заполненными анализами и историей
+                      наблюдений
                     </span>
                     <button
                       type="button"
@@ -736,7 +815,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Правая колонка на ПК: форма создания личного профиля (18–50 лет) и вход через Telegram */}
+            {/* Правая колонка на ПК: форма создания личного профиля (18–50 лет + рост/вес) и вход через Telegram */}
             <div className="md:col-span-7">
               <div className="surface-card p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -816,6 +895,45 @@ export default function App() {
                     </div>
                   )}
 
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-ink-muted block">
+                        Рост, см (необязательно)
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        placeholder="Напр. 168"
+                        value={regHeight}
+                        onChange={(e) => setRegHeight(e.target.value)}
+                        className="input-field w-full px-3 py-2 text-xs tabular-nums"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-ink-muted block">
+                        Вес, кг (необязательно)
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        placeholder="Напр. 60"
+                        value={regWeight}
+                        onChange={(e) => setRegWeight(e.target.value)}
+                        className="input-field w-full px-3 py-2 text-xs tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  {regLiveBmi && (
+                    <div className="sub-panel px-3 py-2 text-[11px] text-ink-secondary tabular-nums">
+                      ИМТ:{" "}
+                      <strong className="font-semibold text-ink">
+                        {String(regLiveBmi.bmi).replace(".", ",")} кг/м²
+                      </strong>{" "}
+                      · {regLiveBmi.note}
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <div className="text-xs text-ink-muted">Ритм дня:</div>
                     <RhythmSelector
@@ -865,6 +983,8 @@ export default function App() {
   }
 
   const activeTabMeta = TABS.find((t) => t.id === activeTab) || TABS[0];
+  const observationDays =
+    dashboard?.observation_days ?? profile?.observation_days ?? 0;
 
   return (
     <div className="min-h-screen bg-app-bg">
@@ -925,21 +1045,18 @@ export default function App() {
                   {dashboard.daily_rhythm?.title || "Стандартный"}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                <div>
-                  <div className="text-ink-muted leading-none">Баланс дня</div>
-                  <div className="text-[10px] text-ink-muted/80 mt-0.5">
-                    по 4 сферам
-                  </div>
+              {profile.bmi !== null && profile.bmi !== undefined && (
+                <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                  <span className="text-ink-muted">ИМТ</span>
+                  <span className="font-semibold text-ink">
+                    {String(profile.bmi).replace(".", ",")} кг/м²
+                  </span>
                 </div>
-                <span className="font-bold text-brand">
-                  {dashboard.health_index}/100
-                </span>
-              </div>
+              )}
               <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                <span className="text-ink-muted">Серия подряд</span>
+                <span className="text-ink-muted">Дни наблюдений</span>
                 <span className="font-semibold text-ink">
-                  {dashboard.streak_days} дн.
+                  {observationDays}
                 </span>
               </div>
             </div>
@@ -1022,7 +1139,7 @@ export default function App() {
             </div>
           )}
 
-          {/* ВКЛАДКА 1: ГЛАВНАЯ */}
+          {/* ВКЛАДКА 1: ГЛАВНАЯ («Вывод / Фокус дня» + 4 карточки «Контекста дня» + Назначения + ML NHANES) */}
           {activeTab === "home" && (
             <div
               key="tab-home"
@@ -1032,26 +1149,24 @@ export default function App() {
                 <DisciplineBanner
                   profile={profile}
                   dashboard={dashboard}
-                  celebrateSignal={celebrateSignal}
                   onOpenLabsPanel={handleOpenLabsPanel}
                   onOpenProfile={() => setActiveTab("profile")}
+                  onAskCoach={handleAskCoachFromFocus}
+                  onClarifyNutrition={() => {
+                    setNutritionClarifyPending(true);
+                    setActiveSphere("nutrition");
+                  }}
                 />
 
                 <HealthRings
-                  rings={dashboard.rings}
+                  sphereFacts={dashboard.sphere_facts}
                   todayCheckin={dashboard.today_checkin}
-                  dailyRhythm={dashboard.daily_rhythm}
+                  nlpFlags={dashboard.nlp_flags}
+                  filledCount={dashboard.filled_spheres_today}
                   allSpheresCompleted={dashboard.all_spheres_completed_today}
-                  onSelectSphere={(s) => setActiveSphere(s)}
-                />
-
-                <FocusTimerCard
-                  focusInfo={focusInfo}
-                  externalOrderStart={externalOrderStart}
-                  onClearExternalOrder={() => setExternalOrderStart(null)}
-                  onCompleted={() => {
-                    setCelebrateSignal((n) => n + 1);
-                    loadAllUserData();
+                  onSelectSphere={(s) => {
+                    setNutritionClarifyPending(false);
+                    setActiveSphere(s);
                   }}
                 />
               </div>
@@ -1060,11 +1175,11 @@ export default function App() {
                 <DoctorOrdersCard
                   ordersData={ordersData}
                   onRefresh={loadAllUserData}
-                  onStartTimerForOrder={(order) => setExternalOrderStart(order)}
                 />
 
                 <MlRisksCard
                   mlData={mlData}
+                  profileGender={profile.gender}
                   onRefresh={() =>
                     api
                       .getMlRisks()
@@ -1077,18 +1192,15 @@ export default function App() {
             </div>
           )}
 
-          {/* ВКЛАДКА 2: КОУЧ MEDLAB */}
+          {/* ВКЛАДКА 2: ИИ-АССИСТЕНТ MEDLAB */}
           {activeTab === "coach" && (
             <div key="tab-coach" className="animate-fade-in">
               <CoachTab
-                onXpEarned={(xp) => {
-                  setCelebrateSignal((n) => n + 1);
+                initialPrompt={coachInitialPrompt}
+                onInitialPromptConsumed={() => setCoachInitialPrompt(null)}
+                onActionDone={() => {
                   loadAllUserData();
-                  showToast(
-                    xp > 0
-                      ? `Шаг отмечен (+${xp} XP)`
-                      : "Шаг учтён (дневной лимит XP выполнен)"
-                  );
+                  showToast("Рекомендация отмечена в дневнике");
                 }}
               />
             </div>
@@ -1103,7 +1215,6 @@ export default function App() {
                 onClearTargetPanel={() => setLabsTargetPanel(null)}
                 onProfileUpdated={loadAllUserData}
                 onLabsSaved={() => {
-                  setCelebrateSignal((n) => n + 1);
                   loadAllUserData();
                 }}
                 showToast={showToast}
@@ -1111,501 +1222,586 @@ export default function App() {
             </div>
           )}
 
-          {/* ВКЛАДКА 4: ПРОФИЛЬ */}
-          {activeTab === "profile" && (() => {
-            const editAgeState = parseAgeValidation(editAge);
-            const tabRegAgeState = parseAgeValidation(regAge);
-            return (
-            <section
-              key="tab-profile"
-              className="md:grid md:grid-cols-2 md:gap-5 lg:gap-6 md:items-start space-y-3.5 md:space-y-0 animate-fade-in"
-            >
-              {/* Колонка 1: Редактирование профиля и Ритм дня */}
-              <div className="surface-card p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <h2 className="text-base font-semibold text-ink whitespace-normal break-words">
-                      {profile.first_name}
-                    </h2>
-                    <p className="text-xs text-ink-muted tabular-nums mt-0.5">
-                      ID {profile.user_id} ·{" "}
-                      {profile.gender === "f" ? "Женский" : "Мужской"},{" "}
-                      {profile.age} лет
-                    </p>
-                  </div>
-                  <span
-                    className={`static-pill px-2.5 py-1 text-[11px] font-medium border ${
-                      profile.is_demo
-                        ? "bg-app-subtle border-app-line text-ink-secondary"
-                        : profile.auth_source === "telegram"
-                        ? "bg-brand-soft border-brand-border text-brand"
-                        : "bg-app-subtle border-brand-border text-brand"
-                    }`}
-                  >
-                    {profile.is_demo
-                      ? "Демо-профиль"
-                      : profile.auth_source === "telegram"
-                      ? "Telegram"
-                      : "Личный профиль"}
-                  </span>
-                </div>
+          {/* ВКЛАДКА 4: ПРОФИЛЬ (с Ростом, Весом и нейтральным ИМТ) */}
+          {activeTab === "profile" &&
+            (() => {
+              const editAgeState = parseAgeValidation(editAge);
+              const tabRegAgeState = parseAgeValidation(regAge);
+              const liveBmiInfo = computeLiveBmi(editHeight, editWeight);
+              const displayBmi = liveBmiInfo?.bmi ?? profile.bmi ?? null;
+              const displayBmiNote =
+                liveBmiInfo?.note || profile.bmi_note || "";
 
-                {/* Форма редактирования имени, пола, возраста (18–50) и особенностей */}
-                <form
-                  noValidate
-                  onSubmit={handleProfileFormSubmit}
-                  className="space-y-3 pt-3 border-t border-app-line"
+              return (
+                <section
+                  key="tab-profile"
+                  className="md:grid md:grid-cols-2 md:gap-5 lg:gap-6 md:items-start space-y-3.5 md:space-y-0 animate-fade-in"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-ink">
-                      Личные данные
-                    </span>
-                    <span className="static-pill px-2 py-0.5 text-[10px] border border-app-line text-ink-muted tabular-nums">
-                      Нормы {AGE_MIN}–{AGE_MAX} лет
-                    </span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs text-ink-muted block">Имя:</label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={64}
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="input-field w-full px-3 py-2 text-xs"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className="space-y-1">
-                      <label className="text-xs text-ink-muted block">
-                        Пол (для референсов):
-                      </label>
-                      <select
-                        value={editGender}
-                        onChange={(e) => setEditGender(e.target.value)}
-                        className="input-field w-full px-2.5 py-2 text-xs"
-                      >
-                        <option value="f">Женский</option>
-                        <option value="m">Мужской</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-ink-muted block">
-                        Возраст (18–50 лет):
-                      </label>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        aria-valuemin={AGE_MIN}
-                        aria-valuemax={AGE_MAX}
-                        value={editAge}
-                        onChange={(e) => {
-                          setEditAge(e.target.value);
-                          if (error === AGE_RANGE_NOTICE) setError("");
-                        }}
-                        className={`input-field w-full px-2.5 py-2 text-xs tabular-nums ${
-                          editAgeState.showRangeNotice
-                            ? "border-amber-500 focus:border-amber-500"
-                            : ""
-                        }`}
-                      />
-                    </div>
-                  </div>
-
-                  {editAgeState.showRangeNotice && (
-                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2 animate-fade-in">
-                      <InfoIcon
-                        size={15}
-                        className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
-                      />
-                      <span>{AGE_RANGE_NOTICE}</span>
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <label className="text-xs text-ink-muted block">
-                      Аллергии или пищевые ограничения для Коуча:
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={255}
-                      placeholder="Например: лактоза, арахис (или оставьте пустым)"
-                      value={editAllergies}
-                      onChange={(e) => setEditAllergies(e.target.value)}
-                      className="input-field w-full px-3 py-2 text-xs"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={busy || editAgeState.showRangeNotice}
-                    className="btn-primary w-full rounded-xl py-2.5 text-xs disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
-                  >
-                    <CheckIcon size={13} />
-                    <span>Сохранить профиль</span>
-                  </button>
-                </form>
-
-                {/* Настройка «Ритм дня» */}
-                <div className="space-y-2 pt-3 border-t border-app-line">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-ink">
-                      Ритм дня
-                    </span>
-                    <span className="text-[11px] text-ink-muted">
-                      Адаптирует кольца и Коуча
-                    </span>
-                  </div>
-                  <RhythmSelector
-                    value={profile.daily_rhythm || "standard"}
-                    options={rhythmOptions}
-                    disabled={busy}
-                    onChange={(nextRhythm) =>
-                      handleProfileUpdate(
-                        { daily_rhythm: nextRhythm },
-                        `Ритм дня обновлён`
-                      )
-                    }
-                  />
-                  {dashboard.daily_rhythm?.subtitle && (
-                    <p className="text-[11px] text-ink-muted leading-snug">
-                      {dashboard.daily_rhythm.subtitle}. Дневная цель активности:{" "}
-                      {dashboard.daily_rhythm.activity_target_minutes} мин или{" "}
-                      {Number(
-                        dashboard.daily_rhythm.activity_target_steps
-                      ).toLocaleString("ru-RU")}{" "}
-                      шагов.
-                    </p>
-                  )}
-                </div>
-
-                {/* Тема, язык анализов и часовой пояс */}
-                <div className="pt-3 border-t border-app-line space-y-3">
-                  <div className="space-y-1.5">
-                    <label className="text-xs text-ink-muted block">
-                      Тема оформления:
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-app-subtle border border-app-line p-1">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectTheme("light")}
-                        className={`tactile-btn rounded-lg py-2 text-xs font-semibold ${
-                          theme === "light"
-                            ? "bg-app-card text-brand shadow-sm"
-                            : "text-ink-muted hover:text-ink"
+                  {/* Колонка 1: Личные данные, Рост / Вес / ИМТ и Ритм дня */}
+                  <div className="surface-card p-4 sm:p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <h2 className="text-base font-semibold text-ink whitespace-normal break-words">
+                          {profile.first_name}
+                        </h2>
+                        <p className="text-xs text-ink-muted tabular-nums mt-0.5">
+                          ID {profile.user_id} ·{" "}
+                          {profile.gender === "f" ? "Женский" : "Мужской"},{" "}
+                          {profile.age} лет
+                        </p>
+                      </div>
+                      <span
+                        className={`static-pill px-2.5 py-1 text-[11px] font-medium border ${
+                          profile.is_demo
+                            ? "bg-app-subtle border-app-line text-ink-secondary"
+                            : profile.auth_source === "telegram"
+                            ? "bg-brand-soft border-brand-border text-brand"
+                            : "bg-app-subtle border-brand-border text-brand"
                         }`}
                       >
-                        Светлая
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectTheme("dark")}
-                        className={`tactile-btn rounded-lg py-2 text-xs font-semibold ${
-                          theme === "dark"
-                            ? "bg-app-card text-brand shadow-sm"
-                            : "text-ink-muted hover:text-ink"
-                        }`}
-                      >
-                        Тёмная
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="space-y-1">
-                      <label className="text-xs text-ink-muted block">
-                        Язык анализов:
-                      </label>
-                      <select
-                        value={profile.lang || "ru"}
-                        disabled={busy}
-                        onChange={(e) =>
-                          handleProfileUpdate(
-                            { lang: e.target.value },
-                            `Язык анализов: ${
-                              e.target.value === "kk" ? "Қазақша" : "Русский"
-                            }`
-                          )
-                        }
-                        className="input-field w-full px-2.5 py-2 text-xs"
-                      >
-                        <option value="ru">Русский</option>
-                        <option value="kk">Қазақша</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs text-ink-muted block">
-                        Часовой пояс:
-                      </label>
-                      <select
-                        value={profile.timezone}
-                        disabled={busy}
-                        onChange={(e) => handleTimezoneChange(e.target.value)}
-                        className="input-field w-full px-2.5 py-2 text-xs"
-                      >
-                        {TIMEZONE_OPTIONS.map((tz) => (
-                          <option key={tz} value={tz}>
-                            {tz}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Колонка 2: Переключение профилей, Telegram и управление данными */}
-              <div className="space-y-3.5">
-                {!isInsideTelegramMiniApp && (
-                  <div className="surface-card p-4 sm:p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold text-ink">
-                        Профили и вход через Telegram
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowNewProfileFormInTab((prev) => !prev)
-                        }
-                        className="btn-secondary rounded-lg px-2.5 py-1 text-xs text-brand"
-                      >
-                        {showNewProfileFormInTab ? "Закрыть" : "Новый профиль"}
-                      </button>
+                        {profile.is_demo
+                          ? "Демо-профиль"
+                          : profile.auth_source === "telegram"
+                          ? "Telegram"
+                          : "Личный профиль"}
+                      </span>
                     </div>
 
-                    {showNewProfileFormInTab && (
-                      <form
-                        noValidate
-                        onSubmit={handleRegisterProfile}
-                        className="sub-panel p-3 space-y-2.5 animate-fade-in"
-                      >
-                        <div className="grid grid-cols-12 gap-2">
-                          <input
-                            type="text"
-                            required
-                            maxLength={64}
-                            placeholder="Имя профиля"
-                            value={regName}
-                            onChange={(e) => setRegName(e.target.value)}
-                            className="input-field col-span-12 sm:col-span-6 px-2.5 py-1.5 text-xs"
-                          />
+                    <form
+                      noValidate
+                      onSubmit={handleProfileFormSubmit}
+                      className="space-y-3 pt-3 border-t border-app-line"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-ink">
+                          Личные данные и антропометрия
+                        </span>
+                        <span className="static-pill px-2 py-0.5 text-[10px] border border-app-line text-ink-muted tabular-nums">
+                          Нормы {AGE_MIN}–{AGE_MAX} лет
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs text-ink-muted block">
+                          Имя:
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={64}
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="input-field w-full px-3 py-2 text-xs"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <label className="text-xs text-ink-muted block">
+                            Пол (для референсов и NHANES):
+                          </label>
                           <select
-                            value={regGender}
-                            onChange={(e) => setRegGender(e.target.value)}
-                            className="input-field col-span-6 sm:col-span-3 px-2 py-1.5 text-xs"
+                            value={editGender}
+                            onChange={(e) => setEditGender(e.target.value)}
+                            className="input-field w-full px-2.5 py-2 text-xs"
                           >
-                            <option value="f">Жен.</option>
-                            <option value="m">Муж.</option>
+                            <option value="f">Женский</option>
+                            <option value="m">Мужской</option>
                           </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs text-ink-muted block">
+                            Возраст (18–50 лет):
+                          </label>
                           <input
                             type="number"
                             inputMode="numeric"
                             aria-valuemin={AGE_MIN}
                             aria-valuemax={AGE_MAX}
-                            placeholder="18–50"
-                            value={regAge}
+                            value={editAge}
                             onChange={(e) => {
-                              setRegAge(e.target.value);
+                              setEditAge(e.target.value);
                               if (error === AGE_RANGE_NOTICE) setError("");
                             }}
-                            className={`input-field col-span-6 sm:col-span-3 px-2 py-1.5 text-xs text-center tabular-nums ${
-                              tabRegAgeState.showRangeNotice
+                            className={`input-field w-full px-2.5 py-2 text-xs tabular-nums ${
+                              editAgeState.showRangeNotice
                                 ? "border-amber-500 focus:border-amber-500"
                                 : ""
                             }`}
                           />
                         </div>
-                        {tabRegAgeState.showRangeNotice && (
-                          <div className="rounded-lg bg-amber-500/10 border border-amber-500/35 px-2.5 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
-                            {AGE_RANGE_NOTICE}
+                      </div>
+
+                      {editAgeState.showRangeNotice && (
+                        <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2 animate-fade-in">
+                          <InfoIcon
+                            size={15}
+                            className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
+                          />
+                          <span>{AGE_RANGE_NOTICE}</span>
+                        </div>
+                      )}
+
+                      {/* Необязательные поля Рост (см) и Вес (кг) + нейтральный автоматический расчёт ИМТ */}
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <label className="text-xs text-ink-muted block">
+                            Рост, см (необязательно):
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={HEIGHT_MIN}
+                            max={HEIGHT_MAX}
+                            step="0.5"
+                            placeholder="120–230"
+                            value={editHeight}
+                            onChange={(e) => setEditHeight(e.target.value)}
+                            className="input-field w-full px-2.5 py-2 text-xs tabular-nums"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs text-ink-muted block">
+                            Вес, кг (необязательно):
+                          </label>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={WEIGHT_MIN}
+                            max={WEIGHT_MAX}
+                            step="0.1"
+                            placeholder="30–250"
+                            value={editWeight}
+                            onChange={(e) => setEditWeight(e.target.value)}
+                            className="input-field w-full px-2.5 py-2 text-xs tabular-nums"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="sub-panel px-3 py-2.5 flex flex-col gap-0.5">
+                        <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                          <span className="text-ink-muted">
+                            Индекс массы тела (вес / рост²)
+                          </span>
+                          <span className="font-semibold text-ink">
+                            {displayBmi !== null
+                              ? `${String(displayBmi).replace(".", ",")} кг/м²`
+                              : "—"}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-ink-muted leading-snug">
+                          {displayBmi !== null
+                            ? displayBmiNote
+                            : "Укажите рост и вес для расчёта ИМТ и учёта в «Общей картине» анализов и ИИ-Ассистенте."}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs text-ink-muted block">
+                          Аллергии или пищевые ограничения:
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={255}
+                          placeholder="Например: лактоза, арахис (или оставьте пустым)"
+                          value={editAllergies}
+                          onChange={(e) => setEditAllergies(e.target.value)}
+                          className="input-field w-full px-3 py-2 text-xs"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={busy || editAgeState.showRangeNotice}
+                        className="btn-primary w-full rounded-xl py-2.5 text-xs disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                      >
+                        <CheckIcon size={13} />
+                        <span>Сохранить профиль</span>
+                      </button>
+                    </form>
+
+                    {/* Настройка «Ритм дня» */}
+                    <div className="space-y-2 pt-3 border-t border-app-line">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-ink">
+                          Ритм дня
+                        </span>
+                        <span className="text-[11px] text-ink-muted">
+                          Учитывается в «Фокусе дня» и Ассистенте
+                        </span>
+                      </div>
+                      <RhythmSelector
+                        value={profile.daily_rhythm || "standard"}
+                        options={rhythmOptions}
+                        disabled={busy}
+                        onChange={(nextRhythm) =>
+                          handleProfileUpdate(
+                            { daily_rhythm: nextRhythm },
+                            "Ритм дня обновлён"
+                          )
+                        }
+                      />
+                      {dashboard.daily_rhythm?.subtitle && (
+                        <p className="text-[11px] text-ink-muted leading-snug">
+                          {dashboard.daily_rhythm.subtitle}. Ориентир движения:{" "}
+                          {dashboard.daily_rhythm.activity_target_minutes} мин
+                          или{" "}
+                          {Number(
+                            dashboard.daily_rhythm.activity_target_steps
+                          ).toLocaleString("ru-RU")}{" "}
+                          шагов.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Тема, язык анализов и часовой пояс */}
+                    <div className="pt-3 border-t border-app-line space-y-3">
+                      <div className="space-y-1.5">
+                        <label className="text-xs text-ink-muted block">
+                          Тема оформления:
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-app-subtle border border-app-line p-1">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectTheme("light")}
+                            className={`tactile-btn rounded-lg py-2 text-xs font-semibold ${
+                              theme === "light"
+                                ? "bg-app-card text-brand shadow-sm"
+                                : "text-ink-muted hover:text-ink"
+                            }`}
+                          >
+                            Светлая
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectTheme("dark")}
+                            className={`tactile-btn rounded-lg py-2 text-xs font-semibold ${
+                              theme === "dark"
+                                ? "bg-app-card text-brand shadow-sm"
+                                : "text-ink-muted hover:text-ink"
+                            }`}
+                          >
+                            Тёмная
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <label className="text-xs text-ink-muted block">
+                            Язык анализов:
+                          </label>
+                          <select
+                            value={profile.lang || "ru"}
+                            disabled={busy}
+                            onChange={(e) =>
+                              handleProfileUpdate(
+                                { lang: e.target.value },
+                                `Язык анализов: ${
+                                  e.target.value === "kk"
+                                    ? "Қазақша"
+                                    : "Русский"
+                                }`
+                              )
+                            }
+                            className="input-field w-full px-2.5 py-2 text-xs"
+                          >
+                            <option value="ru">Русский</option>
+                            <option value="kk">Қазақша</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs text-ink-muted block">
+                            Часовой пояс:
+                          </label>
+                          <select
+                            value={profile.timezone}
+                            disabled={busy}
+                            onChange={(e) =>
+                              handleTimezoneChange(e.target.value)
+                            }
+                            className="input-field w-full px-2.5 py-2 text-xs"
+                          >
+                            {TIMEZONE_OPTIONS.map((tz) => (
+                              <option key={tz} value={tz}>
+                                {tz}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Колонка 2: Переключение профилей, Telegram и управление данными */}
+                  <div className="space-y-3.5">
+                    {!isInsideTelegramMiniApp && (
+                      <div className="surface-card p-4 sm:p-5 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-semibold text-ink">
+                            Профили и вход через Telegram
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowNewProfileFormInTab((prev) => !prev)
+                            }
+                            className="btn-secondary rounded-lg px-2.5 py-1 text-xs text-brand"
+                          >
+                            {showNewProfileFormInTab
+                              ? "Закрыть"
+                              : "Новый профиль"}
+                          </button>
+                        </div>
+
+                        {showNewProfileFormInTab && (
+                          <form
+                            noValidate
+                            onSubmit={handleRegisterProfile}
+                            className="sub-panel p-3 space-y-2.5 animate-fade-in"
+                          >
+                            <div className="grid grid-cols-12 gap-2">
+                              <input
+                                type="text"
+                                required
+                                maxLength={64}
+                                placeholder="Имя профиля"
+                                value={regName}
+                                onChange={(e) => setRegName(e.target.value)}
+                                className="input-field col-span-12 sm:col-span-6 px-2.5 py-1.5 text-xs"
+                              />
+                              <select
+                                value={regGender}
+                                onChange={(e) => setRegGender(e.target.value)}
+                                className="input-field col-span-6 sm:col-span-3 px-2 py-1.5 text-xs"
+                              >
+                                <option value="f">Жен.</option>
+                                <option value="m">Муж.</option>
+                              </select>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                aria-valuemin={AGE_MIN}
+                                aria-valuemax={AGE_MAX}
+                                placeholder="18–50"
+                                value={regAge}
+                                onChange={(e) => {
+                                  setRegAge(e.target.value);
+                                  if (error === AGE_RANGE_NOTICE) setError("");
+                                }}
+                                className={`input-field col-span-6 sm:col-span-3 px-2 py-1.5 text-xs text-center tabular-nums ${
+                                  tabRegAgeState.showRangeNotice
+                                    ? "border-amber-500 focus:border-amber-500"
+                                    : ""
+                                }`}
+                              />
+                            </div>
+                            {tabRegAgeState.showRangeNotice && (
+                              <div className="rounded-lg bg-amber-500/10 border border-amber-500/35 px-2.5 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                                {AGE_RANGE_NOTICE}
+                              </div>
+                            )}
+                            <RhythmSelector
+                              value={regRhythm}
+                              options={rhythmOptions}
+                              onChange={setRegRhythm}
+                              disabled={busy}
+                            />
+                            <button
+                              type="submit"
+                              disabled={busy || tabRegAgeState.showRangeNotice}
+                              className="btn-primary w-full rounded-xl py-2 text-xs disabled:opacity-50"
+                            >
+                              Создать и переключиться
+                            </button>
+                          </form>
+                        )}
+
+                        {savedProfiles.length > 1 && (
+                          <div className="space-y-1.5">
+                            <div className="text-[11px] text-ink-muted">
+                              Быстрое переключение:
+                            </div>
+                            {savedProfiles.map((sp) => {
+                              const isCurrent =
+                                Number(sp.user_id) === Number(profile.user_id);
+                              return (
+                                <div
+                                  key={sp.user_id}
+                                  className="sub-panel px-3 py-2 flex items-center justify-between gap-2"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-medium text-ink whitespace-normal break-words">
+                                      {sp.first_name}
+                                    </div>
+                                    <div className="text-[10px] text-ink-muted tabular-nums">
+                                      ID {sp.user_id}
+                                      {sp.is_demo ? " · Демо" : ""}
+                                    </div>
+                                  </div>
+                                  {isCurrent ? (
+                                    <span className="text-[11px] font-semibold text-brand">
+                                      Активен
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        handleSwitchSavedProfile(sp)
+                                      }
+                                      className="btn-secondary rounded-lg px-2.5 py-1 text-xs"
+                                    >
+                                      Выбрать
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
-                        <RhythmSelector
-                          value={regRhythm}
-                          options={rhythmOptions}
-                          onChange={setRegRhythm}
-                          disabled={busy}
-                        />
-                        <button
-                          type="submit"
-                          disabled={busy || tabRegAgeState.showRangeNotice}
-                          className="btn-primary w-full rounded-xl py-2 text-xs disabled:opacity-50"
-                        >
-                          Создать и переключиться
-                        </button>
-                      </form>
+
+                        {profile.auth_source !== "telegram" && (
+                          <TelegramLoginWidget
+                            botUsername={authConfig?.bot_username || ""}
+                            onAuth={handleTelegramWidgetAuth}
+                            disabled={busy}
+                          />
+                        )}
+                      </div>
                     )}
 
-                    {savedProfiles.length > 1 && (
-                      <div className="space-y-1.5">
-                        <div className="text-[11px] text-ink-muted">
-                          Быстрое переключение:
+                    <div className="surface-card p-4 sm:p-5 space-y-2.5">
+                      <h3 className="text-xs font-semibold text-ink-muted">
+                        Сводка наблюдений и управление данными
+                      </h3>
+
+                      <div className="grid grid-cols-3 gap-2 text-xs pb-1 tabular-nums">
+                        <div className="sub-panel p-2.5">
+                          <div className="text-[11px] text-ink-muted">
+                            Наблюдения
+                          </div>
+                          <div className="text-ink font-semibold mt-0.5">
+                            {observationDays} дн.
+                          </div>
                         </div>
-                        {savedProfiles.map((sp) => {
-                          const isCurrent =
-                            Number(sp.user_id) === Number(profile.user_id);
-                          return (
-                            <div
-                              key={sp.user_id}
-                              className="sub-panel px-3 py-2 flex items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-medium text-ink whitespace-normal break-words">
-                                  {sp.first_name}
-                                </div>
-                                <div className="text-[10px] text-ink-muted tabular-nums">
-                                  ID {sp.user_id}
-                                  {sp.is_demo ? " · Демо" : ""}
-                                </div>
-                              </div>
-                              {isCurrent ? (
-                                <span className="text-[11px] font-semibold text-brand">
-                                  Активен
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => handleSwitchSavedProfile(sp)}
-                                  className="btn-secondary rounded-lg px-2.5 py-1 text-xs"
-                                >
-                                  Выбрать
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
+                        <div className="sub-panel p-2.5">
+                          <div className="text-[11px] text-ink-muted">
+                            База данных
+                          </div>
+                          <div className="text-ink font-medium mt-0.5">
+                            {health?.database === "neon_postgresql"
+                              ? "Neon PG"
+                              : "SQLite"}
+                          </div>
+                        </div>
+                        <div className="sub-panel p-2.5">
+                          <div className="text-[11px] text-ink-muted">
+                            Модель рисков
+                          </div>
+                          <div className="text-brand font-medium mt-0.5">
+                            {health?.ml_models_loaded ? "NHANES" : "Загрузка…"}
+                          </div>
+                        </div>
                       </div>
-                    )}
 
-                    {profile.auth_source !== "telegram" && (
-                      <TelegramLoginWidget
-                        botUsername={authConfig?.bot_username || ""}
-                        onAuth={handleTelegramWidgetAuth}
-                        disabled={busy}
-                      />
-                    )}
-                  </div>
-                )}
-
-                <div className="surface-card p-4 sm:p-5 space-y-2.5">
-                  <h3 className="text-xs font-semibold text-ink-muted">
-                    Статус системы и управление данными
-                  </h3>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs pb-1">
-                    <div className="sub-panel p-2.5">
-                      <div className="text-[11px] text-ink-muted">
-                        База данных
-                      </div>
-                      <div className="text-ink font-medium mt-0.5">
-                        {health?.database === "neon_postgresql"
-                          ? "Neon PostgreSQL"
-                          : "SQLite"}
-                      </div>
-                    </div>
-                    <div className="sub-panel p-2.5">
-                      <div className="text-[11px] text-ink-muted">
-                        Оценка рисков
-                      </div>
-                      <div className="text-brand font-medium mt-0.5">
-                        {health?.ml_models_loaded
-                          ? "NHANES активна"
-                          : "Загрузка…"}
-                      </div>
-                    </div>
-                  </div>
-
-                  {profile.is_demo && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleDemoReset}
-                      className="btn-secondary w-full rounded-xl py-2.5 text-xs"
-                    >
-                      Сбросить демо
-                    </button>
-                  )}
-
-                  {!profile.is_demo && !isInsideTelegramMiniApp && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleDemoLogin}
-                      className="btn-secondary w-full rounded-xl py-2.5 text-xs"
-                    >
-                      Открыть демо-профиль
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="btn-secondary w-full rounded-xl py-2.5 text-xs text-ink-secondary"
-                  >
-                    Сменить профиль / Выйти
-                  </button>
-
-                  {!confirmDelete ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hapticImpact("medium");
-                        setConfirmDelete(true);
-                      }}
-                      className="tactile-btn w-full rounded-xl bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/30 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300"
-                    >
-                      Удалить данные профиля
-                    </button>
-                  ) : (
-                    <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 space-y-2.5 animate-fade-in">
-                      <p className="text-xs text-rose-800 dark:text-rose-200 leading-snug">
-                        Удалить этот профиль, отметки дня, историю коуча, назначения и анализы без возможности восстановления?
-                      </p>
-                      <div className="flex gap-2">
+                      {profile.is_demo && (
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={handleDeleteMe}
-                          className="tactile-btn flex-1 rounded-lg bg-rose-600 hover:bg-rose-700 py-2 text-xs font-semibold text-white"
+                          onClick={handleDemoReset}
+                          className="btn-secondary w-full rounded-xl py-2.5 text-xs"
                         >
-                          Удалить
+                          Сбросить демо
                         </button>
+                      )}
+
+                      {!profile.is_demo && !isInsideTelegramMiniApp && (
                         <button
                           type="button"
-                          onClick={() => setConfirmDelete(false)}
-                          className="btn-secondary flex-1 rounded-lg py-2 text-xs"
+                          disabled={busy}
+                          onClick={handleDemoLogin}
+                          className="btn-secondary w-full rounded-xl py-2.5 text-xs"
                         >
-                          Отмена
+                          Открыть демо-профиль
                         </button>
-                      </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="btn-secondary w-full rounded-xl py-2.5 text-xs text-ink-secondary"
+                      >
+                        Сменить профиль / Выйти
+                      </button>
+
+                      {!confirmDelete ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticImpact("medium");
+                            setConfirmDelete(true);
+                          }}
+                          className="tactile-btn w-full rounded-xl bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/30 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300"
+                        >
+                          Удалить данные профиля
+                        </button>
+                      ) : (
+                        <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 space-y-2.5 animate-fade-in">
+                          <p className="text-xs text-rose-800 dark:text-rose-200 leading-snug">
+                            Удалить этот профиль, записи «Контекста дня»,
+                            историю ассистента, назначения и анализы без
+                            возможности восстановления?
+                          </p>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={handleDeleteMe}
+                              className="tactile-btn flex-1 rounded-lg bg-rose-600 hover:bg-rose-700 py-2 text-xs font-semibold text-white"
+                            >
+                              Удалить
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete(false)}
+                              className="btn-secondary flex-1 rounded-lg py-2 text-xs"
+                            >
+                              Отмена
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
-            </section>
-            );
-          })()}
+                  </div>
+                </section>
+              );
+            })()}
         </main>
       </div>
 
-      {/* Модалки чек-инов по 4 сферам */}
+      {/* Модалки «Контекста дня» по 4 сферам */}
       <CheckinModals
         sphere={activeSphere}
         todayCheckin={dashboard.today_checkin}
-        dailyRhythm={dashboard.daily_rhythm}
-        activityLibrary={dashboard.activity_library}
+        recentNutritionEntries={dashboard.recent_nutrition_entries}
+        clarificationNotice={nutritionClarifyPending}
         busy={busy}
-        onClose={() => setActiveSphere(null)}
-        onSaveSleep={(p) => handleCheckinSave(api.checkinSleep, p, "Сон")}
-        onSaveStress={(p) => handleCheckinSave(api.checkinStress, p, "Стресс")}
+        onClose={() => {
+          setNutritionClarifyPending(false);
+          setActiveSphere(null);
+        }}
+        onSaveSleep={(p) =>
+          handleCheckinSave(api.checkinSleep, p, "Сон", "sleep")
+        }
+        onSaveStress={(p) =>
+          handleCheckinSave(api.checkinStress, p, "Стресс", "stress")
+        }
         onSaveNutrition={(p) =>
-          handleCheckinSave(api.checkinNutrition, p, "Питание")
+          handleCheckinSave(api.checkinNutrition, p, "Питание", "nutrition")
         }
         onSaveActivity={(p) =>
-          handleCheckinSave(api.checkinActivity, p, "Активность")
+          handleCheckinSave(api.checkinActivity, p, "Движение", "activity")
         }
       />
 

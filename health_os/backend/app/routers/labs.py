@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import decode_session_token, get_current_user
 from app.database import get_db
 from app.demo_seed import get_user_tz
-from app.models import DailyCheckin, DoctorOrder, FocusSession, LabResult, User, XPEvent
+from app.models import DailyCheckin, DoctorOrder, LabResult, User, XPEvent
 from app.services.clinical_markers import (
     CODES,
     LIFESTYLE_CODES,
@@ -53,7 +53,7 @@ from app.services.clinical_markers import (
     panel_subtitle,
     panel_title,
 )
-from app.services.health_logic import LABS_SAVED_XP, award_xp_once_per_day, local_today
+from app.services.health_logic import compute_bmi, compute_bmi_note, local_today
 from app.services.lab_parser_service import (
     build_deterministic_clinical_notes,
     build_structured_doctor_memo,
@@ -239,7 +239,6 @@ async def _compute_14d_regime_summary(db: AsyncSession, user: User) -> dict[str,
     today = local_today(user.timezone)
     since_date = today - timedelta(days=13)
     since_iso = since_date.isoformat()
-    since_dt_utc = datetime.combine(since_date, datetime.min.time(), tzinfo=tz).astimezone(timezone.utc)
 
     checkins = list(
         (
@@ -268,25 +267,14 @@ async def _compute_14d_regime_summary(db: AsyncSession, user: User) -> dict[str,
         ).all()
     )
 
-    xp_order_rows = list(
+    # Журнал отметок выполнения назначений (ho_xp_events используется только как лог событий, xp=0)
+    order_log_rows = list(
         (
             await db.scalars(
                 select(XPEvent).where(
                     XPEvent.user_id == user.id,
                     XPEvent.date >= since_iso,
                     XPEvent.type.like("order_%"),
-                )
-            )
-        ).all()
-    )
-    focus_order_rows = list(
-        (
-            await db.scalars(
-                select(FocusSession).where(
-                    FocusSession.user_id == user.id,
-                    FocusSession.doctor_order_id.is_not(None),
-                    FocusSession.completed_at.is_not(None),
-                    FocusSession.started_at >= since_dt_utc,
                 )
             )
         ).all()
@@ -306,12 +294,8 @@ async def _compute_14d_regime_summary(db: AsyncSession, user: User) -> dict[str,
             expected = max(1, span_days // interval)
 
             done_dates: set[str] = {
-                x.date for x in xp_order_rows if x.type == f"order_{order.id}"
+                x.date for x in order_log_rows if x.type == f"order_{order.id}"
             }
-            for fs in focus_order_rows:
-                if fs.doctor_order_id == order.id and fs.completed_at is not None:
-                    fs_dt = fs.completed_at if fs.completed_at.tzinfo else fs.completed_at.replace(tzinfo=timezone.utc)
-                    done_dates.add(fs_dt.astimezone(tz).date().isoformat())
             if order.last_done_at is not None:
                 ld = order.last_done_at if order.last_done_at.tzinfo else order.last_done_at.replace(tzinfo=timezone.utc)
                 ld_local = ld.astimezone(tz).date()
@@ -506,7 +490,8 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
 
     before_after = _build_before_after_list(traffic_light)
     latest_date = max((r.taken_at for r in latest_rows.values()), default=None)
-    clinical_summary = build_deterministic_clinical_notes(latest_vals, g, lk)
+    user_bmi = compute_bmi(getattr(user, "height_cm", None), getattr(user, "weight_kg", None))
+    clinical_summary = build_deterministic_clinical_notes(latest_vals, g, lk, bmi=user_bmi)
     coach_rules = build_flag_focus_rules(latest_vals, g, lk)
 
     demo_list = [
@@ -522,6 +507,8 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
         "lang": lk,
         "gender": g,
         "age": user.age,
+        "bmi": user_bmi,
+        "bmi_note": compute_bmi_note(user_bmi, lk),
         "today": today_str,
         "latest_taken_at": latest_date,
         "distinct_dates_count": distinct_dates_count,
@@ -750,7 +737,6 @@ async def confirm_and_save_labs(
                 )
             )
 
-    xp_gained = await award_xp_once_per_day(db, user.id, today_date.isoformat(), "labs_saved", LABS_SAVED_XP)
     await db.commit()
 
     lk = normalize_lang(payload.lang or user.lang)
@@ -758,7 +744,6 @@ async def confirm_and_save_labs(
     return {
         "saved_count": len(vals),
         "taken_at": taken_at,
-        "xp_gained": xp_gained,
         "overview": overview,
     }
 
@@ -791,6 +776,7 @@ async def create_doctor_memo(
         )
 
     regime_14d = await _compute_14d_regime_summary(db, user)
+    user_bmi = compute_bmi(getattr(user, "height_cm", None), getattr(user, "weight_kg", None))
     return build_structured_doctor_memo(
         vals=vals,
         before_after=before_after,
@@ -800,4 +786,5 @@ async def create_doctor_memo(
         gender=user.gender,
         age=user.age,
         lang=lk,
+        bmi=user_bmi,
     )

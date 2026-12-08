@@ -32,6 +32,8 @@ class User(Base):
     lang: Mapped[str] = mapped_column(String(8), default="ru")
     gender: Mapped[str] = mapped_column(String(8), default="f")
     age: Mapped[int] = mapped_column(Integer, default=22)
+    height_cm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     daily_rhythm: Mapped[str] = mapped_column(String(24), default="standard")  # gentle | standard | intensive
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Almaty")
     allergies: Mapped[str] = mapped_column(Text, default="")
@@ -54,14 +56,22 @@ class DailyCheckin(Base):
     sleep_waketime: Mapped[str | None] = mapped_column(String(32), nullable=True)
     sleep_hours: Mapped[float | None] = mapped_column(Float, nullable=True)
     sleep_quality: Mapped[str] = mapped_column(String(24), default="")  # refreshed | normal | groggy | ""
-    stress_level: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..5
+    sleep_note: Mapped[str] = mapped_column(Text, default="")
+    stress_level: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1..5 (legacy/ML sync)
+    stress_state: Mapped[str] = mapped_column(String(24), default="")  # calm | tension | high_stress | exhaustion | ""
     stress_reason: Mapped[str] = mapped_column(String(128), default="")
+    stress_note: Mapped[str] = mapped_column(Text, default="")
     meals_tags_json: Mapped[str] = mapped_column(Text, default="[]")  # JSON-список меток питания
+    nutrition_text: Mapped[str] = mapped_column(Text, default="")
+    hydration_level: Mapped[str] = mapped_column(String(24), default="")  # under_1l | 1_2l | 2_3l | 3l_plus | ""
     water_glasses: Mapped[int] = mapped_column(Integer, default=0)
     activity_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    activity_level: Mapped[str] = mapped_column(String(24), default="")  # minimal | short_walk | active_day | workout | ""
     activity_minutes: Mapped[int] = mapped_column(Integer, default=0)
     activity_steps: Mapped[int] = mapped_column(Integer, default=0)
     activity_title: Mapped[str] = mapped_column(String(128), default="")
+    activity_note: Mapped[str] = mapped_column(Text, default="")
+    nlp_flags_json: Mapped[str] = mapped_column(Text, default="{}")
     daily_goal_text: Mapped[str] = mapped_column(String(255), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

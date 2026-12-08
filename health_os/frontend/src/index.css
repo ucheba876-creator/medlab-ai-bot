@@ -194,10 +194,6 @@ html.dark {
   bottom: calc(67px + env(safe-area-inset-bottom, 0px));
 }
 
-.ring-progress {
-  transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 @keyframes fade-in-up {
   from {
     opacity: 0;
@@ -244,141 +240,13 @@ html.dark {
 }
 
 /* =========================================================
-   Огонёк стрика (StreakFlame — 7 уровней эволюции)
-   ========================================================= */
-
-@keyframes flame-spark-pulse {
-  0%, 100% {
-    transform: scale(1) translateY(0);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scale(1.07) translateY(-1px);
-    opacity: 1;
-  }
-}
-
-@keyframes flame-sway {
-  0%, 100% {
-    transform: scale(1, 1) rotate(0deg);
-  }
-  35% {
-    transform: scale(0.98, 1.04) rotate(-1.8deg);
-  }
-  70% {
-    transform: scale(1.02, 0.99) rotate(1.8deg);
-  }
-}
-
-@keyframes flame-core-flicker {
-  0%, 100% {
-    transform: scale(1, 1) translateY(0);
-  }
-  25% {
-    transform: scale(0.95, 1.07) translateY(-0.8px);
-  }
-  55% {
-    transform: scale(1.05, 0.96) translateY(0.4px);
-  }
-  80% {
-    transform: scale(0.98, 1.05) translateY(-0.5px);
-  }
-}
-
-@keyframes flame-halo {
-  0%, 100% {
-    opacity: 0.4;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 0.72;
-    transform: scale(1.06);
-  }
-}
-
-@keyframes ember-rise-a {
-  0% {
-    transform: translate(0, 0) scale(1);
-    opacity: 0;
-  }
-  25% {
-    opacity: 0.95;
-  }
-  100% {
-    transform: translate(-4px, -14px) scale(0.35);
-    opacity: 0;
-  }
-}
-
-@keyframes ember-rise-b {
-  0% {
-    transform: translate(0, 0) scale(0.9);
-    opacity: 0;
-  }
-  30% {
-    opacity: 0.9;
-  }
-  100% {
-    transform: translate(5px, -16px) scale(0.3);
-    opacity: 0;
-  }
-}
-
-.flame-origin {
-  transform-box: fill-box;
-  transform-origin: 50% 88%;
-}
-
-.flame-spark {
-  animation: flame-spark-pulse 2.3s ease-in-out infinite;
-}
-
-.flame-steady {
-  animation: flame-sway 2.7s ease-in-out infinite;
-}
-
-.flame-intense {
-  animation: flame-sway 1.85s ease-in-out infinite;
-}
-
-.flame-core {
-  transform-box: fill-box;
-  transform-origin: 50% 88%;
-  animation: flame-core-flicker 1.5s ease-in-out infinite;
-}
-
-.flame-aura {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: flame-halo 2.6s ease-in-out infinite;
-}
-
-.ember-a {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: ember-rise-a 2.1s ease-out infinite;
-}
-
-.ember-b {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: ember-rise-b 2.5s ease-out 0.75s infinite;
-}
-
-.ember-c {
-  transform-box: fill-box;
-  transform-origin: 50% 50%;
-  animation: ember-rise-a 1.9s ease-out 1.25s infinite;
-}
-
-/* =========================================================
-   Маскот MedLab — Белый кролик без халата (живой компаньон)
+   Минималистичный символ бренда MedLab — спокойный кролик
    ========================================================= */
 
 @keyframes mascot-enter {
   from {
     opacity: 0;
-    transform: translateY(5px) scale(0.95);
+    transform: translateY(4px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -387,227 +255,55 @@ html.dark {
 }
 
 .mascot-enter {
-  animation: mascot-enter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mascot-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .mascot-ear-left {
   transform-box: fill-box;
   transform-origin: 68% 92%;
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mascot-ear-right {
   transform-box: fill-box;
   transform-origin: 32% 92%;
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mascot-body-group {
   transform-box: fill-box;
   transform-origin: 50% 90%;
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.35s ease;
 }
 
 @keyframes mascot-breathe {
   0%, 100% {
-    transform: translateY(0) scaleY(1);
+    transform: translateY(0);
   }
   50% {
-    transform: translateY(-1.6px) scaleY(1.014);
+    transform: translateY(-1.2px);
   }
 }
 
 @keyframes mascot-blink {
-  0%, 93%, 100% {
+  0%, 94%, 100% {
     transform: scaleY(1);
   }
-  96% {
-    transform: scaleY(0.1);
-  }
-}
-
-@keyframes mascot-ear-idle-left {
-  0%, 84%, 100% {
-    transform: rotate(0deg);
-  }
-  89% {
-    transform: rotate(-4deg);
-  }
-  93% {
-    transform: rotate(0deg);
+  97% {
+    transform: scaleY(0.12);
   }
 }
 
 .mascot-state-idle .mascot-body-group {
-  animation: mascot-breathe 3.5s ease-in-out infinite;
+  animation: mascot-breathe 4.2s ease-in-out infinite;
 }
 
 .mascot-state-idle .mascot-eyes-open {
   transform-box: fill-box;
   transform-origin: 50% 55%;
-  animation: mascot-blink 4.6s ease-in-out infinite;
-}
-
-.mascot-state-idle .mascot-ear-left {
-  animation: mascot-ear-idle-left 6.2s ease-in-out infinite;
-}
-
-@keyframes mascot-hop {
-  0% {
-    transform: translateY(0) scale(1, 1);
-  }
-  18% {
-    transform: translateY(2px) scale(1.04, 0.95);
-  }
-  44% {
-    transform: translateY(-8px) scale(0.97, 1.04);
-  }
-  68% {
-    transform: translateY(0.5px) scale(1.01, 0.99);
-  }
-  84% {
-    transform: translateY(-2.5px) scale(1, 1.01);
-  }
-  100% {
-    transform: translateY(0) scale(1, 1);
-  }
-}
-
-@keyframes mascot-ear-perk-left {
-  0%, 100% {
-    transform: rotate(0deg);
-  }
-  35% {
-    transform: rotate(-10deg) translateY(-1px);
-  }
-  65% {
-    transform: rotate(3.5deg);
-  }
-}
-
-@keyframes mascot-ear-perk-right {
-  0%, 100% {
-    transform: rotate(0deg);
-  }
-  35% {
-    transform: rotate(10deg) translateY(-1px);
-  }
-  65% {
-    transform: rotate(-3.5deg);
-  }
-}
-
-.mascot-state-happy .mascot-body-group {
-  animation: mascot-hop 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1;
-}
-
-.mascot-state-happy .mascot-ear-left {
-  animation: mascot-ear-perk-left 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1;
-}
-
-.mascot-state-happy .mascot-ear-right {
-  animation: mascot-ear-perk-right 0.8s cubic-bezier(0.22, 1, 0.36, 1) 1;
-}
-
-@keyframes mascot-gaze {
-  0%, 100% {
-    transform: translate(0, 0);
-  }
-  25% {
-    transform: translate(-2px, -1.4px);
-  }
-  65% {
-    transform: translate(2.2px, -1.2px);
-  }
-}
-
-@keyframes mascot-think-ear-left {
-  0%, 100% {
-    transform: rotate(-3deg);
-  }
-  50% {
-    transform: rotate(-8deg);
-  }
-}
-
-@keyframes mascot-think-ear-right {
-  0%, 100% {
-    transform: rotate(5deg);
-  }
-  50% {
-    transform: rotate(1deg);
-  }
-}
-
-.mascot-state-thinking .mascot-pupils {
-  animation: mascot-gaze 2.4s ease-in-out infinite;
-}
-
-.mascot-state-thinking .mascot-ear-left {
-  animation: mascot-think-ear-left 2.2s ease-in-out infinite;
-}
-
-.mascot-state-thinking .mascot-ear-right {
-  animation: mascot-think-ear-right 2.2s ease-in-out infinite;
-}
-
-.mascot-state-thinking .mascot-body-group {
-  animation: mascot-breathe 2.8s ease-in-out infinite;
-}
-
-@keyframes mascot-sleep-breathe {
-  0%, 100% {
-    transform: translateY(0.5px) scaleY(0.995);
-  }
-  50% {
-    transform: translateY(-1.2px) scaleY(1.008);
-  }
-}
-
-.mascot-state-sleepy .mascot-body-group {
-  animation: mascot-sleep-breathe 4.6s ease-in-out infinite;
-}
-
-.mascot-state-sleepy .mascot-ear-left {
-  transform: rotate(-8deg) translateY(1px);
-}
-
-.mascot-state-sleepy .mascot-ear-right {
-  transform: rotate(8deg) translateY(1px);
-}
-
-.mascot-state-cooling .mascot-body-group {
-  filter: saturate(0.65) brightness(0.97);
-}
-
-.mascot-state-cooling .mascot-ear-left {
-  transform: rotate(-22deg) translateY(2.5px);
-}
-
-.mascot-state-cooling .mascot-ear-right {
-  transform: rotate(22deg) translateY(2.5px);
+  animation: mascot-blink 5.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .mascot-state-idle .mascot-body-group,
-  .mascot-state-idle .mascot-eyes-open,
-  .mascot-state-idle .mascot-ear-left,
-  .mascot-state-happy .mascot-body-group,
-  .mascot-state-happy .mascot-ear-left,
-  .mascot-state-happy .mascot-ear-right,
-  .mascot-state-thinking .mascot-pupils,
-  .mascot-state-thinking .mascot-ear-left,
-  .mascot-state-thinking .mascot-ear-right,
-  .mascot-state-sleepy .mascot-body-group,
-  .flame-spark,
-  .flame-steady,
-  .flame-intense,
-  .flame-core,
-  .flame-aura,
-  .ember-a,
-  .ember-b,
-  .ember-c {
+  .mascot-state-idle .mascot-eyes-open {
     animation: none;
   }
 }

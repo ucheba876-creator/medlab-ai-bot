@@ -38,6 +38,9 @@ export function upsertSavedProfile(user, token) {
     first_name: user.first_name || "Профиль",
     gender: user.gender || "f",
     age: user.age || 22,
+    height_cm: user.height_cm ?? null,
+    weight_kg: user.weight_kg ?? null,
+    bmi: user.bmi ?? null,
     daily_rhythm: user.daily_rhythm || "standard",
     auth_source: user.auth_source || (user.is_demo ? "demo" : "local"),
     is_demo: Boolean(user.is_demo),
@@ -254,19 +257,6 @@ export const api = {
     request(`/api/orders/${orderId}/done`, { method: "POST" }),
   deleteOrder: (orderId) =>
     request(`/api/orders/${orderId}`, { method: "DELETE" }),
-
-  // Таймер фокуса
-  getFocusPresets: () => request("/api/focus/presets"),
-  startFocus: (payload) =>
-    request("/api/focus/start", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  completeFocus: (sessionId, activeSeconds) =>
-    request(`/api/focus/${sessionId}/complete`, {
-      method: "POST",
-      body: JSON.stringify({ active_seconds: activeSeconds }),
-    }),
 
   // ML-модель NHANES
   getMlRisks: () => request("/api/ml/risks"),
