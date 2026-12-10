@@ -3,7 +3,8 @@
     "age_min": 18,
     "age_max": 50,
     "note_ru": "Расчёт референсных диапазонов ведётся по стандартным взрослым нормам для возраста 18–50 лет с учётом пола (без учёта беременности и профессиональных спортивных перегрузок).",
-    "note_kk": "Референстік диапазондар жынысты ескере отырып, 18–50 жас аралығындағы ересектерге арналған стандартты нормалар бойынша есептеледі (жүктілік пен кәсіби спорттық жүктемелерді есепке алмағанда)."
+    "note_kk": "Референстік диапазондар жынысты ескере отырып, 18–50 жас аралығындағы ересектерге арналған стандартты нормалар бойынша есептеледі (жүктілік пен кәсіби спорттық жүктемелерді есепке алмағанда).",
+    "note_en": "Reference ranges are based on standard adult norms for ages 18–50 adjusted for sex (excluding pregnancy and professional athletic overload)."
   },
   "clinical_sources": [
     {
@@ -11,35 +12,45 @@
       "title_ru": "Tietz Fundamentals of Clinical Chemistry and Molecular Diagnostics",
       "title_kk": "Tietz Fundamentals of Clinical Chemistry and Molecular Diagnostics",
       "scope_ru": "Взрослые референсы 18–50 лет: биохимия, ферменты, липиды, белковый обмен, электролиты и гормоны",
-      "scope_kk": "18–50 жас ересектер референстері: биохимия, ферменттер, липидтер, ақуыз алмасуы, электролиттер мен гормондар"
+      "scope_kk": "18–50 жас ересектер референстері: биохимия, ферменттер, липидтер, ақуыз алмасуы, электролиттер мен гормондар",
+      "title_en": "Tietz Fundamentals of Clinical Chemistry and Molecular Diagnostics",
+      "scope_en": "Adult references (ages 18–50): biochemistry, enzymes, lipids, protein metabolism, electrolytes, and hormones"
     },
     {
       "id": "henrys",
       "title_ru": "Henry's Clinical Diagnosis and Management by Laboratory Methods",
       "title_kk": "Henry's Clinical Diagnosis and Management by Laboratory Methods",
       "scope_ru": "Общий анализ крови, эритроцитарные индексы, лейкоциты, тромбоциты и СОЭ (взрослые до 50 лет)",
-      "scope_kk": "Жалпы қан анализі, эритроцит индекстері, лейкоциттер, тромбоциттер және ЭТЖ (50 жасқа дейінгі ересектер)"
+      "scope_kk": "Жалпы қан анализі, эритроцит индекстері, лейкоциттер, тромбоциттер және ЭТЖ (50 жасқа дейінгі ересектер)",
+      "title_en": "Henry's Clinical Diagnosis and Management by Laboratory Methods",
+      "scope_en": "Complete blood count, red cell indices, leukocytes, platelets, and ESR (adults under 50)"
     },
     {
       "id": "medlineplus",
       "title_ru": "NIH MedlinePlus — Laboratory Tests (medlineplus.gov/lab-tests)",
       "title_kk": "NIH MedlinePlus — Laboratory Tests (medlineplus.gov/lab-tests)",
       "scope_ru": "Клинико-лабораторный справочник Национальной медицинской библиотеки США",
-      "scope_kk": "АҚШ Ұлттық медицина кітапханасының зертханалық тесттер анықтамалығы"
+      "scope_kk": "АҚШ Ұлттық медицина кітапханасының зертханалық тесттер анықтамалығы",
+      "title_en": "NIH MedlinePlus — Laboratory Tests (medlineplus.gov/lab-tests)",
+      "scope_en": "Clinical laboratory reference guide by the U.S. National Library of Medicine"
     },
     {
       "id": "who",
       "title_ru": "Всемирная организация здравоохранения (WHO, who.int)",
       "title_kk": "Дүниежүзілік денсаулық сақтау ұйымы (WHO / ДДҰ, who.int)",
       "scope_ru": "Критерии гемоглобина (2024), запасов ферритина (2020) и гликемии натощак у взрослых",
-      "scope_kk": "Ересектердегі гемоглобин (2024), ферритин қоры (2020) және ашқарын гликемиясы шектері"
+      "scope_kk": "Ересектердегі гемоглобин (2024), ферритин қоры (2020) және ашқарын гликемиясы шектері",
+      "title_en": "World Health Organization (WHO, who.int)",
+      "scope_en": "Adult criteria for hemoglobin (2024), ferritin stores (2020), and fasting glycemia"
     },
     {
       "id": "mz_rk",
       "title_ru": "Клинические протоколы диагностики и лечения МЗ РК",
       "title_kk": "ҚР Денсаулық сақтау министрлігінің клиникалық хаттамалары",
       "scope_ru": "Профильные протоколы для взрослого населения Республики Казахстан",
-      "scope_kk": "Қазақстан Республикасының ересек тұрғындарына арналған бейінді хаттамалар"
+      "scope_kk": "Қазақстан Республикасының ересек тұрғындарына арналған бейінді хаттамалар",
+      "title_en": "Clinical Diagnosis & Treatment Protocols of the Ministry of Health of Kazakhstan",
+      "scope_en": "National clinical protocols for the adult population of the Republic of Kazakhstan"
     }
   ],
   "panels": {
@@ -54,7 +65,11 @@
       "explain_kk": "Ферритин, гемоглобин, B12 және B9 дәрумендері тіндерге оттегі жеткізуге және энергия өндіруге жауап береді. Олар төмендегенде шаршағыштық, әлсіздік және зейіннің төмендеуі жиі байқалады.",
       "order": 1,
       "collapsed_by_default": true,
-      "is_doctor_block": false
+      "is_doctor_block": false,
+      "en": "Energy & Iron",
+      "essence_en": "oxygen & vitality",
+      "subtitle_en": "Iron stores, hemoglobin, vitamins B12 & B9, red blood cell indices",
+      "explain_en": "Ferritin, hemoglobin, and vitamins B12 and B9 support oxygen transport and cellular energy production. Low levels often show up as daytime fatigue, feeling cold, and reduced concentration."
     },
     "sleep_stress_thyroid": {
       "ru": "Сон, стресс и щитовидка",
@@ -67,7 +82,11 @@
       "explain_kk": "D дәрумені, магний, кортизол және қалқанша без гормондары ұйқы сапасын, стресске төзімділікті және зат алмасу қарқынын реттейді. Олардың теңгерімі ауыр күндерден кейін қалпына келуге әсер етеді.",
       "order": 2,
       "collapsed_by_default": true,
-      "is_doctor_block": false
+      "is_doctor_block": false,
+      "en": "Sleep, Stress & Thyroid",
+      "essence_en": "recovery & hormones",
+      "subtitle_en": "Vitamin D, magnesium, morning cortisol, and thyroid hormones",
+      "explain_en": "Vitamin D, magnesium, cortisol, and thyroid hormones regulate sleep depth, stress resilience, and metabolic pace. Their balance shapes how smoothly your body recovers after heavy days."
     },
     "metabolism_nutrition": {
       "ru": "Обмен и питание",
@@ -80,7 +99,11 @@
       "explain_kk": "Глюкоза, HbA1c, инсулин, липидтер мен зәр қышқылы ағзаның тағамнан энергияны қалай сіңіретінін және тамырлар күйін көрсетеді. Бұл көрсеткіштер күндізгі сергектіктің бірқалыпты болуымен байланысты.",
       "order": 3,
       "collapsed_by_default": true,
-      "is_doctor_block": false
+      "is_doctor_block": false,
+      "en": "Metabolism & Nutrition",
+      "essence_en": "glucose & lipids",
+      "subtitle_en": "Glucose, HbA1c, insulin, lipid profile, and uric acid",
+      "explain_en": "Glucose, HbA1c, insulin, lipids, and uric acid reflect how your body processes energy from food and supports vascular health. These markers help explain steady energy throughout the day without sharp crashes."
     },
     "immunity_recovery": {
       "ru": "Иммунитет и восстановление",
@@ -93,7 +116,11 @@
       "explain_kk": "Мырыш, қабыну маркерлері, электролиттер мен креатинкиназа иммундық жауапты, су-тұз теңгерімін және жүктемеден кейінгі бұлшықеттің қалпына келуін көрсетеді.",
       "order": 4,
       "collapsed_by_default": true,
-      "is_doctor_block": false
+      "is_doctor_block": false,
+      "en": "Immunity & Recovery",
+      "essence_en": "defense & muscles",
+      "subtitle_en": "Zinc, inflammation markers, electrolytes, and muscle recovery",
+      "explain_en": "Zinc, inflammatory markers, electrolytes, and creatine kinase reflect immune response, fluid-salt balance, and how muscles recover after physical workload."
     },
     "doctor_checkup": {
       "ru": "Базовый чекап (для врача)",
@@ -106,54 +133,67 @@
       "explain_kk": "Бауыр, бүйрек, ақуыз алмасуы және қан ұюының базалық көрсеткіштері. Оларды дәрігер шағымдар мен қабылданатын дәрілерді ескере отырып бағалайды.",
       "order": 5,
       "collapsed_by_default": true,
-      "is_doctor_block": true
+      "is_doctor_block": true,
+      "en": "Basic Checkup (Clinical)",
+      "essence_en": "liver & kidneys",
+      "subtitle_en": "Liver and kidney panels, total protein, and platelets for physician review",
+      "explain_en": "Core indicators of liver and kidney function, protein balance, and blood clotting. They are interpreted in person by a doctor alongside symptoms and current medications."
     }
   },
   "groups": {
     "cbc": {
       "ru": "Общий анализ крови (ОАК)",
       "kk": "Жалпы қан анализі (ЖҚА)",
-      "order": 1
+      "order": 1,
+      "en": "Complete Blood Count (CBC)"
     },
     "vitamins": {
       "ru": "Обмен железа, витамины и минералы",
       "kk": "Темір алмасуы, дәрумендер мен минералдар",
-      "order": 2
+      "order": 2,
+      "en": "Iron, Vitamins & Minerals"
     },
     "metabolic": {
       "ru": "Углеводный и пуриновый обмен",
       "kk": "Көмірсу және пурин алмасуы",
-      "order": 3
+      "order": 3,
+      "en": "Glucose & Purine Metabolism"
     },
     "liver": {
       "ru": "Печень и билирубин",
       "kk": "Бауыр және билирубин",
-      "order": 4
+      "order": 4,
+      "en": "Liver & Bilirubin"
     },
     "kidney": {
       "ru": "Почки и электролиты",
       "kk": "Бүйрек және электролиттер",
-      "order": 5
+      "order": 5,
+      "en": "Kidneys & Electrolytes"
     },
     "protein": {
       "ru": "Белковый обмен и мышцы",
       "kk": "Ақуыз алмасуы және бұлшықеттер",
-      "order": 6
+      "order": 6,
+      "en": "Protein & Muscle Markers"
     },
     "lipids": {
       "ru": "Липидный профиль",
       "kk": "Липидтік профиль",
-      "order": 7
+      "order": 7,
+      "en": "Lipid Profile"
     },
     "inflam": {
       "ru": "Маркеры воспаления",
       "kk": "Қабыну маркерлері",
-      "order": 8
+      "order": 8,
+      "en": "Inflammation Markers"
     },
     "thyroid": {
       "ru": "Щитовидная железа и стресс-ось",
       "kk": "Қалқанша без және стресс осі",
-      "order": 9
+      "order": 9,
+      "en": "Thyroid & Stress Axis"
     }
   },
   "markers": {
@@ -181,7 +221,13 @@
         ]
       },
       "retest_why_ru": "Запасы железа в тканях пополняются медленно — устойчивый сдвиг обычно виден через 6–8 недель.",
-      "retest_purpose_ru": "Увидеть, сработали ли изменения в рационе или приёме железа, и не пропустить дальнейшее истощение запасов."
+      "retest_purpose_ru": "Увидеть, сработали ли изменения в рационе или приёме железа, и не пропустить дальнейшее истощение запасов.",
+      "en": "Ferritin",
+      "unit_en": "µg/L",
+      "retest_why_kk": "Тіндердегі темір қоры баяу толығады — тұрақты өзгеріс әдетте 6–8 аптадан кейін байқалады.",
+      "retest_purpose_kk": "Тамақтанудағы немесе темір қабылдаудағы өзгерістердің әсерін көріп, қордың одан әрі азаюын өткізіп алмау үшін.",
+      "retest_why_en": "Tissue iron stores replenish slowly — a reliable shift typically appears after 6–8 weeks.",
+      "retest_purpose_en": "To see whether diet or iron adjustments are working and avoid further depletion."
     },
     "IRON": {
       "unit": "мкмоль/л",
@@ -207,7 +253,13 @@
         ]
       },
       "retest_why_ru": "Сывороточное железо заметно колеблется изо дня в день, поэтому его оценивают повторно через 6 недель вместе с ферритином.",
-      "retest_purpose_ru": "Проверить, выравнивается ли поступление железа в кровь, и вовремя заметить снижение."
+      "retest_purpose_ru": "Проверить, выравнивается ли поступление железа в кровь, и вовремя заметить снижение.",
+      "en": "Serum Iron",
+      "unit_en": "µmol/L",
+      "retest_why_kk": "Сарысулық темір күн сайын құбылып тұрады, сондықтан оны 6 аптадан кейін ферритинмен бірге бағалайды.",
+      "retest_purpose_kk": "Қанға темір түсуінің теңескенін тексеріп, төмендеуін дер кезінде байқау үшін.",
+      "retest_why_en": "Serum iron fluctuates daily, so it is typically rechecked after 6 weeks alongside ferritin.",
+      "retest_purpose_en": "To verify whether circulating iron is stabilizing and catch any downward trend early."
     },
     "HGB": {
       "unit": "г/л",
@@ -233,7 +285,13 @@
         ]
       },
       "retest_why_ru": "Эритроциты обновляются постепенно (полный цикл около 120 дней), поэтому первые устойчивые изменения видны через 4–6 недель.",
-      "retest_purpose_ru": "Оценить динамику переноса кислорода и убедиться, что уровень не продолжает снижаться."
+      "retest_purpose_ru": "Оценить динамику переноса кислорода и убедиться, что уровень не продолжает снижаться.",
+      "en": "Hemoglobin",
+      "unit_en": "g/L",
+      "retest_why_kk": "Эритроциттер біртіндеп жаңарады (толық цикл шамамен 120 күн), алғашқы тұрақты өзгерістер 4–6 аптада көрінеді.",
+      "retest_purpose_kk": "Оттегі тасымалдау динамикасын бағалап, көрсеткіштің әрі қарай төмендемеуін тексеру үшін.",
+      "retest_why_en": "Red blood cells renew gradually (full cycle ~120 days), so steady changes usually show up in 4–6 weeks.",
+      "retest_purpose_en": "To track oxygen-carrying capacity and confirm levels are not continuing to drop."
     },
     "VITB12": {
       "unit": "пг/мл",
@@ -259,7 +317,13 @@
         ]
       },
       "retest_why_ru": "Запасы витамина B12 в печени расходуются и восполняются медленно — информативный контроль обычно проводят через 6–8 недель.",
-      "retest_purpose_ru": "Понять, восполняется ли уровень, и не пропустить углубление дефицита."
+      "retest_purpose_ru": "Понять, восполняется ли уровень, и не пропустить углубление дефицита.",
+      "en": "Vitamin B12",
+      "unit_en": "pg/mL",
+      "retest_why_kk": "Бауырдағы B12 дәруменінің қоры баяу жұмсалып, баяу толығады — нақты бақылау әдетте 6–8 аптадан кейін жасалады.",
+      "retest_purpose_kk": "Деңгейдің қалпына келіп жатқанын біліп, тапшылықтың тереңдеуін болдырмау үшін.",
+      "retest_why_en": "Liver stores of vitamin B12 change slowly — meaningful retesting is usually done after 6–8 weeks.",
+      "retest_purpose_en": "To confirm whether levels are recovering and prevent a deeper deficiency."
     },
     "FOLATE": {
       "unit": "нг/мл",
@@ -285,7 +349,13 @@
         ]
       },
       "retest_why_ru": "Уровень фолиевой кислоты в крови и эритроцитах стабилизируется постепенно в течение 6–8 недель.",
-      "retest_purpose_ru": "Проверить отклик на изменения в рационе или приём добавок и исключить стойкий дефицит."
+      "retest_purpose_ru": "Проверить отклик на изменения в рационе или приём добавок и исключить стойкий дефицит.",
+      "en": "Folate (Vitamin B9)",
+      "unit_en": "ng/mL",
+      "retest_why_kk": "Қан мен эритроциттердегі фолий қышқылының деңгейі 6–8 апта ішінде біртіндеп тұрақтанады.",
+      "retest_purpose_kk": "Рациондағы өзгерістердің немесе қоспалардың нәтижесін тексеріп, тұрақты тапшылықты анықтау үшін.",
+      "retest_why_en": "Blood and red cell folate levels stabilize gradually over 6–8 weeks.",
+      "retest_purpose_en": "To check response to dietary or supplement changes and rule out persistent deficiency."
     },
     "RBC": {
       "unit": "×10¹²/л",
@@ -311,7 +381,13 @@
         ]
       },
       "retest_why_ru": "Новые эритроциты созревают и обновляют состав крови постепенно — устойчивую динамику оценивают через 6 недель.",
-      "retest_purpose_ru": "Увидеть, выравнивается ли показатель, и не пропустить нарастающий сдвиг."
+      "retest_purpose_ru": "Увидеть, выравнивается ли показатель, и не пропустить нарастающий сдвиг.",
+      "en": "Red Blood Cells (RBC)",
+      "unit_en": "×10¹²/L",
+      "retest_why_kk": "Жаңа эритроциттер біртіндеп жетіліп, қан құрамын жаңартады — тұрақты динамика 6 аптадан кейін бағаланады.",
+      "retest_purpose_kk": "Көрсеткіштің қалпына келуін көріп, ауытқудың күшеюін өткізіп алмау үшін.",
+      "retest_why_en": "New red blood cells mature gradually — a stable trend is best evaluated after 6 weeks.",
+      "retest_purpose_en": "To see whether counts are normalizing and avoid missing a growing shift."
     },
     "MCV": {
       "unit": "фл",
@@ -337,7 +413,13 @@
         ]
       },
       "retest_why_ru": "Средний объём эритроцитов меняется по мере выхода нового поколения клеток — раньше 6 недель цифра почти не сдвигается.",
-      "retest_purpose_ru": "Проследить динамику созревания клеток крови и при необходимости спокойно обсудить её с врачом."
+      "retest_purpose_ru": "Проследить динамику созревания клеток крови и при необходимости спокойно обсудить её с врачом.",
+      "en": "Mean Corpuscular Volume (MCV)",
+      "unit_en": "fL",
+      "retest_why_kk": "Эритроциттердің орташа көлемі жаңа жасушалар шыққан сайын өзгереді — 6 аптадан ерте айтарлықтай өзгеріс байқалмайды.",
+      "retest_purpose_kk": "Қан жасушаларының жетілу динамикасын қадағалап, қажет болса дәрігермен талқылау үшін.",
+      "retest_why_en": "MCV shifts as a new generation of red cells enters circulation — earlier than 6 weeks, numbers barely move.",
+      "retest_purpose_en": "To monitor red cell maturation over time and review calmly with a physician if needed."
     },
     "VITD": {
       "unit": "нг/мл",
@@ -363,7 +445,13 @@
         ]
       },
       "retest_why_ru": "Витамин D накапливается в тканях медленно — стабильный новый уровень формируется примерно за 8–12 недель.",
-      "retest_purpose_ru": "Увидеть, сработали ли изменения, и понять, нужно ли корректировать дальнейший план."
+      "retest_purpose_ru": "Увидеть, сработали ли изменения, и понять, нужно ли корректировать дальнейший план.",
+      "en": "Vitamin D (25-OH)",
+      "unit_en": "ng/mL",
+      "retest_why_kk": "D дәрумені тіндерде баяу жиналады — тұрақты жаңа деңгей шамамен 8–12 аптада қалыптасады.",
+      "retest_purpose_kk": "Енгізілген өзгерістердің нәтижесін көріп, алдағы жоспарды түзету қажет пе екенін түсіну үшін.",
+      "retest_why_en": "Vitamin D accumulates slowly in tissues — a new steady baseline typically takes 8–12 weeks.",
+      "retest_purpose_en": "To see whether adjustments worked and decide if the plan needs fine-tuning."
     },
     "MG": {
       "unit": "ммоль/л",
@@ -389,7 +477,13 @@
         ]
       },
       "retest_why_ru": "Основная часть магния находится внутри клеток, поэтому устойчивые изменения в крови проявляются через 4–6 недель.",
-      "retest_purpose_ru": "Оценить, откликается ли организм на изменения режима сна, стресса и питания."
+      "retest_purpose_ru": "Оценить, откликается ли организм на изменения режима сна, стресса и питания.",
+      "en": "Magnesium",
+      "unit_en": "mmol/L",
+      "retest_why_kk": "Магнийдің негізгі бөлігі жасуша ішінде болады, сондықтан қандағы тұрақты өзгерістер 4–6 аптада білінеді.",
+      "retest_purpose_kk": "Ұйқы, стресс және тамақтану режиміндегі өзгерістерге ағзаның жауабын бағалау үшін.",
+      "retest_why_en": "Most magnesium sits inside cells, so steady shifts in blood levels typically appear after 4–6 weeks.",
+      "retest_purpose_en": "To see how your body responds to changes in sleep, stress, and diet."
     },
     "CORT": {
       "unit": "нмоль/л",
@@ -415,7 +509,13 @@
         ]
       },
       "retest_why_ru": "Утренний кортизол чувствителен к разовому недосыпу и стрессу — через 4 недели проверяют именно устойчивый фон.",
-      "retest_purpose_ru": "Отличить случайную реакцию на тяжёлую неделю от стойкого повышения."
+      "retest_purpose_ru": "Отличить случайную реакцию на тяжёлую неделю от стойкого повышения.",
+      "en": "Morning Cortisol",
+      "unit_en": "nmol/L",
+      "retest_why_kk": "Таңертеңгі кортизол бір реттік ұйқысыздық пен стресске сезімтал — 4 аптадан кейін дәл тұрақты фон тексеріледі.",
+      "retest_purpose_kk": "Ауыр аптадағы кездейсоқ реакцияны тұрақты жоғарылаудан ажырату үшін.",
+      "retest_why_en": "Morning cortisol reacts strongly to single stressful days or short sleep — rechecking after 4 weeks shows the true baseline.",
+      "retest_purpose_en": "To distinguish a one-off reaction to a tough week from a persistent elevation."
     },
     "TSH": {
       "unit": "мкМЕ/мл",
@@ -441,7 +541,13 @@
         ]
       },
       "retest_why_ru": "Гипофиз и щитовидная железа перестраиваются медленно — реальное изменение гормонального фона видно не раньше чем через 6–8 недель.",
-      "retest_purpose_ru": "Понять, сохраняется ли сдвиг в динамике, чтобы при желании обсудить результаты со специалистом."
+      "retest_purpose_ru": "Понять, сохраняется ли сдвиг в динамике, чтобы при желании обсудить результаты со специалистом.",
+      "en": "TSH (Thyroid-Stimulating Hormone)",
+      "unit_en": "µIU/mL",
+      "retest_why_kk": "Гипофиз бен қалқанша без баяу бейімделеді — гормондық фонның нақты өзгерісі 6–8 аптадан ерте көрінбейді.",
+      "retest_purpose_kk": "Ауытқудың уақыт өте сақталатынын тексеріп, қаласаңыз маманмен талқылау үшін.",
+      "retest_why_en": "The pituitary-thyroid axis adjusts slowly — true hormonal shifts rarely stabilize before 6–8 weeks.",
+      "retest_purpose_en": "To verify whether a shift persists over time for an informed discussion with your doctor."
     },
     "FT4": {
       "unit": "пмоль/л",
@@ -467,7 +573,13 @@
         ]
       },
       "retest_why_ru": "Тироксин обновляется и стабилизируется в крови постепенно — контрольный замер обычно информативен через 6–8 недель.",
-      "retest_purpose_ru": "Увидеть устойчивую картину работы щитовидной железы, а не случайное колебание."
+      "retest_purpose_ru": "Увидеть устойчивую картину работы щитовидной железы, а не случайное колебание.",
+      "en": "Free T4",
+      "unit_en": "pmol/L",
+      "retest_why_kk": "Тироксин қанда біртіндеп жаңарып, тұрақтанады — бақылау талдауы әдетте 6–8 аптадан кейін ақпаратты болады.",
+      "retest_purpose_kk": "Кездейсоқ ауытқуды емес, қалқанша без жұмысының тұрақты көрінісін көру үшін.",
+      "retest_why_en": "Thyroxine renews and stabilizes gradually — follow-up testing is usually informative after 6–8 weeks.",
+      "retest_purpose_en": "To see a steady picture of thyroid function rather than a brief fluctuation."
     },
     "FT3": {
       "unit": "пмоль/л",
@@ -493,7 +605,13 @@
         ]
       },
       "retest_why_ru": "Периферическое превращение гормонов щитовидной железы оценивают в динамике через 6–8 недель вместе с ТТГ и Т4.",
-      "retest_purpose_ru": "Проверить, сохраняется ли отклонение со временем, для спокойного разбора с врачом."
+      "retest_purpose_ru": "Проверить, сохраняется ли отклонение со временем, для спокойного разбора с врачом.",
+      "en": "Free T3",
+      "unit_en": "pmol/L",
+      "retest_why_kk": "Қалқанша без гормондарының шеткергі түрленуін 6–8 аптадан кейін ТТГ және Т4-пен бірге бағалайды.",
+      "retest_purpose_kk": "Ауытқудың уақыт өте сақталуын тексеріп, дәрігермен байыпты талдау үшін.",
+      "retest_why_en": "Peripheral conversion of thyroid hormones is re-evaluated after 6–8 weeks alongside TSH and Free T4.",
+      "retest_purpose_en": "To confirm whether the change persists for a calm review with a physician."
     },
     "GLU": {
       "unit": "ммоль/л",
@@ -519,7 +637,13 @@
         ]
       },
       "retest_why_ru": "Глюкоза натощак быстро меняется от питания и сна; повтор через 4 недели помогает оценить именно устойчивую тенденцию.",
-      "retest_purpose_ru": "Проверить, было ли отклонение разовым или повторяется регулярно."
+      "retest_purpose_ru": "Проверить, было ли отклонение разовым или повторяется регулярно.",
+      "en": "Fasting Glucose",
+      "unit_en": "mmol/L",
+      "retest_why_kk": "Ашқарын глюкозасы тамақ пен ұйқыға тез әсерленеді; 4 аптадан кейінгі қайта тапсыру тұрақты үрдісті көрсетеді.",
+      "retest_purpose_kk": "Ауытқудың бір реттік пе, әлде тұрақты қайталанатынын тексеру үшін.",
+      "retest_why_en": "Fasting glucose reacts quickly to sleep and meals; retesting in 4 weeks checks for a consistent pattern.",
+      "retest_purpose_en": "To see whether an elevated reading was a one-time spike or a recurring trend."
     },
     "HBA1C": {
       "unit": "%",
@@ -545,7 +669,13 @@
         ]
       },
       "retest_why_ru": "Гликированный гемоглобин отражает средний сахар крови за последние 2–3 месяца — раньше 12 недель показатель почти не успеет обновиться.",
-      "retest_purpose_ru": "Увидеть реальный долгосрочный эффект изменений в питании и подвижности."
+      "retest_purpose_ru": "Увидеть реальный долгосрочный эффект изменений в питании и подвижности.",
+      "en": "HbA1c (Glycated Hemoglobin)",
+      "unit_en": "%",
+      "retest_why_kk": "Гликирленген гемоглобин соңғы 2–3 айдағы орташа қант деңгейін көрсетеді — 12 аптадан ерте толық жаңарып үлгермейді.",
+      "retest_purpose_kk": "Тамақтану мен қозғалыстағы өзгерістердің ұзақ мерзімді нақты әсерін көру үшін.",
+      "retest_why_en": "HbA1c reflects average blood glucose over the past 2–3 months — before 12 weeks, the marker barely updates.",
+      "retest_purpose_en": "To measure the real long-term impact of nutrition and activity habits."
     },
     "INS": {
       "unit": "мкМЕ/мл",
@@ -571,7 +701,13 @@
         ]
       },
       "retest_why_ru": "Чувствительность к инсулину перестраивается постепенно — заметный сдвиг обычно проявляется через 6–8 недель.",
-      "retest_purpose_ru": "Оценить, помогают ли скорректированный рацион и активность выровнять углеводный обмен."
+      "retest_purpose_ru": "Оценить, помогают ли скорректированный рацион и активность выровнять углеводный обмен.",
+      "en": "Fasting Insulin",
+      "unit_en": "µIU/mL",
+      "retest_why_kk": "Инсулинге сезімталдық біртіндеп өзгереді — айқын динамика әдетте 6–8 аптадан кейін көрінеді.",
+      "retest_purpose_kk": "Түзетілген рацион мен белсенділіктің көмірсу алмасуын теңестіруге көмектесетінін бағалау үшін.",
+      "retest_why_en": "Insulin sensitivity adapts gradually — noticeable progress usually emerges after 6–8 weeks.",
+      "retest_purpose_en": "To evaluate whether meal and movement adjustments are balancing glucose metabolism."
     },
     "CHOL": {
       "unit": "ммоль/л",
@@ -597,7 +733,13 @@
         ]
       },
       "retest_why_ru": "Липидный обмен перестраивается плавно — устойчивый отклик на рацион и движение виден через 8–12 недель.",
-      "retest_purpose_ru": "Проверить, дали ли эффект изменения привычек, и не пропустить рост показателя."
+      "retest_purpose_ru": "Проверить, дали ли эффект изменения привычек, и не пропустить рост показателя.",
+      "en": "Total Cholesterol",
+      "unit_en": "mmol/L",
+      "retest_why_kk": "Липидтік алмасу баяу өзгереді — рацион мен қозғалыстың тұрақты әсері 8–12 аптада байқалады.",
+      "retest_purpose_kk": "Әдеттердегі өзгерістердің нәтижесін тексеріп, көрсеткіштің өсуін өткізіп алмау үшін.",
+      "retest_why_en": "Lipid metabolism shifts gradually — steady response to diet and exercise shows up in 8–12 weeks.",
+      "retest_purpose_en": "To verify whether habit changes helped and ensure levels are not climbing."
     },
     "LDL": {
       "unit": "ммоль/л",
@@ -623,7 +765,13 @@
         ]
       },
       "retest_why_ru": "Уровень ЛПНП меняется постепенно вслед за перестройкой липидного обмена — информативный срок контроля составляет 8–12 недель.",
-      "retest_purpose_ru": "Увидеть, снижается ли показатель на фоне нового режима и питания."
+      "retest_purpose_ru": "Увидеть, снижается ли показатель на фоне нового режима и питания.",
+      "en": "LDL Cholesterol",
+      "unit_en": "mmol/L",
+      "retest_why_kk": "ТТЛП деңгейі липидтік алмасудың қайта құрылуына қарай біртіндеп өзгереді — тиімді бақылау мерзімі 8–12 апта.",
+      "retest_purpose_kk": "Жаңа режим мен тамақтану аясында көрсеткіштің төмендегенін көру үшін.",
+      "retest_why_en": "LDL changes steadily alongside broader lipid shifts — an informative recheck window is 8–12 weeks.",
+      "retest_purpose_en": "To check whether levels are trending down with your updated routine."
     },
     "HDL": {
       "unit": "ммоль/л",
@@ -649,7 +797,13 @@
         ]
       },
       "retest_why_ru": "Защитная фракция ЛПВП растёт медленно на фоне регулярного движения и питания — её оценивают через 8–12 недель.",
-      "retest_purpose_ru": "Понять, работает ли выбранный образ жизни в нужную сторону."
+      "retest_purpose_ru": "Понять, работает ли выбранный образ жизни в нужную сторону.",
+      "en": "HDL Cholesterol",
+      "unit_en": "mmol/L",
+      "retest_why_kk": "Қорғаныс фракциясы ЖТЛП тұрақты қозғалыс пен тамақтану аясында баяу өседі — оны 8–12 аптадан кейін бағалайды.",
+      "retest_purpose_kk": "Таңдалған өмір салтының оң бағытта әсер етіп жатқанын түсіну үшін.",
+      "retest_why_en": "Protective HDL rises slowly with consistent movement and nutrition — best rechecked at 8–12 weeks.",
+      "retest_purpose_en": "To see whether your current lifestyle routine is moving the needle positively."
     },
     "TG": {
       "unit": "ммоль/л",
@@ -675,7 +829,13 @@
         ]
       },
       "retest_why_ru": "Триглицериды реагируют на рацион быстрее холестерина, но для оценки устойчивого результата их пересдают в составе липидограммы через 8–12 недель.",
-      "retest_purpose_ru": "Увидеть стабильную динамику обмена жиров без случайных колебаний."
+      "retest_purpose_ru": "Увидеть стабильную динамику обмена жиров без случайных колебаний.",
+      "en": "Triglycerides",
+      "unit_en": "mmol/L",
+      "retest_why_kk": "Триглицеридтер рационға холестериннен жылдам жауап береді, бірақ тұрақты нәтижені липидограммамен бірге 8–12 аптада тексереді.",
+      "retest_purpose_kk": "Кездейсоқ ауытқусыз май алмасуының тұрақты динамикасын көру үшін.",
+      "retest_why_en": "Triglycerides respond faster than cholesterol, yet retesting at 8–12 weeks with a full lipid panel confirms lasting change.",
+      "retest_purpose_en": "To observe a stable lipid trend free from short-term fluctuations."
     },
     "UA": {
       "unit": "мкмоль/л",
@@ -701,7 +861,13 @@
         ]
       },
       "retest_why_ru": "Уровень мочевой кислоты меняется за несколько недель на фоне питьевого режима и рациона — ориентир контроля около 6 недель.",
-      "retest_purpose_ru": "Проверить, снижается ли показатель и нет ли тенденции к дальнейшему росту."
+      "retest_purpose_ru": "Проверить, снижается ли показатель и нет ли тенденции к дальнейшему росту.",
+      "en": "Uric Acid",
+      "unit_en": "µmol/L",
+      "retest_why_kk": "Зәр қышқылының деңгейі су режимі мен рацион аясында бірнеше аптада өзгереді — бақылау бағдары шамамен 6 апта.",
+      "retest_purpose_kk": "Көрсеткіштің төмендеуін тексеріп, одан әрі өсу үрдісі жоқ екеніне көз жеткізу үшін.",
+      "retest_why_en": "Uric acid adjusts over several weeks with hydration and diet — about 6 weeks is a practical recheck window.",
+      "retest_purpose_en": "To confirm levels are coming down and not continuing to rise."
     },
     "ZN": {
       "unit": "мкмоль/л",
@@ -727,7 +893,13 @@
         ]
       },
       "retest_why_ru": "Запасы цинка в тканях восстанавливаются постепенно — осмысленный повторный контроль обычно проводят через 6–8 недель.",
-      "retest_purpose_ru": "Убедиться, что дефицит компенсируется, а не усиливается."
+      "retest_purpose_ru": "Убедиться, что дефицит компенсируется, а не усиливается.",
+      "en": "Zinc",
+      "unit_en": "µmol/L",
+      "retest_why_kk": "Тіндердегі мырыш қоры біртіндеп қалпына келеді — ақпаратты қайта бақылау әдетте 6–8 аптадан кейін жасалады.",
+      "retest_purpose_kk": "Тапшылықтың толығып жатқанына және тереңдемегеніне көз жеткізу үшін.",
+      "retest_why_en": "Tissue zinc stores rebuild gradually — meaningful retesting typically takes 6–8 weeks.",
+      "retest_purpose_en": "To confirm that low levels are recovering rather than worsening."
     },
     "CRP": {
       "unit": "мг/л",
@@ -753,7 +925,13 @@
         ]
       },
       "retest_why_ru": "С-реактивный белок быстро реагирует на воспаление и так же быстро снижается по мере восстановления — через 2 недели динамика уже видна.",
-      "retest_purpose_ru": "Убедиться, что временная реакция стихла и показатель возвращается к норме."
+      "retest_purpose_ru": "Убедиться, что временная реакция стихла и показатель возвращается к норме.",
+      "en": "C-Reactive Protein (CRP)",
+      "unit_en": "mg/L",
+      "retest_why_kk": "С-реактивті ақуыз қабынуға тез көтеріліп, қалпына келген сайын тез төмендейді — 2 аптадан кейін динамика анық көрінеді.",
+      "retest_purpose_kk": "Уақытша реакцияның басылып, көрсеткіштің қалыпқа оралғанына көз жеткізу үшін.",
+      "retest_why_en": "CRP rises and falls rapidly as inflammation resolves — clear changes are usually visible within 2 weeks.",
+      "retest_purpose_en": "To confirm that a temporary inflammatory response has subsided."
     },
     "WBC": {
       "unit": "×10⁹/л",
@@ -779,7 +957,13 @@
         ]
       },
       "retest_why_ru": "Лейкоциты обновляются за считанные дни и отражают текущий иммунный ответ — повтор через 2 недели показывает, ушло ли отклонение.",
-      "retest_purpose_ru": "Отличить кратковременную реакцию (например, после простуды) от стойкого сдвига."
+      "retest_purpose_ru": "Отличить кратковременную реакцию (например, после простуды) от стойкого сдвига.",
+      "en": "White Blood Cells (WBC)",
+      "unit_en": "×10⁹/L",
+      "retest_why_kk": "Лейкоциттер бірнеше күнде жаңарып, ағымдағы иммундық жауапты көрсетеді — 2 аптадағы бақылау ауытқудың кеткенін көрсетеді.",
+      "retest_purpose_kk": "Қысқа мерзімді реакцияны (мысалы, суық тигеннен кейін) тұрақты ауытқудан ажырату үшін.",
+      "retest_why_en": "White blood cells turn over within days — rechecking in 2 weeks shows whether a shift has resolved.",
+      "retest_purpose_en": "To tell a brief reaction (such as after a cold) apart from a persistent change."
     },
     "ESR": {
       "unit": "мм/ч",
@@ -805,7 +989,13 @@
         ]
       },
       "retest_why_ru": "СОЭ снижается чуть медленнее СРБ, но за 2 недели обычно уже заметно, идёт ли показатель к норме.",
-      "retest_purpose_ru": "Проверить, завершился ли воспалительный отклик."
+      "retest_purpose_ru": "Проверить, завершился ли воспалительный отклик.",
+      "en": "ESR (Erythrocyte Sedimentation Rate)",
+      "unit_en": "mm/h",
+      "retest_why_kk": "ЭТЖ С-реактивті ақуыздан сәл баяу төмендейді, бірақ 2 апта ішінде қалыпқа бет алғаны әдетте байқалады.",
+      "retest_purpose_kk": "Қабыну реакциясының аяқталғанын тексеру үшін.",
+      "retest_why_en": "ESR normalizes slightly slower than CRP, though 2 weeks is usually enough to see whether it is trending back down.",
+      "retest_purpose_en": "To check that an inflammatory response has finished resolving."
     },
     "K": {
       "unit": "ммоль/л",
@@ -831,7 +1021,13 @@
         ]
       },
       "retest_why_ru": "Калий чувствителен к питьевому режиму, питанию и нагрузкам; повтор через 4 недели помогает проверить стабильность баланса.",
-      "retest_purpose_ru": "Исключить случайное колебание и убедиться, что электролитный баланс ровный."
+      "retest_purpose_ru": "Исключить случайное колебание и убедиться, что электролитный баланс ровный.",
+      "en": "Potassium",
+      "unit_en": "mmol/L",
+      "retest_why_kk": "Калий су режиміне, тамақтануға және жүктемеге сезімтал; 4 аптадан кейінгі бақылау теңгерімнің тұрақтылығын тексереді.",
+      "retest_purpose_kk": "Кездейсоқ ауытқуды жоққа шығарып, электролиттік теңгерімнің бірқалыпты екеніне көз жеткізу үшін.",
+      "retest_why_en": "Potassium is sensitive to hydration, meals, and exertion; retesting after 4 weeks verifies a steady balance.",
+      "retest_purpose_en": "To rule out a transient dip or spike and verify stable electrolytes."
     },
     "NA": {
       "unit": "ммоль/л",
@@ -857,7 +1053,13 @@
         ]
       },
       "retest_why_ru": "Натрий напрямую связан с водным балансом и солью в рационе — контрольная проверка через 4 недели показывает устойчивый уровень.",
-      "retest_purpose_ru": "Проверить, сохраняется ли сдвиг в спокойных условиях."
+      "retest_purpose_ru": "Проверить, сохраняется ли сдвиг в спокойных условиях.",
+      "en": "Sodium",
+      "unit_en": "mmol/L",
+      "retest_why_kk": "Натрий су теңгерімі мен рациондағы тұзбен тікелей байланысты — 4 аптадан кейінгі тексеру тұрақты деңгейді көрсетеді.",
+      "retest_purpose_kk": "Қалыпты жағдайда ауытқудың сақталатынын не сақталмайтынын тексеру үшін.",
+      "retest_why_en": "Sodium directly reflects fluid balance and salt intake — a 4-week recheck confirms your baseline.",
+      "retest_purpose_en": "To check whether the shift persists under everyday conditions."
     },
     "CK": {
       "unit": "Ед/л",
@@ -883,7 +1085,13 @@
         ]
       },
       "retest_why_ru": "Креатинкиназа заметно растёт после тяжёлых тренировок и обычно возвращается к норме за 1–2 недели; контроль через 4 недели даёт чистый фон.",
-      "retest_purpose_ru": "Отличить временный отклик мышц на нагрузку от стойкого повышения."
+      "retest_purpose_ru": "Отличить временный отклик мышц на нагрузку от стойкого повышения.",
+      "en": "Creatine Kinase (CK)",
+      "unit_en": "U/L",
+      "retest_why_kk": "Креатинкиназа ауыр жаттығудан кейін айтарлықтай өсіп, 1–2 аптада қалыпқа түседі; 4 аптадағы бақылау таза фон береді.",
+      "retest_purpose_kk": "Жүктемеге бұлшықеттің уақытша жауабын тұрақты жоғарылаудан ажырату үшін.",
+      "retest_why_en": "CK spikes after intense training and usually settles within 1–2 weeks; a 4-week retest gives a clean baseline.",
+      "retest_purpose_en": "To separate a temporary post-workout muscle response from a sustained elevation."
     },
     "ALT": {
       "unit": "Ед/л",
@@ -911,7 +1119,14 @@
         ]
       },
       "retest_why_ru": "Печёночные ферменты реагируют на временные факторы и постепенно приходят в норму по мере восстановления клеток за 4 недели.",
-      "retest_purpose_ru": "Проверить, было ли повышение разовым или требует внимания специалиста."
+      "retest_purpose_ru": "Проверить, было ли повышение разовым или требует внимания специалиста.",
+      "en": "ALT (Alanine Aminotransferase)",
+      "unit_en": "U/L",
+      "short_en": "Liver cell enzyme; rises when the liver experiences extra workload.",
+      "retest_why_kk": "Бауыр ферменттері уақытша факторларға әсерленеді және жасушалар қалпына келген сайын 4 апта ішінде біртіндеп қалыпқа түседі.",
+      "retest_purpose_kk": "Жоғарылаудың бір реттік пе, әлде маманның назарын қажет ететінін тексеру үшін.",
+      "retest_why_en": "Liver enzymes react to temporary factors and typically settle over 4 weeks as cells recover.",
+      "retest_purpose_en": "To see whether an elevation was temporary or needs a doctor's attention."
     },
     "AST": {
       "unit": "Ед/л",
@@ -939,7 +1154,14 @@
         ]
       },
       "retest_why_ru": "АСТ реагирует на нагрузку на печень и мышцы; за 4 недели оценивают, восстановился ли показатель.",
-      "retest_purpose_ru": "Отличить временное колебание от устойчивого отклонения."
+      "retest_purpose_ru": "Отличить временное колебание от устойчивого отклонения.",
+      "en": "AST (Aspartate Aminotransferase)",
+      "unit_en": "U/L",
+      "short_en": "Liver and muscle enzyme; reflects the state of these cells.",
+      "retest_why_kk": "АСТ бауыр мен бұлшықет жүктемесіне әсерленеді; 4 аптадан кейін көрсеткіштің қалпына келуі бағаланады.",
+      "retest_purpose_kk": "Уақытша ауытқуды тұрақты өзгерістен ажырату үшін.",
+      "retest_why_en": "AST responds to liver and muscle workload; rechecking after 4 weeks shows whether levels recovered.",
+      "retest_purpose_en": "To distinguish a transient fluctuation from a sustained deviation."
     },
     "TBIL": {
       "unit": "мкмоль/л",
@@ -967,7 +1189,14 @@
         ]
       },
       "retest_why_ru": "Билирубин может временно меняться на фоне голодания, стресса или нагрузок — за 4 недели проверяют его стабильный уровень.",
-      "retest_purpose_ru": "Увидеть, сохраняется ли сдвиг, чтобы при желании обсудить его с врачом."
+      "retest_purpose_ru": "Увидеть, сохраняется ли сдвиг, чтобы при желании обсудить его с врачом.",
+      "en": "Total Bilirubin",
+      "unit_en": "µmol/L",
+      "short_en": "Blood and bile metabolism pigment; reflects liver and bile flow function.",
+      "retest_why_kk": "Билирубин ашығу, стресс немесе жүктеме аясында уақытша өзгеруі мүмкін — 4 аптадан кейін оның тұрақты деңгейі тексеріледі.",
+      "retest_purpose_kk": "Ауытқудың сақталатынын көріп, қаласаңыз дәрігермен талқылау үшін.",
+      "retest_why_en": "Bilirubin can shift temporarily with fasting, stress, or fatigue — a 4-week recheck evaluates the steady baseline.",
+      "retest_purpose_en": "To check whether the elevation persists for a calm review with your doctor."
     },
     "DBIL": {
       "unit": "мкмоль/л",
@@ -995,7 +1224,14 @@
         ]
       },
       "retest_why_ru": "Прямой билирубин оценивают повторно через 4 недели в паре с общим, чтобы увидеть устойчивую картину.",
-      "retest_purpose_ru": "Проверить, нормализовался ли показатель и не растёт ли он со временем."
+      "retest_purpose_ru": "Проверить, нормализовался ли показатель и не растёт ли он со временем.",
+      "en": "Direct Bilirubin",
+      "unit_en": "µmol/L",
+      "short_en": "Liver-processed bilirubin fraction; helps assess bile outflow.",
+      "retest_why_kk": "Тікелей билирубинді тұрақты көріністі көру үшін 4 аптадан кейін жалпы билирубинмен бірге қайта бағалайды.",
+      "retest_purpose_kk": "Көрсеткіштің қалыпқа келгенін және уақыт өте өспейтінін тексеру үшін.",
+      "retest_why_en": "Direct bilirubin is rechecked after 4 weeks alongside total bilirubin to evaluate a steady pattern.",
+      "retest_purpose_en": "To confirm it has normalized and is not trending upward."
     },
     "CREAT": {
       "unit": "мкмоль/л",
@@ -1023,7 +1259,14 @@
         ]
       },
       "retest_why_ru": "Креатинин зависит от питьевого режима, мышечной нагрузки и работы почек — через 4 недели проверяют чистый фон.",
-      "retest_purpose_ru": "Исключить разовое колебание и убедиться, что фильтрация стабильна."
+      "retest_purpose_ru": "Исключить разовое колебание и убедиться, что фильтрация стабильна.",
+      "en": "Creatinine",
+      "unit_en": "µmol/L",
+      "short_en": "Muscle metabolism byproduct cleared by the kidneys; reflects filtration.",
+      "retest_why_kk": "Креатинин су режиміне, бұлшықет жүктемесіне және бүйрек жұмысына байланысты — 4 аптадан кейін таза фон тексеріледі.",
+      "retest_purpose_kk": "Бір реттік ауытқуды алып тастап, сүзу қызметінің тұрақты екеніне көз жеткізу үшін.",
+      "retest_why_en": "Creatinine depends on hydration, muscle activity, and kidney clearance — a 4-week retest checks your clean baseline.",
+      "retest_purpose_en": "To rule out a one-off spike and verify steady kidney filtration."
     },
     "UREA": {
       "unit": "ммоль/л",
@@ -1051,7 +1294,14 @@
         ]
       },
       "retest_why_ru": "Мочевина чувствительна к объёму белка и воды; повтор через 4 недели позволяет оценить устойчивое значение.",
-      "retest_purpose_ru": "Понять, сохраняется ли отклонение при обычном режиме."
+      "retest_purpose_ru": "Понять, сохраняется ли отклонение при обычном режиме.",
+      "en": "Urea (BUN)",
+      "unit_en": "mmol/L",
+      "short_en": "Protein metabolism byproduct; reflects kidney function and protein balance.",
+      "retest_why_kk": "Мочевина ақуыз бен су мөлшеріне сезімтал; 4 аптадан кейінгі қайта тапсыру тұрақты мәнді бағалауға мүмкіндік береді.",
+      "retest_purpose_kk": "Әдеттегі режимде ауытқудың сақталуын тексеру үшін.",
+      "retest_why_en": "Urea is sensitive to protein intake and hydration; rechecking after 4 weeks assesses your steady baseline.",
+      "retest_purpose_en": "To see whether the deviation remains under your normal routine."
     },
     "TP": {
       "unit": "г/л",
@@ -1079,7 +1329,14 @@
         ]
       },
       "retest_why_ru": "Общий белок крови обновляется постепенно — контрольный интервал в 6 недель показывает реальный сдвиг.",
-      "retest_purpose_ru": "Проверить, выравнивается ли белковый баланс со временем."
+      "retest_purpose_ru": "Проверить, выравнивается ли белковый баланс со временем.",
+      "en": "Total Protein",
+      "unit_en": "g/L",
+      "short_en": "Overall blood protein level — a core marker of nutrition and metabolism.",
+      "retest_why_kk": "Қандағы жалпы ақуыз біртіндеп жаңарады — 6 апталық бақылау аралығы нақты өзгерісті көрсетеді.",
+      "retest_purpose_kk": "Уақыт өте ақуыз теңгерімінің теңесуін тексеру үшін.",
+      "retest_why_en": "Blood proteins renew gradually — a 6-week control window captures real shifts.",
+      "retest_purpose_en": "To verify whether overall protein balance is stabilizing over time."
     },
     "ALB": {
       "unit": "г/л",
@@ -1107,7 +1364,14 @@
         ]
       },
       "retest_why_ru": "Период обновления альбумина составляет около 3–4 недель, поэтому контрольную динамику оценивают через 6 недель.",
-      "retest_purpose_ru": "Увидеть устойчивую тенденцию и не пропустить дальнейшее снижение."
+      "retest_purpose_ru": "Увидеть устойчивую тенденцию и не пропустить дальнейшее снижение.",
+      "en": "Albumin",
+      "unit_en": "g/L",
+      "short_en": "Primary blood protein; carries nutrients and maintains fluid balance.",
+      "retest_why_kk": "Альбуминнің жаңару кезеңі шамамен 3–4 апта, сондықтан бақылау динамикасын 6 аптадан кейін бағалайды.",
+      "retest_purpose_kk": "Тұрақты үрдісті көріп, одан әрі төмендеуін өткізіп алмау үшін.",
+      "retest_why_en": "Albumin turns over in roughly 3–4 weeks, so follow-up trends are best assessed after 6 weeks.",
+      "retest_purpose_en": "To confirm a stable trend and catch any further drop early."
     },
     "PLT": {
       "unit": "×10⁹/л",
@@ -1135,7 +1399,14 @@
         ]
       },
       "retest_why_ru": "Тромбоциты обновляются за 7–10 дней, поэтому через 3 недели в крови уже полностью новое поколение клеток.",
-      "retest_purpose_ru": "Исключить случайную погрешность или временную реакцию и спокойно проверить стабильность."
+      "retest_purpose_ru": "Исключить случайную погрешность или временную реакцию и спокойно проверить стабильность.",
+      "en": "Platelets (PLT)",
+      "unit_en": "×10⁹/L",
+      "short_en": "Blood cells responsible for clotting and stopping bleeding.",
+      "retest_why_kk": "Тромбоциттер 7–10 күнде жаңарады, сондықтан 3 аптадан кейін қанда жасушалардың жаңа буыны болады.",
+      "retest_purpose_kk": "Кездейсоқ ауытқуды немесе уақытша реакцияны жоққа шығарып, тұрақтылықты тексеру үшін.",
+      "retest_why_en": "Platelets renew every 7–10 days, so after 3 weeks blood reflects a fresh generation of cells.",
+      "retest_purpose_en": "To rule out lab variance or a temporary reaction and confirm stability."
     }
   }
 }

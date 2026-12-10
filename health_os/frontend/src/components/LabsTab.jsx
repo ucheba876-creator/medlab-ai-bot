@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { LanguageSwitcher, useLang } from "../i18n.js";
 import { api } from "../lib/api.js";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact, hapticNotify } from "../lib/telegram.js";
@@ -43,56 +44,31 @@ const PANEL_ICONS = {
 
 const PANEL_ESSENCE_FALLBACK = {
   energy_iron: {
-    ru: "кислород и тонус",
     kk: "оттегі мен сергектік",
+    ru: "кислород и тонус",
+    en: "oxygen & vitality",
   },
   sleep_stress_thyroid: {
-    ru: "восстановление и гормоны",
     kk: "тынығу мен гормондар",
+    ru: "восстановление и гормоны",
+    en: "recovery & hormones",
   },
   metabolism_nutrition: {
-    ru: "сахар и липиды",
     kk: "қант пен липидтер",
+    ru: "сахар и липиды",
+    en: "glucose & lipids",
   },
   immunity_recovery: {
-    ru: "защита и мышцы",
     kk: "қорғаныс пен бұлшықет",
+    ru: "защита и мышцы",
+    en: "defense & muscles",
   },
   doctor_checkup: {
-    ru: "печень и почки",
     kk: "бауыр мен бүйрек",
+    ru: "печень и почки",
+    en: "liver & kidneys",
   },
 };
-
-const FALLBACK_SOURCES = [
-  {
-    id: "tietz",
-    title: "Tietz Fundamentals of Clinical Chemistry and Molecular Diagnostics",
-    scope:
-      "Взрослые референсы 18–50 лет: биохимия, ферменты, липиды, белковый обмен, электролиты и гормоны",
-  },
-  {
-    id: "henrys",
-    title: "Henry's Clinical Diagnosis and Management by Laboratory Methods",
-    scope:
-      "Общий анализ крови, эритроцитарные индексы, лейкоциты, тромбоциты и СОЭ (взрослые до 50 лет)",
-  },
-  {
-    id: "medlineplus",
-    title: "NIH MedlinePlus — Laboratory Tests (medlineplus.gov/lab-tests)",
-    scope: "Клинико-лабораторный справочник Национальной медицинской библиотеки США",
-  },
-  {
-    id: "who",
-    title: "Всемирная организация здравоохранения (WHO, who.int)",
-    scope: "Критерии гемоглобина (2024), запасов ферритина (2020) и гликемии натощак у взрослых",
-  },
-  {
-    id: "mz_rk",
-    title: "Клинические протоколы диагностики и лечения МЗ РК",
-    scope: "Профильные протоколы для взрослого населения Республики Казахстан",
-  },
-];
 
 function parseLocalNumber(raw) {
   if (raw === null || raw === undefined) return null;
@@ -186,7 +162,7 @@ function statusCardClass(code) {
   return "border-app-line bg-app-subtle";
 }
 
-function RoleBadge({ role, isKk, compact = false }) {
+function RoleBadge({ role, t, compact = false }) {
   const isLifestyle = role === "lifestyle";
   if (isLifestyle) {
     return (
@@ -195,7 +171,7 @@ function RoleBadge({ role, isKk, compact = false }) {
           compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-[10px]"
         }`}
       >
-        {isKk ? "ЖИ-Ассистент ескереді" : "ИИ-Ассистент"}
+        {t("labs.roleLifestyle")}
       </span>
     );
   }
@@ -205,12 +181,12 @@ function RoleBadge({ role, isKk, compact = false }) {
         compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-[10px]"
       }`}
     >
-      {isKk ? "Тек дәрігерге" : "Для врача"}
+      {t("labs.roleClinical")}
     </span>
   );
 }
 
-function ReferenceScaleBar({ scale, norms, statusCode, range, unit, isKk }) {
+function ReferenceScaleBar({ scale, norms, statusCode, range, unit, t }) {
   const geom = scale || computeClientScale(null, norms);
   const pinColor =
     statusCode === "red"
@@ -242,17 +218,17 @@ function ReferenceScaleBar({ scale, norms, statusCode, range, unit, isKk }) {
       </div>
 
       <div className="flex items-center justify-between gap-1 text-[10px] text-ink-muted tabular-nums">
-        <span>{isUpperOnly ? "0" : isKk ? "Төмен" : "Ниже"}</span>
+        <span>{isUpperOnly ? "0" : t("labs.scaleLow")}</span>
         <span className="text-center">
-          {isKk ? "Норма:" : "Норма:"} {range} {unit}
+          {t("labs.normPrefix")} {range} {unit}
         </span>
-        <span>{isKk ? "Жоғары" : "Выше"}</span>
+        <span>{t("labs.scaleHigh")}</span>
       </div>
     </div>
   );
 }
 
-function MarkerResultRow({ m, isKk }) {
+function MarkerResultRow({ m, t }) {
   return (
     <div
       className={`rounded-xl border p-3 space-y-1.5 ${statusCardClass(
@@ -276,12 +252,10 @@ function MarkerResultRow({ m, isKk }) {
             </p>
           )}
           <div className="flex items-center gap-1.5 flex-wrap mt-1">
-            <RoleBadge role={m.coach_role} isKk={isKk} compact />
+            <RoleBadge role={m.coach_role} t={t} compact />
             {m.status_code !== "green" && (
               <span className="text-[10px] text-ink-muted tabular-nums">
-                {isKk
-                  ? `қайта тексеру ~${m.retest_weeks} апта`
-                  : `контроль ~${m.retest_weeks} нед.`}
+                {t("labs.retestShort", { weeks: m.retest_weeks })}
               </span>
             )}
           </div>
@@ -296,7 +270,7 @@ function MarkerResultRow({ m, isKk }) {
           </div>
           {m.prev && (
             <div className="text-[11px] text-ink-muted">
-              {isKk ? "бұрын" : "было"} {m.prev.value_fmt} {m.prev.arrow}
+              {t("labs.prevPrefix")} {m.prev.value_fmt} {m.prev.arrow}
             </div>
           )}
         </div>
@@ -308,39 +282,29 @@ function MarkerResultRow({ m, isKk }) {
         statusCode={m.status_code}
         range={m.range}
         unit={m.unit}
-        isKk={isKk}
+        t={t}
       />
     </div>
   );
 }
 
-function formatSourceLabel(sourceType, isKk) {
-  const mapRu = {
-    pdf_text: "PDF",
-    pdf_vision: "Скан PDF",
-    image: "Фото",
-    text: "Текст",
-    demo: "Демо",
-    synthetic_demo: "Демо",
+function formatSourceLabel(sourceType, t) {
+  const keyMap = {
+    pdf_text: "labs.src.pdf_text",
+    pdf_vision: "labs.src.pdf_vision",
+    image: "labs.src.image",
+    text: "labs.src.text",
+    demo: "labs.src.demo",
+    synthetic_demo: "labs.src.demo",
   };
-  const mapKk = {
-    pdf_text: "PDF",
-    pdf_vision: "PDF скан",
-    image: "Фото",
-    text: "Мәтін",
-    demo: "Демо",
-    synthetic_demo: "Демо",
-  };
-  const dict = isKk ? mapKk : mapRu;
-  return dict[sourceType] || (isKk ? "Жоба" : "Черновик");
+  return t(keyMap[sourceType] || "labs.src.draft");
 }
 
-function readFileAsDataUrl(file) {
+function readFileAsDataUrl(file, errMsg) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () =>
-      reject(new Error("Не удалось прочитать выбранный файл."));
+    reader.onerror = () => reject(new Error(errMsg));
     reader.readAsDataURL(file);
   });
 }
@@ -349,13 +313,14 @@ export default function LabsTab({
   profile,
   mlData,
   onRefreshMl,
+  onChangeLanguage,
   targetPanelRequest,
   onClearTargetPanel,
   onProfileUpdated,
   onLabsSaved,
   showToast,
 }) {
-  const [lang, setLang] = useState(profile?.lang === "kk" ? "kk" : "ru");
+  const { lang, t } = useLang();
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -372,15 +337,14 @@ export default function LabsTab({
   const [showTextEntry, setShowTextEntry] = useState(false);
   const [rawText, setRawText] = useState("");
   const [activeLifePanel, setActiveLifePanel] = useState("");
-  const [activeExtraDrawer, setActiveExtraDrawer] = useState(""); // "doctor" | "coach" | "before_after" | ""
+  const [activeExtraDrawer, setActiveExtraDrawer] = useState("");
   const [highlightedPanel, setHighlightedPanel] = useState("");
   const [showCatalogModal, setShowCatalogModal] = useState(false);
   const [addedRules, setAddedRules] = useState({});
 
-  // Retest Tracker UI state
   const [showRetestCycleTip, setShowRetestCycleTip] = useState(false);
   const [showRetestClinicalTip, setShowRetestClinicalTip] = useState(false);
-  const [editingRetestCode, setEditingRetestCode] = useState(""); // "ALL" | marker_code | ""
+  const [editingRetestCode, setEditingRetestCode] = useState("");
   const [retestDateInput, setRetestDateInput] = useState("");
   const [copiedSummary, setCopiedSummary] = useState(false);
 
@@ -389,8 +353,6 @@ export default function LabsTab({
   const panelRefs = useRef({});
   const expandedPanelRef = useRef(null);
   const extraDrawerRef = useRef(null);
-
-  const isKk = lang === "kk";
 
   const loadOverview = useCallback(async (targetLang) => {
     setLoading(true);
@@ -503,18 +465,6 @@ export default function LabsTab({
     }, 80);
   }
 
-  async function handleSwitchLang(nextLang) {
-    if (nextLang === lang) return;
-    hapticImpact("light");
-    setLang(nextLang);
-    try {
-      await api.updateProfile({ lang: nextLang });
-      onProfileUpdated?.();
-    } catch {
-      // Локальный язык применён
-    }
-  }
-
   async function handleSaveRetestDate(e) {
     e?.preventDefault();
     if (!retestDateInput || savingRetest) return;
@@ -531,7 +481,7 @@ export default function LabsTab({
       setEditingRetestCode("");
       setRetestDateInput("");
       hapticNotify("success");
-      showToast?.("Дата контрольной пересдачи обновлена");
+      showToast?.(t("labs.toastRetestSaved"));
     } catch (err) {
       setError(err.message);
       hapticNotify("error");
@@ -550,7 +500,7 @@ export default function LabsTab({
       if (res.overview) setOverview(res.overview);
       setEditingRetestCode("");
       setRetestDateInput("");
-      showToast?.("Возвращён справочный интервал наблюдения");
+      showToast?.(t("labs.toastRetestReset"));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -569,11 +519,7 @@ export default function LabsTab({
         ? 15 * 1024 * 1024
         : 10 * 1024 * 1024;
     if (file.size > maxBytes) {
-      setError(
-        isKk
-          ? "Файл тым үлкен (сурет — 10 МБ дейін, PDF — 15 МБ дейін)."
-          : "Файл превышает допустимый размер (фото — до 10 МБ, PDF — до 15 МБ)."
-      );
+      setError(t("labs.fileTooLarge"));
       hapticNotify("error");
       return;
     }
@@ -582,7 +528,7 @@ export default function LabsTab({
     setParsing(true);
     setError("");
     try {
-      const dataUrl = await readFileAsDataUrl(file);
+      const dataUrl = await readFileAsDataUrl(file, t("labs.fileReadError"));
       const res = await api.parseLabBlank({
         filename: file.name,
         content_type: file.type || "",
@@ -641,11 +587,7 @@ export default function LabsTab({
     if (!addCode) return;
     const parsed = parseLocalNumber(addValue);
     if (parsed === null) {
-      setError(
-        isKk
-          ? "Көрсеткіштің сандық мәнін енгізіңіз (мысалы: 24.5)."
-          : "Введите корректное число для показателя (например: 24.5)."
-      );
+      setError(t("labs.errInvalidNumber"));
       return;
     }
     hapticImpact("light");
@@ -672,11 +614,7 @@ export default function LabsTab({
       }
     }
     if (Object.keys(cleanMap).length === 0) {
-      setError(
-        isKk
-          ? "Сақтау үшін кемінде бір сандық көрсеткіш енгізіңіз."
-          : "Укажите хотя бы один корректный показатель перед сохранением."
-      );
+      setError(t("labs.errNoMarkers"));
       return;
     }
 
@@ -693,7 +631,6 @@ export default function LabsTab({
       setOverview(res.overview);
       setDraft(null);
       setDraftInputs({});
-      // Автоматически раскрываем первую панель с данными после сохранения, чтобы сразу показать результат
       const firstSubmitted = (res.overview?.panels || []).find(
         (p) => !p.is_doctor_block && p.submitted_count > 0
       );
@@ -702,11 +639,7 @@ export default function LabsTab({
       }
       hapticNotify("success");
       onLabsSaved?.();
-      showToast?.(
-        isKk
-          ? `Сақталды (${res.saved_count} көрсеткіш)`
-          : `Анализы сохранены (${res.saved_count} пок.)`
-      );
+      showToast?.(t("labs.toastSaved", { count: res.saved_count }));
     } catch (err) {
       setError(err.message);
       hapticNotify("error");
@@ -722,10 +655,10 @@ export default function LabsTab({
       await navigator.clipboard.writeText(txt);
       hapticImpact("light");
       setCopiedSummary(true);
-      showToast?.(isKk ? "Көшірілді" : "Выжимка по анализам скопирована");
+      showToast?.(t("labs.toastCopied"));
       setTimeout(() => setCopiedSummary(false), 2000);
     } catch {
-      // Буфер обмена недоступен
+      // clipboard unavailable
     }
   }
 
@@ -739,11 +672,7 @@ export default function LabsTab({
       });
       setAddedRules((prev) => ({ ...prev, [rule.code]: true }));
       onProfileUpdated?.();
-      showToast?.(
-        isKk
-          ? "Шектеу тағайындауларға қосылды"
-          : "Правило добавлено в ограничения"
-      );
+      showToast?.(t("labs.toastRuleAdded"));
     } catch (err) {
       setError(err.message);
     }
@@ -767,16 +696,10 @@ export default function LabsTab({
     return map;
   }, [panelsDirectory]);
 
-  const clinicalSources =
-    Array.isArray(overview?.clinical_sources) &&
-    overview.clinical_sources.length > 0
-      ? overview.clinical_sources
-      : FALLBACK_SOURCES;
-  const referenceNote =
-    overview?.reference_meta?.note ||
-    (isKk
-      ? "Референстік диапазондар жынысты ескере отырып, 18–50 жас аралығындағы ересектерге арналған стандартты нормалар бойынша есептеледі."
-      : "Расчёт референсных диапазонов ведётся по стандартным взрослым нормам для возраста 18–50 лет с учётом пола.");
+  const clinicalSources = Array.isArray(overview?.clinical_sources)
+    ? overview.clinical_sources
+    : [];
+  const referenceNote = overview?.reference_meta?.note || t("catalog.refFallback");
 
   const hasSavedLabs = Boolean(overview && overview.counts?.total > 0);
   const coachRules = Array.isArray(overview?.coach_rules)
@@ -796,7 +719,7 @@ export default function LabsTab({
     if (pnl?.essence) return pnl.essence;
     const fb = PANEL_ESSENCE_FALLBACK[pnl?.panel];
     if (!fb) return "";
-    return isKk ? fb.kk : fb.ru;
+    return fb[lang] || fb.kk;
   }
 
   function toggleLifePanel(panelCode) {
@@ -844,16 +767,14 @@ export default function LabsTab({
             onClick={() => setActiveLifePanel("")}
             className="btn-secondary rounded-lg px-2.5 py-1 text-[11px] shrink-0"
           >
-            {isKk ? "Жасыру" : "Свернуть"}
+            {t("labs.collapse")}
           </button>
         </div>
 
         {allMarkers.length === 0 ? (
           <div className="sub-panel p-3.5 space-y-2">
             <p className="text-xs text-ink-secondary leading-relaxed">
-              {isKk
-                ? "Бұл панельден көрсеткіштер әзірге сақталмаған. Арнайы барып тапсырудың қажеті жоқ — қолыңызда дайын бланк болғанда жүктесеңіз жеткілікті."
-                : "Показатели из этой панели пока не загружались. Сдавать их специально не требуется — система распознает их автоматически, если они встретятся в вашем готовом бланке."}
+              {t("labs.panelEmptyText")}
             </p>
             {dirMeta?.markers?.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -871,7 +792,7 @@ export default function LabsTab({
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
             {allMarkers.map((m) => (
-              <MarkerResultRow key={m.code} m={m} isKk={isKk} />
+              <MarkerResultRow key={m.code} m={m} t={t} />
             ))}
           </div>
         )}
@@ -891,7 +812,6 @@ export default function LabsTab({
         onClick={(e) => e.stopPropagation()}
         className="surface-card w-full max-w-2xl max-h-[86vh] flex flex-col rounded-2xl overflow-hidden shadow-2xl animate-modal-pop"
       >
-        {/* Шапка модального окна */}
         <div className="p-4 sm:p-5 border-b border-app-line flex items-start justify-between gap-3 shrink-0 bg-app-card">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -899,12 +819,10 @@ export default function LabsTab({
                 id="medlab-markers-modal-title"
                 className="text-sm sm:text-base font-semibold text-ink tabular-nums"
               >
-                {isKk
-                  ? ` Анықтамалық: ${supportedCount} көрсеткіш және дереккөздер`
-                  : `Справочник ${supportedCount} маркеров и клинические источники`}
+                {t("catalog.title", { count: supportedCount })}
               </h3>
               <span className="static-pill px-2 py-0.5 text-[10px] font-semibold border border-brand-border bg-brand-soft text-brand tabular-nums">
-                {isKk ? "Ересектер: 18–50 жас" : "Взрослые нормы: 18–50 лет"}
+                {t("catalog.adultBadge")}
               </span>
             </div>
             <p className="text-xs text-ink-muted leading-snug whitespace-normal break-words">
@@ -913,7 +831,7 @@ export default function LabsTab({
           </div>
           <button
             type="button"
-            aria-label={isKk ? "Жабу" : "Закрыть"}
+            aria-label={t("common.close")}
             onClick={() => setShowCatalogModal(false)}
             className="btn-secondary rounded-xl p-2 text-ink-secondary hover:text-ink shrink-0"
           >
@@ -921,44 +839,28 @@ export default function LabsTab({
           </button>
         </div>
 
-        {/* Легенда ролей маркеров */}
         <div className="px-4 sm:px-5 py-2.5 bg-app-subtle border-b border-app-line flex flex-wrap items-center gap-3 text-[11px] text-ink-secondary shrink-0">
           <span className="inline-flex items-center gap-1.5">
-            <RoleBadge role="lifestyle" isKk={isKk} compact />
-            <span>
-              {isKk
-                ? "— режим мен ЖИ-Ассистент кеңестерінде ескеріледі"
-                : "— учитывается в режиме дня и ИИ-Ассистенте"}
-            </span>
+            <RoleBadge role="lifestyle" t={t} compact />
+            <span>{t("catalog.legendLifestyle")}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <RoleBadge role="clinical_only" isKk={isKk} compact />
-            <span>
-              {isKk
-                ? "— тек «Жалпы көрініс» бөліміне енеді"
-                : "— выносится только в «Общую картину» для врача"}
-            </span>
+            <RoleBadge role="clinical_only" t={t} compact />
+            <span>{t("catalog.legendClinical")}</span>
           </span>
         </div>
 
-        {/* Внутренний скролл со списком 37 маркеров и клиническими источниками */}
         <div className="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1">
-          {/* Клинические источники норм 18–50 лет */}
           <div className="rounded-xl border border-brand-border bg-brand-soft/45 p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-xs font-semibold text-ink">
-                {isKk
-                  ? "Клиникалық дереккөздер (18–50 жас, жыныс бойынша)"
-                  : "Клинические источники референсов (18–50 лет, с учётом пола)"}
+                {t("catalog.sourcesTitle")}
               </span>
               <span className="text-[11px] font-medium text-brand tabular-nums">
+                {t("catalog.profilePrefix")}{" "}
                 {profile?.gender === "m"
-                  ? isKk
-                    ? "Профиль: Ер"
-                    : "Профиль: Мужской"
-                  : isKk
-                  ? "Профиль: Әйел"
-                  : "Профиль: Женский"}
+                  ? t("common.genderM")
+                  : t("common.genderF")}
               </span>
             </div>
             <ul className="space-y-1.5 text-xs">
@@ -980,7 +882,6 @@ export default function LabsTab({
             </ul>
           </div>
 
-          {/* Панели и все 37 маркеров без обрезки названий */}
           {panelsDirectory.map((pd) => (
             <div key={pd.panel} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
@@ -1022,16 +923,14 @@ export default function LabsTab({
                       </div>
                       <div className="text-[10px] text-ink-muted tabular-nums whitespace-normal break-words">
                         {m.range_f && m.range_m && m.range_f !== m.range_m
-                          ? isKk
-                            ? `Әйел: ${m.range_f} · Ер: ${m.range_m} ${m.unit}`
-                            : `Жен.: ${m.range_f} · Муж.: ${m.range_m} ${m.unit}`
-                          : `${isKk ? "Норма (18–50):" : "Норма (18–50):"} ${
-                              m.range
-                            } ${m.unit}`}
+                          ? `${t("common.genderFShort")}: ${m.range_f} · ${t(
+                              "common.genderMShort"
+                            )}: ${m.range_m} ${m.unit}`
+                          : `${t("catalog.norm1850")} ${m.range} ${m.unit}`}
                       </div>
                     </div>
                     <div className="shrink-0">
-                      <RoleBadge role={m.coach_role} isKk={isKk} compact />
+                      <RoleBadge role={m.coach_role} t={t} compact />
                     </div>
                   </div>
                 ))}
@@ -1040,19 +939,14 @@ export default function LabsTab({
           ))}
         </div>
 
-        {/* Подвал модалки */}
         <div className="px-4 sm:px-5 py-3 border-t border-app-line bg-app-subtle flex items-center justify-between gap-2 shrink-0 text-[11px] text-ink-muted">
-          <span>
-            {isKk
-              ? "Барлық тізімді тапсыру міндетті емес"
-              : "Сдавать весь список не нужно — читаются любые строки бланка"}
-          </span>
+          <span>{t("catalog.footerNote")}</span>
           <button
             type="button"
             onClick={() => setShowCatalogModal(false)}
             className="btn-primary rounded-lg px-3.5 py-1.5 text-xs shrink-0"
           >
-            {isKk ? "Түсінікті" : "Закрыть"}
+            {t("catalog.understoodBtn")}
           </button>
         </div>
       </div>
@@ -1062,68 +956,39 @@ export default function LabsTab({
   return (
     <div className="space-y-4 pb-6">
       <section className="md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start space-y-4 md:space-y-0">
-        {/* ЛЕВАЯ КОЛОНКА НА ПК: загрузка бланка, взрослые нормы 18–50, справочник и ручная проверка */}
         <div className="md:col-span-5 lg:col-span-4 space-y-3.5">
           <div className="surface-card p-4 sm:p-5 space-y-3.5">
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
               <div className="space-y-1 min-w-0">
                 <h2 className="text-base font-semibold text-ink">
-                  {isKk ? "Зертханалық талдаулар" : "Лабораторные анализы"}
+                  {t("labs.title")}
                 </h2>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="static-pill px-2 py-0.5 text-[10px] font-semibold border border-brand-border bg-brand-soft text-brand tabular-nums">
-                    {isKk ? "Нормалар: 18–50 жас" : "Нормы: 18–50 лет"}
+                    {t("labs.normsBadge")}
                   </span>
                   <span className="text-[11px] text-ink-muted tabular-nums">
                     {profile?.gender === "m"
-                      ? isKk
-                        ? "Ер"
-                        : "Муж."
-                      : isKk
-                      ? "Әйел"
-                      : "Жен."}
-                    , {profile?.age || 22} {isKk ? "жас" : "лет"}
+                      ? t("common.genderMShort")
+                      : t("common.genderFShort")}
+                    , {t("common.yearsOld", { age: profile?.age || 22 })}
                   </span>
                 </div>
               </div>
 
-              <div className="inline-flex rounded-xl bg-app-subtle border border-app-line p-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleSwitchLang("ru")}
-                  className={`tactile-btn rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                    !isKk
-                      ? "bg-app-card text-brand border border-app-line"
-                      : "text-ink-muted hover:text-ink border border-transparent"
-                  }`}
-                >
-                  РУС
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchLang("kk")}
-                  className={`tactile-btn rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                    isKk
-                      ? "bg-app-card text-brand border border-app-line"
-                      : "text-ink-muted hover:text-ink border border-transparent"
-                  }`}
-                >
-                  ҚАЗ
-                </button>
-              </div>
+              <LanguageSwitcher
+                value={lang}
+                compact
+                onChange={(nextLang) => onChangeLanguage?.(nextLang)}
+              />
             </div>
 
-            {/* Спокойная этичная памятка */}
             <div className="sub-panel px-3 py-2.5 space-y-1 text-xs text-ink-secondary leading-relaxed">
               <div className="font-medium text-ink">
-                {isKk
-                  ? "Арнайы талдау тапсыру міндетті емес"
-                  : "Сдавать все показатели не нужно"}
+                {t("labs.ethicalTitle")}
               </div>
               <p className="text-[11px] text-ink-secondary leading-relaxed">
-                {isKk
-                  ? "Қолданба 0 талдаумен де жұмыс істейді, ал кез келген 1 дайын бланк бағдарды нақтылайды. MedLab дәрігердің орнына талдау тағайындамайды."
-                  : "Сервис работает и с 0 анализов, а 1 любой готовый бланк делает ориентиры точнее. MedLab не назначает анализы вместо врача."}
+                {t("labs.ethicalText")}
               </p>
             </div>
 
@@ -1144,13 +1009,7 @@ export default function LabsTab({
               >
                 <UploadBlankIcon size={15} />
                 <span>
-                  {parsing
-                    ? isKk
-                      ? "Өңделуде…"
-                      : "Обработка…"
-                    : isKk
-                    ? "Фото немесе PDF жүктеу"
-                    : "Загрузить фото или PDF"}
+                  {parsing ? t("labs.parsingBtn") : t("labs.uploadBtn")}
                 </span>
               </button>
 
@@ -1162,7 +1021,7 @@ export default function LabsTab({
                   className="btn-secondary rounded-xl py-2 px-2.5 text-xs inline-flex items-center justify-center gap-1"
                 >
                   <FileTextIcon size={13} />
-                  <span>{isKk ? "Мәтін" : "Текстом"}</span>
+                  <span>{t("labs.textBtn")}</span>
                 </button>
 
                 <button
@@ -1171,7 +1030,7 @@ export default function LabsTab({
                   onClick={() => handleLoadDemoDraft("student_deficiency")}
                   className="tactile-btn rounded-xl bg-brand-soft hover:bg-brand-soft/80 border border-brand-border py-2 px-2 text-xs font-semibold text-brand tabular-nums"
                 >
-                  {isKk ? "Демо 1" : "Демо 1"}
+                  {t("labs.demo1")}
                 </button>
 
                 <button
@@ -1180,7 +1039,7 @@ export default function LabsTab({
                   onClick={() => handleLoadDemoDraft("student_followup")}
                   className="btn-secondary rounded-xl py-2 px-2 text-xs tabular-nums"
                 >
-                  {isKk ? "Демо 2" : "Демо 2"}
+                  {t("labs.demo2")}
                 </button>
               </div>
             </div>
@@ -1191,11 +1050,7 @@ export default function LabsTab({
                   className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 border-brand/30 border-t-brand animate-spin"
                   aria-hidden="true"
                 />
-                <span>
-                  {isKk
-                    ? "Бланк жедел жадта талдануда…"
-                    : "Разбираем показатели в оперативной памяти…"}
-                </span>
+                <span>{t("labs.parsingNotice")}</span>
               </div>
             )}
 
@@ -1208,11 +1063,7 @@ export default function LabsTab({
                   rows={2}
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
-                  placeholder={
-                    isKk
-                      ? "Мысалы: ферритин 14, магний 0,62, ТТГ 4,8, D дәрумені 18"
-                      : "Например: ферритин 14, магний 0,62, ТТГ 4,8, витамин D 18"
-                  }
+                  placeholder={t("labs.textPlaceholder")}
                   className="input-field w-full p-2.5 text-xs"
                 />
                 <button
@@ -1220,12 +1071,11 @@ export default function LabsTab({
                   disabled={parsing || !rawText.trim()}
                   className="btn-primary w-full rounded-xl disabled:opacity-50 py-2 text-xs"
                 >
-                  {isKk ? "Мәтінді тексеру" : "Проверить текст"}
+                  {t("labs.checkTextBtn")}
                 </button>
               </form>
             )}
 
-            {/* Чёткая кнопка открытия модального справочника 37 маркеров и клинических источников */}
             <div className="pt-2 border-t border-app-line space-y-2">
               <button
                 type="button"
@@ -1238,18 +1088,14 @@ export default function LabsTab({
                 <span className="inline-flex items-center gap-2 min-w-0">
                   <BookCatalogIcon size={15} className="text-brand shrink-0" />
                   <span className="whitespace-normal break-words leading-snug">
-                    {isKk
-                      ? `Анықтамалық (${supportedCount}) және дереккөздер`
-                      : `Справочник ${supportedCount} маркеров и источники`}
+                    {t("labs.catalogBtn", { count: supportedCount })}
                   </span>
                 </span>
                 <ChevronRightIcon size={14} className="text-brand shrink-0" />
               </button>
 
               <p className="text-[11px] text-ink-muted leading-snug">
-                {isKk
-                  ? "Фото мен PDF дискіге жазылмай, жедел жадта өңделеді (Tietz, Henry's, NIH MedlinePlus, WHO, ҚР ДСМ)."
-                  : "Разбор строго в памяти без записи на диск. Источники норм 18–50 лет: Tietz, Henry's, NIH MedlinePlus, WHO, МЗ РК."}
+                {t("labs.privacyNote")}
               </p>
             </div>
           </div>
@@ -1260,7 +1106,6 @@ export default function LabsTab({
             </div>
           )}
 
-          {/* ЭКРАН РУЧНОЙ ПРОВЕРКИ ЦИФР */}
           {draft && (
             <div
               ref={reviewCardRef}
@@ -1269,16 +1114,14 @@ export default function LabsTab({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <span className="static-pill bg-brand-soft border border-brand-border px-2 py-0.5 text-[11px] font-semibold text-brand">
-                    {isKk ? "Қолмен тексеру" : "Проверка значений"}
+                    {t("labs.draftBadge")}
                   </span>
                   <h3 className="text-sm font-semibold text-ink mt-1.5">
-                    {isKk
-                      ? "Сақтау алдында сандарды тексеріңіз"
-                      : "Проверьте цифры перед сохранением"}
+                    {t("labs.draftTitle")}
                   </h3>
                 </div>
                 <span className="static-pill bg-app-subtle border border-app-line px-2 py-0.5 text-[11px] text-ink-muted">
-                  {formatSourceLabel(draft.source_type, isKk)}
+                  {formatSourceLabel(draft.source_type, t)}
                 </span>
               </div>
 
@@ -1290,7 +1133,7 @@ export default function LabsTab({
 
               <div className="sub-panel flex items-center justify-between gap-3 px-3 py-2 flex-wrap">
                 <label className="text-xs text-ink-secondary font-medium">
-                  {isKk ? "Тапсырылған күні:" : "Дата сдачи бланка:"}
+                  {t("labs.draftDateLabel")}
                 </label>
                 <input
                   type="date"
@@ -1303,9 +1146,7 @@ export default function LabsTab({
               <div className="space-y-2 max-h-[340px] overflow-y-auto pr-0.5">
                 {draftEntries.length === 0 ? (
                   <div className="sub-panel p-3 text-xs text-ink-muted text-center">
-                    {isKk
-                      ? "Төмендегі тізімнен қажетті көрсеткіштерді қосыңыз."
-                      : "Добавьте нужные показатели через список ниже."}
+                    {t("labs.draftEmpty")}
                   </div>
                 ) : (
                   draftEntries.map(([code, rawVal]) => {
@@ -1331,14 +1172,14 @@ export default function LabsTab({
                               </span>
                             </div>
                             <div className="text-[11px] text-ink-muted tabular-nums mt-0.5">
-                              {isKk ? "Норма:" : "Норма:"} {meta?.range || "—"}{" "}
+                              {t("labs.normPrefix")} {meta?.range || "—"}{" "}
                               {meta?.unit || ""}
                             </div>
                           </div>
 
                           <button
                             type="button"
-                            aria-label={isKk ? "Өшіру" : "Убрать"}
+                            aria-label={t("labs.removeMarkerAria")}
                             onClick={() => handleRemoveDraftMarker(code)}
                             className="tactile-btn rounded-lg bg-app-card hover:bg-rose-500/10 border border-app-line p-1.5 text-ink-muted hover:text-rose-500 shrink-0"
                           >
@@ -1372,9 +1213,7 @@ export default function LabsTab({
               {availableToAdd.length > 0 && (
                 <div className="sub-panel p-2.5 space-y-2">
                   <div className="text-xs font-medium text-ink-secondary">
-                    {isKk
-                      ? "Көрсеткішті қолмен қосу:"
-                      : "Добавить показатель из справочника:"}
+                    {t("labs.addManualLabel")}
                   </div>
                   <div className="space-y-1.5">
                     <select
@@ -1403,7 +1242,7 @@ export default function LabsTab({
                         className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-app-card hover:bg-app-elevated border border-app-line px-3 py-1.5 text-xs font-semibold text-brand shrink-0"
                       >
                         <PlusIcon size={12} />
-                        <span>{isKk ? "Қосу" : "Добавить"}</span>
+                        <span>{t("common.add")}</span>
                       </button>
                     </div>
                   </div>
@@ -1418,15 +1257,7 @@ export default function LabsTab({
                   className="btn-primary flex-1 rounded-xl disabled:opacity-60 py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
                 >
                   <CheckIcon size={13} />
-                  <span>
-                    {saving
-                      ? isKk
-                        ? "Сақталуда…"
-                        : "Сохранение…"
-                      : isKk
-                      ? "Сақтау"
-                      : "Сохранить"}
-                  </span>
+                  <span>{saving ? t("common.saving") : t("common.save")}</span>
                 </button>
                 <button
                   type="button"
@@ -1434,24 +1265,20 @@ export default function LabsTab({
                   onClick={() => setDraft(null)}
                   className="btn-secondary rounded-xl py-2.5 px-3.5 text-xs"
                 >
-                  {isKk ? "Болдырмау" : "Отмена"}
+                  {t("common.cancel")}
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* ПРАВАЯ КОЛОНКА НА ПК: сетка 2×2 жизненных панелей, 3 компактные кнопки доп. блоков и Шпаргалка врачу */}
         <div className="md:col-span-7 lg:col-span-8 space-y-4">
           {loading ? (
             <div className="surface-card p-6 text-center text-xs text-ink-muted">
-              {isKk
-                ? "Талдау тарихы жүктелуде…"
-                : "Загрузка сохранённых результатов…"}
+              {t("labs.loading")}
             </div>
           ) : (
             <>
-              {/* Если бланков ещё нет — спокойная компактная карточка онбординга над сеткой 2×2 */}
               {!hasSavedLabs && (
                 <div className="surface-card p-4 sm:p-5 flex items-start gap-3.5">
                   <div className="w-9 h-9 rounded-xl bg-brand-soft border border-brand-border flex items-center justify-center text-brand shrink-0">
@@ -1459,39 +1286,32 @@ export default function LabsTab({
                   </div>
                   <div className="space-y-1.5 min-w-0">
                     <h3 className="text-sm font-semibold text-ink">
-                      {isKk
-                        ? "Сақталған талдаулар әзірге жоқ"
-                        : "Сохранённых анализов пока нет"}
+                      {t("labs.noLabsTitle")}
                     </h3>
                     <p className="text-xs text-ink-secondary leading-relaxed">
-                      {isKk
-                        ? "Қолыңызда дайын бланк болғанда жүктеңіз немесе «Демо 1 / Демо 2» батырмасын басып көріңіз."
-                        : "Загрузите готовый бланк или откройте «Демо 1 / Демо 2» слева для примера."}
+                      {t("labs.noLabsText")}
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* БЛОК 1: 4 ЖИЗНЕННЫЕ ПАНЕЛИ В КРУПНОЙ КЛИКАБЕЛЬНОЙ СЕТКЕ 2×2 */}
               <div className="surface-card p-4 sm:p-5 space-y-3.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
                     <h3 className="text-sm font-semibold text-ink">
-                      {isKk ? "4 өмірлік панель" : "Четыре жизненные панели"}
+                      {t("labs.panelsTitle")}
                     </h3>
                     <p className="text-xs text-ink-muted mt-0.5">
-                      {isKk
-                        ? "Көрсеткіштерді ашу үшін панельді басыңыз"
-                        : "Нажмите на карточку панели, чтобы раскрыть суть и показатели"}
+                      {t("labs.panelsSubtitle")}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap tabular-nums">
                     {hasSavedLabs && (
                       <span className="static-pill px-2.5 py-1 text-[11px] font-medium border border-app-line text-ink-secondary">
-                        {isKk
-                          ? `Тапсырылды: ${overview.counts.total}`
-                          : `Сдано показателей: ${overview.counts.total}`}
+                        {t("labs.submittedTotal", {
+                          count: overview.counts.total,
+                        })}
                       </span>
                     )}
                     {overview?.latest_taken_at && (
@@ -1502,7 +1322,6 @@ export default function LabsTab({
                   </div>
                 </div>
 
-                {/* Сетка 2×2 на планшете/ПК и аккуратный стек на мобильном */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {mainPanels.map((pnl) => {
                     const isSelected = activeLifePanel === pnl.panel;
@@ -1513,16 +1332,12 @@ export default function LabsTab({
 
                     const statusSummary =
                       pnl.submitted_count === 0
-                        ? isKk
-                          ? "Тапсырылмаған"
-                          : "Пока не сдано"
+                        ? t("labs.statusEmpty")
                         : pnl.deviations_count > 0
-                        ? isKk
-                          ? `Назар аудару: ${pnl.deviations_count}`
-                          : `Отклонений: ${pnl.deviations_count}`
-                        : isKk
-                        ? "Барлығы қалыпты"
-                        : "Все в норме";
+                        ? t("labs.statusDeviations", {
+                            count: pnl.deviations_count,
+                          })
+                        : t("labs.statusNormal");
 
                     const toneBorder = isSelected
                       ? "border-brand bg-brand-soft/45 ring-1 ring-brand"
@@ -1566,7 +1381,6 @@ export default function LabsTab({
                               <div className="text-sm font-semibold text-ink leading-snug whitespace-normal break-words">
                                 {pnl.title}
                               </div>
-                              {/* Краткое пояснение сути панели (2–3 слова мелким шрифтом) */}
                               <div
                                 className={`text-[11px] leading-tight transition-colors ${
                                   isSelected
@@ -1597,12 +1411,8 @@ export default function LabsTab({
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand shrink-0">
                               <span>
                                 {isSelected
-                                  ? isKk
-                                    ? "Жасыру"
-                                    : "Скрыть"
-                                  : isKk
-                                  ? "Ашу"
-                                  : "Показатели"}
+                                  ? t("common.hide")
+                                  : t("labs.openMarkers")}
                               </span>
                               <ChevronDownIcon
                                 size={13}
@@ -1614,7 +1424,6 @@ export default function LabsTab({
                           </div>
                         </button>
 
-                        {/* На мобильном (< sm) показатели раскрываются сразу под нажатой карточкой */}
                         {isSelected && (
                           <div className="sm:hidden mt-2.5 rounded-2xl border border-brand-border bg-app-subtle/75 p-3.5 animate-fade-in">
                             {renderExpandedLifePanelContent(pnl)}
@@ -1625,7 +1434,6 @@ export default function LabsTab({
                   })}
                 </div>
 
-                {/* На планшете и ПК (sm+) показатели выбранной панели раскрываются под сеткой 2×2 без перекоса карточек */}
                 {selectedLifePanelObj && (
                   <div
                     ref={expandedPanelRef}
@@ -1636,10 +1444,9 @@ export default function LabsTab({
                 )}
               </div>
 
-              {/* БЛОК 2: ТРИ КОМПАКТНЫЕ КНОПКИ ДОПОЛНИТЕЛЬНЫХ РАЗДЕЛОВ */}
+              {/* 3 ДОПОЛНИТЕЛЬНЫХ РАЗДЕЛА */}
               <div ref={extraDrawerRef} className="space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {/* Кнопка 1: Базовый чекап (для врача) */}
                   <button
                     type="button"
                     aria-expanded={activeExtraDrawer === "doctor"}
@@ -1657,18 +1464,15 @@ export default function LabsTab({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-ink leading-snug whitespace-normal break-words">
-                          {isKk
-                            ? "Базалық чекап (дәрігер үшін)"
-                            : "Базовый чекап (для врача)"}
+                          {t("labs.drawerDoctorTitle")}
                         </div>
                         <div className="text-[11px] text-ink-muted tabular-nums mt-0.5">
                           {doctorPanel?.submitted_count > 0
-                            ? isKk
-                              ? `Тапсырылды: ${doctorPanel.submitted_count}/${doctorPanel.total_markers_count}`
-                              : `Сдано: ${doctorPanel.submitted_count} из ${doctorPanel.total_markers_count}`
-                            : isKk
-                            ? "Бауыр мен бүйрек"
-                            : "Печень, почки, белок"}
+                            ? t("labs.drawerDoctorCount", {
+                                submitted: doctorPanel.submitted_count,
+                                total: doctorPanel.total_markers_count,
+                              })
+                            : t("labs.drawerDoctorSub")}
                         </div>
                       </div>
                     </div>
@@ -1680,7 +1484,6 @@ export default function LabsTab({
                     />
                   </button>
 
-                  {/* Кнопка 2: Что учтено в режиме дня и Ассистенте */}
                   <button
                     type="button"
                     aria-expanded={activeExtraDrawer === "coach"}
@@ -1697,18 +1500,14 @@ export default function LabsTab({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-ink leading-snug whitespace-normal break-words">
-                          {isKk
-                            ? "Режим мен Ассистентте ескерілді"
-                            : "Учтено в режиме и Ассистенте"}
+                          {t("labs.drawerCoachTitle")}
                         </div>
                         <div className="text-[11px] text-ink-muted tabular-nums mt-0.5">
                           {coachRules.length > 0
-                            ? isKk
-                              ? `Белсенді бағдар: ${coachRules.length}`
-                              : `Активных акцентов: ${coachRules.length}`
-                            : isKk
-                            ? "Өмір салты бойынша"
-                            : "Сводка по образу жизни"}
+                            ? t("labs.drawerCoachCount", {
+                                count: coachRules.length,
+                              })
+                            : t("labs.drawerCoachSub")}
                         </div>
                       </div>
                     </div>
@@ -1720,7 +1519,6 @@ export default function LabsTab({
                     />
                   </button>
 
-                  {/* Кнопка 3: Было / Стало */}
                   <button
                     type="button"
                     aria-expanded={activeExtraDrawer === "before_after"}
@@ -1737,16 +1535,14 @@ export default function LabsTab({
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-ink leading-snug whitespace-normal break-words">
-                          {isKk ? "Болды / Қазір" : "Было / Стало"}
+                          {t("labs.drawerCompareTitle")}
                         </div>
                         <div className="text-[11px] text-ink-muted tabular-nums mt-0.5">
                           {beforeAfterList.length > 0
-                            ? isKk
-                              ? `Салыстыру: ${beforeAfterList.length} көрс.`
-                              : `В динамике: ${beforeAfterList.length} пок.`
-                            : isKk
-                            ? "Екі бланк динамикасы"
-                            : "Динамика по датам"}
+                            ? t("labs.drawerCompareCount", {
+                                count: beforeAfterList.length,
+                              })
+                            : t("labs.drawerCompareSub")}
                         </div>
                       </div>
                     </div>
@@ -1759,25 +1555,19 @@ export default function LabsTab({
                   </button>
                 </div>
 
-                {/* Раскрываемая выжимка №1: Базовый чекап (для врача) */}
                 {activeExtraDrawer === "doctor" && (
                   <div className="surface-card p-4 sm:p-5 space-y-3 animate-fade-in">
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h4 className="text-sm font-semibold text-ink">
-                            {doctorPanel?.title ||
-                              (isKk
-                                ? "Базалық чекап (дәрігер үшін)"
-                                : "Базовый чекап (для врача)")}
+                            {doctorPanel?.title || t("labs.drawerDoctorTitle")}
                           </h4>
-                          <RoleBadge role="clinical_only" isKk={isKk} compact />
+                          <RoleBadge role="clinical_only" t={t} compact />
                         </div>
                         <p className="text-xs text-ink-secondary leading-relaxed">
                           {doctorPanel?.explain ||
-                            (isKk
-                              ? "Бауыр мен бүйрек сынамалары, ақуыз және тромбоциттер тұрмыстық кеңестермен емес, дәрігермен бетпе-бет талқыланады. Барлық ауытқулар «Жалпы көрініс» бөлімінде жинақталады."
-                              : "Печёночные и почечные пробы, белковый обмен и тромбоциты оценивает врач очно. ИИ-Ассистент не корректирует их едой, а при отклонениях выносит их в «Общую картину».")}
+                            t("labs.drawerDoctorExplain")}
                         </p>
                       </div>
                       <button
@@ -1785,16 +1575,14 @@ export default function LabsTab({
                         onClick={() => setActiveExtraDrawer("")}
                         className="btn-secondary rounded-lg px-2.5 py-1 text-[11px] shrink-0"
                       >
-                        {isKk ? "Жабу" : "Скрыть"}
+                        {t("common.hide")}
                       </button>
                     </div>
 
                     {!doctorPanel || doctorPanel.submitted_count === 0 ? (
                       <div className="space-y-2.5">
                         <div className="sub-panel px-3.5 py-2.5 text-xs text-ink-muted">
-                          {isKk
-                            ? "Бұл блоктан көрсеткіштер әзірге жүктелмеген:"
-                            : "Показатели этого блока пока не загружались:"}
+                          {t("labs.drawerDoctorEmpty")}
                         </div>
                         {directoryByPanel.doctor_checkup?.markers?.length > 0 && (
                           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
@@ -1825,27 +1613,22 @@ export default function LabsTab({
                           ...(doctorPanel.deviations || []),
                           ...(doctorPanel.normals || []),
                         ].map((m) => (
-                          <MarkerResultRow key={m.code} m={m} isKk={isKk} />
+                          <MarkerResultRow key={m.code} m={m} t={t} />
                         ))}
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* Раскрываемая выжимка №2: Что учтено в режиме дня и ИИ-Ассистенте */}
                 {activeExtraDrawer === "coach" && (
                   <div className="surface-card p-4 sm:p-5 space-y-3 animate-fade-in">
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1">
                         <h4 className="text-sm font-semibold text-ink">
-                          {isKk
-                            ? "Күнделікті режим мен ЖИ-Ассистентте не ескерілді"
-                            : "Что учтено в режиме дня и ИИ-Ассистенте"}
+                          {t("labs.drawerCoachHeader")}
                         </h4>
                         <p className="text-xs text-ink-secondary leading-relaxed">
-                          {isKk
-                            ? "Тамақтану, ұйқы және демалыс бойынша ескерілетін көрсеткіштер."
-                            : "Показатели образа жизни, которые учитываются в рекомендациях Ассистента."}
+                          {t("labs.drawerCoachDesc")}
                         </p>
                       </div>
                       <button
@@ -1853,19 +1636,15 @@ export default function LabsTab({
                         onClick={() => setActiveExtraDrawer("")}
                         className="btn-secondary rounded-lg px-2.5 py-1 text-[11px] shrink-0"
                       >
-                        {isKk ? "Жабу" : "Скрыть"}
+                        {t("common.hide")}
                       </button>
                     </div>
 
                     {coachRules.length === 0 ? (
                       <div className="sub-panel px-3.5 py-2.5 text-xs text-ink-secondary leading-relaxed">
                         {hasSavedLabs
-                          ? isKk
-                            ? "Өмір салты көрсеткіштері бойынша ауытқу жоқ — ЖИ-Ассистент сіздің күн ырғағыңызға және күнделікті белгілерге сүйенеді."
-                            : "Сданные показатели образа жизни в норме — сейчас ИИ-Ассистент опирается на выбранный вами ритм дня и ежедневные отметки."
-                          : isKk
-                          ? "Бланк жүктелген соң, темір, D дәрумені, магний, глюкоза немесе липидтер бойынша тұрмыстық бағдар осында пайда болады."
-                          : "После сохранения бланка здесь появятся персональные бытовые акценты (например, по железу, витамину D, магнию, сахару или липидам)."}
+                          ? t("labs.drawerCoachEmptyWithLabs")
+                          : t("labs.drawerCoachEmptyNoLabs")}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
@@ -1911,12 +1690,8 @@ export default function LabsTab({
                                   )}
                                   <span>
                                     {addedRules[rule.code]
-                                      ? isKk
-                                        ? "Қосылды"
-                                        : "Добавлено в памятку"
-                                      : isKk
-                                      ? "Шектеуге қосу"
-                                      : "Закрепить в ограничениях"}
+                                      ? t("labs.ruleAddedBtn")
+                                      : t("labs.addRuleBtn")}
                                   </span>
                                 </button>
                               </div>
@@ -1928,24 +1703,20 @@ export default function LabsTab({
                   </div>
                 )}
 
-                {/* Раскрываемая выжимка №3: Было / Стало */}
                 {activeExtraDrawer === "before_after" && (
                   <div className="surface-card p-4 sm:p-5 space-y-3 animate-fade-in">
                     <div className="flex items-start justify-between gap-3">
                       <div className="space-y-1">
                         <h4 className="text-sm font-semibold text-ink">
-                          {isKk
-                            ? "Болды / Қазір — көрсеткіштер динамикасы"
-                            : "Было / Стало — динамика показателей"}
+                          {t("labs.drawerCompareHeader")}
                         </h4>
                         <p className="text-xs text-ink-secondary leading-relaxed">
                           {beforeAfterList.length > 0
-                            ? isKk
-                              ? `Соңғы екі тапсыру күні арасында ${beforeAfterList.length} көрсеткіштің ${improvedCount}-інде жақсару байқалады.`
-                              : `Между двумя датами сдачи улучшились или приблизились к норме ${improvedCount} из ${beforeAfterList.length} показателей.`
-                            : isKk
-                            ? "Екі түрлі күні тапсырылған бланкілерді сақтағанда, осында салыстыру пайда болады."
-                            : "После сохранения бланков за две разные даты здесь появится сравнение динамики."}
+                            ? t("labs.drawerCompareDesc", {
+                                improved: improvedCount,
+                                total: beforeAfterList.length,
+                              })
+                            : t("labs.drawerCompareEmpty")}
                         </p>
                       </div>
                       <button
@@ -1953,7 +1724,7 @@ export default function LabsTab({
                         onClick={() => setActiveExtraDrawer("")}
                         className="btn-secondary rounded-lg px-2.5 py-1 text-[11px] shrink-0"
                       >
-                        {isKk ? "Жабу" : "Скрыть"}
+                        {t("common.hide")}
                       </button>
                     </div>
 
@@ -2006,7 +1777,7 @@ export default function LabsTab({
                 )}
               </div>
 
-              {/* БЛОК 3: ТАЙМЕР КОНТРОЛЬНОЙ ПЕРЕСДАЧИ (RETEST TRACKER) */}
+              {/* RETEST TRACKER */}
               {overview?.retest_tracker?.has_items &&
                 (() => {
                   const rt = overview.retest_tracker;
@@ -2021,11 +1792,11 @@ export default function LabsTab({
                               className="text-brand shrink-0"
                             />
                             <h3 className="text-sm font-semibold text-ink">
-                              Контрольная пересдача
+                              {t("retest.title")}
                             </h3>
                             <button
                               type="button"
-                              aria-label="Почему такой срок пересдачи"
+                              aria-label={t("retest.whyAria")}
                               onClick={() =>
                                 setShowRetestCycleTip((v) => !v)
                               }
@@ -2036,10 +1807,11 @@ export default function LabsTab({
                           </div>
                           {rt.next_retest && (
                             <p className="text-xs font-medium text-brand tabular-nums">
-                              {rt.next_retest.countdown_label} · ориентир{" "}
+                              {rt.next_retest.countdown_label} ·{" "}
+                              {t("retest.targetPrefix")}{" "}
                               {rt.next_retest.target_date}
                               {rt.next_retest.source === "doctor"
-                                ? " (дата от врача)"
+                                ? ` ${t("retest.doctorDateBadge")}`
                                 : ""}
                             </p>
                           )}
@@ -2061,7 +1833,7 @@ export default function LabsTab({
                             }}
                             className="btn-secondary rounded-xl px-3 py-1.5 text-[11px] text-brand"
                           >
-                            Указать дату, назначенную врачом
+                            {t("retest.setDoctorDateBtn")}
                           </button>
                           {rt.doctor_global_date && (
                             <button
@@ -2070,7 +1842,7 @@ export default function LabsTab({
                               onClick={() => handleResetRetestDate("ALL")}
                               className="btn-secondary rounded-xl px-2.5 py-1.5 text-[11px] text-ink-muted"
                             >
-                              Сбросить
+                              {t("common.reset")}
                             </button>
                           )}
                         </div>
@@ -2088,11 +1860,12 @@ export default function LabsTab({
                           className="sub-panel p-3 flex flex-wrap items-center gap-2 animate-fade-in"
                         >
                           <label className="text-xs text-ink-secondary font-medium">
-                            Дата от врача (
-                            {editingRetestCode === "ALL"
-                              ? "для всех отклонений"
-                              : editingRetestCode}
-                            ):
+                            {t("retest.doctorDateLabel", {
+                              scope:
+                                editingRetestCode === "ALL"
+                                  ? t("retest.allScope")
+                                  : editingRetestCode,
+                            })}
                           </label>
                           <input
                             type="date"
@@ -2106,19 +1879,20 @@ export default function LabsTab({
                             disabled={savingRetest || !retestDateInput}
                             className="btn-primary rounded-lg px-3 py-1.5 text-xs disabled:opacity-50"
                           >
-                            {savingRetest ? "Сохранение…" : "Сохранить дату"}
+                            {savingRetest
+                              ? t("common.saving")
+                              : t("retest.saveDateBtn")}
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditingRetestCode("")}
                             className="btn-secondary rounded-lg px-2.5 py-1.5 text-xs"
                           >
-                            Отмена
+                            {t("common.cancel")}
                           </button>
                         </form>
                       )}
 
-                      {/* Показатели образа жизни (lifestyle) + объяснение сроков + динамика подготовки */}
                       {rt.choice_note && (
                         <p className="text-xs text-ink-secondary leading-snug">
                           {rt.choice_note}
@@ -2148,11 +1922,14 @@ export default function LabsTab({
                                       {item.countdown_label}
                                     </div>
                                     <div className="text-[10px] text-ink-muted">
-                                      Сдано {item.taken_at} → ориентир{" "}
-                                      {item.target_date}
+                                      {t("retest.takenPrefix")} {item.taken_at} →{" "}
+                                      {t("retest.targetPrefix")}{" "}
+                                      {item.target_date}{" "}
                                       {item.source === "doctor"
-                                        ? " (дата врача)"
-                                        : ` (~${item.retest_weeks} нед.)`}
+                                        ? t("retest.doctorDateBadge")
+                                        : `(~${item.retest_weeks} ${t(
+                                            "common.weeksShort"
+                                          )})`}
                                     </div>
                                   </div>
                                   <button
@@ -2163,7 +1940,7 @@ export default function LabsTab({
                                     }}
                                     className="btn-secondary rounded-lg px-2 py-1 text-[10px] shrink-0"
                                   >
-                                    Дата
+                                    {t("retest.dateBtn")}
                                   </button>
                                 </div>
 
@@ -2173,7 +1950,9 @@ export default function LabsTab({
                                     {item.retest_why_timing && (
                                       <p className="whitespace-normal break-words">
                                         <span className="font-semibold text-ink">
-                                          Почему ~{item.retest_weeks} нед.:{" "}
+                                          {t("retest.whyTimingPrefix", {
+                                            weeks: item.retest_weeks,
+                                          })}{" "}
                                         </span>
                                         {item.retest_why_timing}
                                       </p>
@@ -2181,7 +1960,7 @@ export default function LabsTab({
                                     {item.retest_why_purpose && (
                                       <p className="whitespace-normal break-words">
                                         <span className="font-semibold text-ink">
-                                          Зачем пересдавать:{" "}
+                                          {t("retest.whyPurposePrefix")}{" "}
                                         </span>
                                         {item.retest_why_purpose}
                                       </p>
@@ -2192,26 +1971,29 @@ export default function LabsTab({
                             ))}
                           </div>
 
-                          {/* Компактная динамика подготовки за период с даты анализа */}
                           {prep && prep.days_logged > 0 && (
                             <div className="rounded-xl border border-brand-border bg-brand-soft/35 p-3 space-y-1.5">
                               <div className="text-[11px] font-semibold text-brand">
-                                Динамика режима с даты анализа ({prep.since_date})
+                                {t("retest.prepTitle", {
+                                  date: prep.since_date,
+                                })}
                               </div>
                               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
                                 <div className="rounded-lg bg-app-card border border-app-line px-2.5 py-1.5">
                                   <div className="text-[10px] text-ink-muted">
-                                    Сон
+                                    {t("retest.prepSleep")}
                                   </div>
                                   <div className="font-semibold text-ink">
                                     {prep.avg_sleep_hours != null
-                                      ? `${prep.avg_sleep_hours} ч`
+                                      ? `${prep.avg_sleep_hours} ${t(
+                                          "common.hoursShort"
+                                        )}`
                                       : "—"}
                                   </div>
                                 </div>
                                 <div className="rounded-lg bg-app-card border border-app-line px-2.5 py-1.5">
                                   <div className="text-[10px] text-ink-muted">
-                                    Спокойные дни
+                                    {t("retest.prepCalmDays")}
                                   </div>
                                   <div className="font-semibold text-ink">
                                     {prep.calm_pct != null
@@ -2221,18 +2003,20 @@ export default function LabsTab({
                                 </div>
                                 <div className="rounded-lg bg-app-card border border-app-line px-2.5 py-1.5">
                                   <div className="text-[10px] text-ink-muted">
-                                    Движение
+                                    {t("retest.prepActivity")}
                                   </div>
                                   <div className="font-semibold text-ink">
-                                    {prep.active_days} / {prep.days_logged} дн.
+                                    {prep.active_days} / {prep.days_logged}{" "}
+                                    {t("common.daysShort")}
                                   </div>
                                 </div>
                                 <div className="rounded-lg bg-app-card border border-app-line px-2.5 py-1.5">
                                   <div className="text-[10px] text-ink-muted">
-                                    Питание
+                                    {t("retest.prepNutrition")}
                                   </div>
                                   <div className="font-semibold text-ink">
-                                    {prep.nutrition_days} дн.
+                                    {prep.nutrition_days}{" "}
+                                    {t("common.daysShort")}
                                   </div>
                                 </div>
                               </div>
@@ -2241,16 +2025,15 @@ export default function LabsTab({
                         </div>
                       )}
 
-                      {/* Строгая изоляция clinical_only маркеров: без бытовых планов + понятное объяснение срока */}
                       {rt.clinical_only_items?.length > 0 && (
                         <div className="pt-2 border-t border-app-line space-y-2">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-semibold text-ink">
-                              Клинические показатели (для обсуждения со специалистом)
+                              {t("retest.clinicalTitle")}
                             </span>
                             <button
                               type="button"
-                              aria-label="Почему отключены бытовые планы"
+                              aria-label={t("retest.clinicalWhyAria")}
                               onClick={() =>
                                 setShowRetestClinicalTip((v) => !v)
                               }
@@ -2289,7 +2072,7 @@ export default function LabsTab({
                                   </div>
                                   <RoleBadge
                                     role="clinical_only"
-                                    isKk={isKk}
+                                    t={t}
                                     compact
                                   />
                                 </div>
@@ -2299,7 +2082,9 @@ export default function LabsTab({
                                     {item.retest_why_timing && (
                                       <p className="whitespace-normal break-words">
                                         <span className="font-semibold text-ink">
-                                          Почему ~{item.retest_weeks} нед.:{" "}
+                                          {t("retest.whyTimingPrefix", {
+                                            weeks: item.retest_weeks,
+                                          })}{" "}
                                         </span>
                                         {item.retest_why_timing}
                                       </p>
@@ -2307,7 +2092,7 @@ export default function LabsTab({
                                     {item.retest_why_purpose && (
                                       <p className="whitespace-normal break-words">
                                         <span className="font-semibold text-ink">
-                                          Зачем пересдавать:{" "}
+                                          {t("retest.whyPurposePrefix")}{" "}
                                         </span>
                                         {item.retest_why_purpose}
                                       </p>
@@ -2327,7 +2112,7 @@ export default function LabsTab({
                   );
                 })()}
 
-              {/* БЛОК 4: ВЫЖИМКА ПО АНАЛИЗАМ (Блок 1) */}
+              {/* ВЫЖИМКА ПО АНАЛИЗАМ */}
               {overview?.labs_picture && (
                 <div className="surface-card p-4 sm:p-5 space-y-3">
                   <div className="flex items-start justify-between gap-2 flex-wrap">
@@ -2337,11 +2122,12 @@ export default function LabsTab({
                         className="text-brand shrink-0"
                       />
                       <h3 className="text-sm font-semibold text-ink">
-                        {isKk ? "Талдаулар бойынша түйін" : "Выжимка по анализам"}
+                        {t("labs.pictureTitle")}
                       </h3>
                       {overview.labs_picture.latest_date && (
                         <span className="text-[11px] text-ink-muted tabular-nums">
-                          от {overview.labs_picture.latest_date}
+                          {t("labs.pictureDatePrefix")}{" "}
+                          {overview.labs_picture.latest_date}
                         </span>
                       )}
                     </div>
@@ -2361,7 +2147,9 @@ export default function LabsTab({
                         ) : (
                           <CopyIcon size={12} />
                         )}
-                        <span>{copiedSummary ? "Скопировано" : "Скопировать"}</span>
+                        <span>
+                          {copiedSummary ? t("common.copied") : t("common.copy")}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -2443,9 +2231,7 @@ export default function LabsTab({
           >
             <BookCatalogIcon size={14} className="text-brand shrink-0" />
             <span>
-              {isKk
-                ? `Барлық ${supportedCount} көрсеткіш және клиникалық дереккөздер (18–50 жас)`
-                : `Все ${supportedCount} маркеров и клинические источники (нормы 18–50 лет)`}
+              {t("labs.bottomCatalogBtn", { count: supportedCount })}
             </span>
           </button>
         </div>

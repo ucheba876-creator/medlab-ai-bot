@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLang } from "../i18n.js";
 import { CloseIcon, InfoIcon, PlusIcon } from "./Icons.jsx";
 import {
   hapticImpact,
@@ -7,40 +8,18 @@ import {
   hapticSelection,
 } from "../lib/telegram.js";
 
-const SLEEP_CHIP_OPTIONS = [
-  { code: "ok", label: "Всё было нормально" },
-  { code: "hard_to_fall_asleep", label: "Долго засыпал" },
-  { code: "night_waking", label: "Просыпался ночью" },
-  { code: "late_bedtime", label: "Поздний отбой" },
-  { code: "noise_environment", label: "Мешала обстановка / шум" },
+const SLEEP_CHIP_CODES = [
+  "ok",
+  "hard_to_fall_asleep",
+  "night_waking",
+  "late_bedtime",
+  "noise_environment",
 ];
 
-const HYDRATION_OPTIONS = [
-  { code: "under_1l", label: "До 1 л" },
-  { code: "1_2l", label: "1–2 л" },
-  { code: "2_3l", label: "2–3 л" },
-  { code: "3l_plus", label: "3+ л" },
-];
-
-const ACTIVITY_OPTIONS = [
-  { code: "minimal", label: "Минимум движения", guide: "в основном сидя" },
-  { code: "short_walk", label: "Короткая прогулка", guide: "15–25 мин пешком" },
-  { code: "active_day", label: "Активный день", guide: "много ходьбы, 7 000+" },
-  { code: "workout", label: "Тренировка", guide: "спорт, зал, бег" },
-];
-
-const INTENSITY_OPTIONS = [
-  { code: "light", label: "Лёгкая" },
-  { code: "moderate", label: "Средняя" },
-  { code: "high", label: "Высокая" },
-];
-
-const STRESS_OPTIONS = [
-  { code: "calm", label: "Спокойно" },
-  { code: "tension", label: "Умеренное напряжение" },
-  { code: "high_stress", label: "Высокий стресс" },
-  { code: "exhaustion", label: "Истощение" },
-];
+const HYDRATION_CODES = ["under_1l", "1_2l", "2_3l", "3l_plus"];
+const ACTIVITY_CODES = ["minimal", "short_walk", "active_day", "workout"];
+const INTENSITY_CODES = ["light", "moderate", "high"];
+const STRESS_CODES = ["calm", "tension", "high_stress", "exhaustion"];
 
 export default function CheckinModals({
   sphere,
@@ -54,6 +33,7 @@ export default function CheckinModals({
   onSaveNutrition,
   onSaveActivity,
 }) {
+  const { t, formatDecimal } = useLang();
   // Сон: ползунок длительности (шаг 0.5 ч) + 5 быстрых кнопок-чипов
   const [sleepHours, setSleepHours] = useState(7.5);
   const [sleepTags, setSleepTags] = useState(["ok"]);
@@ -167,10 +147,10 @@ export default function CheckinModals({
 
   const sleepZoneHint =
     sleepHours < 5
-      ? { label: "Критический недосып (< 5 ч)", cls: "text-red-600 dark:text-red-400" }
+      ? { label: t("modal.sleepZoneCritical"), cls: "text-red-600 dark:text-red-400" }
       : sleepHours < 7
-      ? { label: "Недосып (5–6,5 ч)", cls: "text-amber-700 dark:text-amber-300" }
-      : { label: "Норма (7+ ч)", cls: "text-brand" };
+      ? { label: t("modal.sleepZoneDeficit"), cls: "text-amber-700 dark:text-amber-300" }
+      : { label: t("modal.sleepZoneNormal"), cls: "text-brand" };
 
   const modalNode = (
     <div
@@ -185,17 +165,17 @@ export default function CheckinModals({
       >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-ink">
-            {sphere === "sleep" && "Как спалось?"}
-            {sphere === "nutrition" && "Питание и жидкость"}
-            {sphere === "activity" && "Движение"}
-            {sphere === "stress" && "Стресс"}
+            {sphere === "sleep" && t("modal.sleepTitle")}
+            {sphere === "nutrition" && t("modal.nutritionTitle")}
+            {sphere === "activity" && t("modal.activityTitle")}
+            {sphere === "stress" && t("modal.stressTitle")}
           </h3>
           <button
             type="button"
             onClick={onClose}
             className="btn-secondary rounded-lg px-3 py-1.5 text-xs"
           >
-            Закрыть
+            {t("common.close")}
           </button>
         </div>
 
@@ -205,13 +185,13 @@ export default function CheckinModals({
             <div className="sub-panel p-4 space-y-3">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-xs font-medium text-ink-secondary">
-                  Длительность сна
+                  {t("modal.sleepDuration")}
                 </span>
                 <div className="text-right">
                   <span className="text-2xl font-bold text-brand tabular-nums">
-                    {String(sleepHours).replace(".", ",")}{" "}
+                    {formatDecimal(sleepHours)}{" "}
                     <span className="text-sm font-medium text-ink-secondary">
-                      ч
+                      {t("common.hoursShort")}
                     </span>
                   </span>
                 </div>
@@ -222,7 +202,7 @@ export default function CheckinModals({
                 min={3}
                 max={12}
                 step={0.5}
-                aria-label="Длительность сна в часах"
+                aria-label={t("modal.sleepDurationAria")}
                 value={Math.max(3, Math.min(12, sleepHours))}
                 onChange={(e) => {
                   hapticSelection();
@@ -232,28 +212,32 @@ export default function CheckinModals({
               />
 
               <div className="flex items-center justify-between text-[11px] tabular-nums">
-                <span className="text-ink-muted">3 ч</span>
+                <span className="text-ink-muted">
+                  3 {t("common.hoursShort")}
+                </span>
                 <span className={`font-medium ${sleepZoneHint.cls}`}>
                   {sleepZoneHint.label}
                 </span>
-                <span className="text-ink-muted">12 ч</span>
+                <span className="text-ink-muted">
+                  12 {t("common.hoursShort")}
+                </span>
               </div>
             </div>
 
             <div className="space-y-2">
               <span className="text-xs font-medium text-ink-secondary block">
-                Особенности сна (можно выбрать несколько)
+                {t("modal.sleepFeatures")}
               </span>
               <div className="flex flex-wrap gap-2">
-                {SLEEP_CHIP_OPTIONS.map((opt) => {
-                  const active = sleepTags.includes(opt.code);
-                  const isOk = opt.code === "ok";
+                {SLEEP_CHIP_CODES.map((code) => {
+                  const active = sleepTags.includes(code);
+                  const isOk = code === "ok";
                   return (
                     <button
-                      key={opt.code}
+                      key={code}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => handleToggleSleepTag(opt.code)}
+                      onClick={() => handleToggleSleepTag(code)}
                       className={`tactile-btn rounded-xl px-3 py-2 text-xs font-semibold border text-left ${
                         active
                           ? isOk
@@ -262,7 +246,7 @@ export default function CheckinModals({
                           : "bg-app-subtle border-app-line text-ink-secondary hover:border-app-strong"
                       }`}
                     >
-                      {opt.label}
+                      {t(`modal.sleepChip.${code}`)}
                     </button>
                   );
                 })}
@@ -281,18 +265,20 @@ export default function CheckinModals({
               }}
               className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
             >
-              {busy ? "Сохранение…" : "Сохранить"}
+              {busy ? t("common.saving") : t("common.save")}
             </button>
           </div>
         )}
 
-        {/* 2. ПИТАНИЕ И ЖИДКОСТЬ: несколько приёмов пищи + уведомление о нераспознанных записях */}
+        {/* 2. ПИТАНИЕ И ЖИДКОСТЬ */}
         {sphere === "nutrition" && (
           <div className="space-y-4">
             {mealEntries.length > 0 && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-ink-muted">
-                  <span>Записано за сегодня ({mealEntries.length}):</span>
+                  <span>
+                    {t("modal.mealsLoggedToday", { count: mealEntries.length })}
+                  </span>
                 </div>
                 <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
                   {mealEntries.map((entry, idx) => (
@@ -305,7 +291,7 @@ export default function CheckinModals({
                       </span>
                       <button
                         type="button"
-                        aria-label="Удалить запись"
+                        aria-label={t("modal.removeEntryAria")}
                         onClick={() => handleRemoveMealEntry(idx)}
                         className="tactile-btn rounded-lg p-1 text-ink-muted hover:text-rose-500 shrink-0"
                       >
@@ -319,7 +305,7 @@ export default function CheckinModals({
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-ink-secondary block">
-                Добавить приём пищи
+                {t("modal.addMealLabel")}
               </label>
               <div className="flex items-center gap-1.5">
                 <input
@@ -333,7 +319,7 @@ export default function CheckinModals({
                       handleAddMealEntry();
                     }
                   }}
-                  placeholder="Например: овсянка с бананом или чечевичный суп"
+                  placeholder={t("modal.addMealPlaceholder")}
                   className="input-field flex-1 min-w-0 px-3 py-2 text-xs"
                 />
                 <button
@@ -343,7 +329,7 @@ export default function CheckinModals({
                   className="btn-secondary inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs text-brand disabled:opacity-40 shrink-0"
                 >
                   <PlusIcon size={13} />
-                  <span>Добавить</span>
+                  <span>{t("common.add")}</span>
                 </button>
               </div>
 
@@ -354,8 +340,9 @@ export default function CheckinModals({
                     className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
                   />
                   <span className="whitespace-normal break-words">
-                    Не удалось распознать: «{activeUnrecognized.join("», «")}» —
-                    уточните название, иначе это не учтётся в статистике.
+                    {t("modal.unrecognizedAlert", {
+                      items: activeUnrecognized.join("», «"),
+                    })}
                   </span>
                 </div>
               )}
@@ -364,7 +351,7 @@ export default function CheckinModals({
             {historyItems.length > 0 && (
               <div className="space-y-1.5">
                 <span className="text-[11px] text-ink-muted block">
-                  Недавние записи (добавить в 1 нажатие):
+                  {t("modal.recentMeals")}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {historyItems.map((entry, idx) => (
@@ -384,23 +371,23 @@ export default function CheckinModals({
             <div className="sub-panel p-3.5 space-y-2">
               <div className="space-y-0.5">
                 <div className="text-xs font-semibold text-ink">
-                  Объём жидкости за день
+                  {t("modal.fluidTitle")}
                 </div>
                 <div className="text-[11px] text-ink-muted">
-                  вода, чай, супы — без газировки
+                  {t("modal.fluidSubtitle")}
                 </div>
               </div>
 
               <div className="grid grid-cols-4 gap-1.5">
-                {HYDRATION_OPTIONS.map((opt) => {
-                  const active = hydrationLevel === opt.code;
+                {HYDRATION_CODES.map((code) => {
+                  const active = hydrationLevel === code;
                   return (
                     <button
-                      key={opt.code}
+                      key={code}
                       type="button"
                       onClick={() => {
                         hapticSelection();
-                        setHydrationLevel(opt.code);
+                        setHydrationLevel(code);
                       }}
                       className={`tactile-btn rounded-xl py-2 px-1.5 text-xs font-semibold tabular-nums border ${
                         active
@@ -408,7 +395,7 @@ export default function CheckinModals({
                           : "bg-app-card text-ink-secondary border-app-line hover:border-app-strong"
                       }`}
                     >
-                      {opt.label}
+                      {t(`modal.hyd.${code}`)}
                     </button>
                   );
                 })}
@@ -435,28 +422,28 @@ export default function CheckinModals({
               }}
               className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
             >
-              {busy ? "Сохранение…" : "Сохранить"}
+              {busy ? t("common.saving") : t("common.save")}
             </button>
           </div>
         )}
 
-        {/* 3. ДВИЖЕНИЕ: 4 кнопки с ориентирами + блок тренировки с 3 кнопками интенсивности */}
+        {/* 3. ДВИЖЕНИЕ */}
         {sphere === "activity" && (
           <div className="space-y-4">
             <div className="space-y-1.5">
               <span className="text-xs font-medium text-ink-secondary block">
-                Уровень движения за сегодня
+                {t("modal.actLevelTitle")}
               </span>
               <div className="grid grid-cols-2 gap-2">
-                {ACTIVITY_OPTIONS.map((opt) => {
-                  const active = activityLevel === opt.code;
+                {ACTIVITY_CODES.map((code) => {
+                  const active = activityLevel === code;
                   return (
                     <button
-                      key={opt.code}
+                      key={code}
                       type="button"
                       onClick={() => {
                         hapticSelection();
-                        setActivityLevel(opt.code);
+                        setActivityLevel(code);
                       }}
                       className={`tactile-btn rounded-xl p-3 text-left border space-y-0.5 ${
                         active
@@ -465,10 +452,10 @@ export default function CheckinModals({
                       }`}
                     >
                       <div className="text-xs font-semibold text-ink leading-snug">
-                        {opt.label}
+                        {t(`modal.act.${code}.label`)}
                       </div>
                       <div className="text-[10px] text-ink-muted leading-snug">
-                        {opt.guide}
+                        {t(`modal.act.${code}.guide`)}
                       </div>
                     </button>
                   );
@@ -480,32 +467,32 @@ export default function CheckinModals({
               <div className="sub-panel p-3.5 space-y-3 animate-fade-in">
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-ink block">
-                    Что делали на тренировке?
+                    {t("modal.workoutQuestion")}
                   </label>
                   <input
                     type="text"
                     maxLength={400}
                     value={activityNote}
                     onChange={(e) => setActivityNote(e.target.value)}
-                    placeholder="Например: футбол, силовая в зале, пробежка, бассейн"
+                    placeholder={t("modal.workoutPlaceholder")}
                     className="input-field w-full px-3 py-2 text-xs bg-app-card"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <span className="text-[11px] font-medium text-ink-secondary block">
-                    Интенсивность нагрузки
+                    {t("modal.intensityTitle")}
                   </span>
                   <div className="grid grid-cols-3 gap-1.5">
-                    {INTENSITY_OPTIONS.map((item) => {
-                      const active = activityIntensity === item.code;
+                    {INTENSITY_CODES.map((code) => {
+                      const active = activityIntensity === code;
                       return (
                         <button
-                          key={item.code}
+                          key={code}
                           type="button"
                           onClick={() => {
                             hapticSelection();
-                            setActivityIntensity(item.code);
+                            setActivityIntensity(code);
                           }}
                           className={`tactile-btn rounded-xl py-2 px-2 text-xs font-semibold border ${
                             active
@@ -513,7 +500,7 @@ export default function CheckinModals({
                               : "bg-app-card text-ink-secondary border-app-line hover:border-app-strong"
                           }`}
                         >
-                          {item.label}
+                          {t(`modal.int.${code}`)}
                         </button>
                       );
                     })}
@@ -523,14 +510,14 @@ export default function CheckinModals({
             ) : (
               <div className="space-y-1.5">
                 <label className="text-xs text-ink-muted block">
-                  Заметка (необязательно)
+                  {t("modal.noteOptional")}
                 </label>
                 <input
                   type="text"
                   maxLength={400}
                   value={activityNote}
                   onChange={(e) => setActivityNote(e.target.value)}
-                  placeholder="Например: прогулка в парке, разминка для спины"
+                  placeholder={t("modal.actNotePlaceholder")}
                   className="input-field w-full px-3 py-2 text-xs"
                 />
               </div>
@@ -538,7 +525,7 @@ export default function CheckinModals({
 
             <div className="flex items-center justify-between gap-3 pt-1 border-t border-app-line">
               <label className="text-[11px] text-ink-muted">
-                Шаги за день (необязательно):
+                {t("modal.stepsLabel")}
               </label>
               <input
                 type="number"
@@ -546,7 +533,7 @@ export default function CheckinModals({
                 min={0}
                 max={100000}
                 step={500}
-                placeholder="Напр. 8500"
+                placeholder={t("modal.stepsPlaceholder")}
                 value={activitySteps}
                 onChange={(e) => setActivitySteps(e.target.value)}
                 className="input-field w-28 px-2.5 py-1.5 text-xs text-right tabular-nums"
@@ -571,28 +558,28 @@ export default function CheckinModals({
               }}
               className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
             >
-              {busy ? "Сохранение…" : "Сохранить"}
+              {busy ? t("common.saving") : t("common.save")}
             </button>
           </div>
         )}
 
-        {/* 4. СТРЕСС: 4 кнопки + необязательная заметка */}
+        {/* 4. СТРЕСС */}
         {sphere === "stress" && (
           <div className="space-y-4">
             <div className="space-y-1.5">
               <span className="text-xs font-medium text-ink-secondary block">
-                Состояние за сегодня
+                {t("modal.stressStateTitle")}
               </span>
               <div className="grid grid-cols-2 gap-2">
-                {STRESS_OPTIONS.map((opt) => {
-                  const active = stressState === opt.code;
+                {STRESS_CODES.map((code) => {
+                  const active = stressState === code;
                   return (
                     <button
-                      key={opt.code}
+                      key={code}
                       type="button"
                       onClick={() => {
                         hapticSelection();
-                        setStressState(opt.code);
+                        setStressState(code);
                       }}
                       className={`tactile-btn rounded-xl p-3 text-left text-xs font-semibold border ${
                         active
@@ -600,7 +587,7 @@ export default function CheckinModals({
                           : "bg-app-subtle border-app-line text-ink-secondary hover:border-app-strong"
                       }`}
                     >
-                      {opt.label}
+                      {t(`modal.stress.${code}`)}
                     </button>
                   );
                 })}
@@ -609,14 +596,14 @@ export default function CheckinModals({
 
             <div className="space-y-1.5">
               <label className="text-xs text-ink-muted block">
-                Из-за чего? (необязательно)
+                {t("modal.stressReasonLabel")}
               </label>
               <textarea
                 rows={2}
                 maxLength={400}
                 value={stressNote}
                 onChange={(e) => setStressNote(e.target.value)}
-                placeholder="Например: учёба, работа, дедлайн, ссоры, недосып"
+                placeholder={t("modal.stressReasonPlaceholder")}
                 className="input-field w-full px-3 py-2 text-xs leading-relaxed resize-none"
               />
             </div>
@@ -633,7 +620,7 @@ export default function CheckinModals({
               }}
               className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
             >
-              {busy ? "Сохранение…" : "Сохранить"}
+              {busy ? t("common.saving") : t("common.save")}
             </button>
           </div>
         )}

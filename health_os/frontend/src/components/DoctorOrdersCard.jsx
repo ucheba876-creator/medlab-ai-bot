@@ -1,24 +1,14 @@
 import React, { useState } from "react";
+import { useLang } from "../i18n.js";
 import { api } from "../lib/api.js";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact, hapticNotify } from "../lib/telegram.js";
 import { CheckIcon, ClipboardMedIcon, LockMiniIcon, PlusIcon } from "./Icons.jsx";
 
-const INTERVAL_PRESETS = [
-  { days: 1, label: "Каждый день" },
-  { days: 2, label: "Через день" },
-  { days: 7, label: "Раз в неделю" },
-];
-
-function formatIntervalLabel(days) {
-  const n = Number(days) || 1;
-  if (n === 1) return "Каждый день";
-  if (n === 2) return "Через день";
-  if (n === 7) return "Раз в неделю";
-  return `Каждые ${n} дн.`;
-}
+const INTERVAL_PRESET_DAYS = [1, 2, 7];
 
 export default function DoctorOrdersCard({ ordersData, onRefresh }) {
+  const { t, formatIntervalLabel } = useLang();
   const [showAdd, setShowAdd] = useState(false);
   const [kind, setKind] = useState("regular");
   const [title, setTitle] = useState("");
@@ -109,11 +99,9 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
         <div className="min-w-0 space-y-0.5">
           <div className="flex items-center gap-2">
             <ClipboardMedIcon size={16} className="text-brand shrink-0" />
-            <h2 className="text-sm font-semibold text-ink">Назначения врача</h2>
+            <h2 className="text-sm font-semibold text-ink">{t("orders.title")}</h2>
           </div>
-          <p className="text-xs text-ink-muted">
-            Ограничения и личные напоминания по расписанию
-          </p>
+          <p className="text-xs text-ink-muted">{t("orders.subtitle")}</p>
         </div>
         <button
           type="button"
@@ -124,7 +112,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
           className="btn-secondary inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-brand shrink-0"
         >
           {!showAdd && <PlusIcon size={13} />}
-          <span>{showAdd ? "Закрыть" : "Добавить"}</span>
+          <span>{showAdd ? t("common.close") : t("common.add")}</span>
         </button>
       </div>
 
@@ -149,7 +137,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
                   : "bg-app-card/50 border-app-line text-ink-secondary"
               }`}
             >
-              Напоминание
+              {t("orders.kindRegular")}
             </button>
             <button
               type="button"
@@ -160,7 +148,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
                   : "bg-app-card/50 border-app-line text-ink-secondary"
               }`}
             >
-              Ограничение
+              {t("orders.kindRestriction")}
             </button>
           </div>
 
@@ -169,8 +157,8 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
             required
             placeholder={
               kind === "regular"
-                ? "Например: Разминка грудного отдела 10 мин"
-                : "Например: Ограничить добавленный сахар / алкоголь вечером"
+                ? t("orders.placeholderRegular")
+                : t("orders.placeholderRestriction")
             }
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -180,22 +168,24 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
           {kind === "regular" ? (
             <div className="space-y-2.5">
               <div className="space-y-1.5">
-                <div className="text-[11px] text-ink-muted">Периодичность:</div>
+                <div className="text-[11px] text-ink-muted">
+                  {t("orders.frequency")}
+                </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {INTERVAL_PRESETS.map((p) => {
-                    const active = Number(intervalDays) === p.days;
+                  {INTERVAL_PRESET_DAYS.map((days) => {
+                    const active = Number(intervalDays) === days;
                     return (
                       <button
-                        key={p.days}
+                        key={days}
                         type="button"
-                        onClick={() => setIntervalDays(p.days)}
+                        onClick={() => setIntervalDays(days)}
                         className={`tactile-btn rounded-lg px-2.5 py-1 text-[11px] font-medium border ${
                           active
                             ? "bg-brand-soft border-brand text-brand"
                             : "bg-app-card border-app-line text-ink-secondary"
                         }`}
                       >
-                        {p.label}
+                        {formatIntervalLabel(days)}
                       </button>
                     );
                   })}
@@ -205,7 +195,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <label className="space-y-1">
                   <span className="text-[11px] text-ink-muted block">
-                    Своё число дней:
+                    {t("orders.customDays")}
                   </span>
                   <input
                     type="number"
@@ -218,7 +208,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
                 </label>
                 <label className="space-y-1">
                   <span className="text-[11px] text-ink-muted block">
-                    Время (локальное):
+                    {t("orders.localTime")}
                   </span>
                   <input
                     type="time"
@@ -230,7 +220,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
               </div>
 
               <label className="flex items-center justify-between gap-2 text-xs text-ink-secondary pt-0.5 cursor-pointer select-none">
-                <span>Напоминать в Telegram</span>
+                <span>{t("orders.remindTelegram")}</span>
                 <button
                   type="button"
                   role="switch"
@@ -252,15 +242,12 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
 
               <p className="text-[10px] text-ink-muted flex items-center gap-1 leading-snug">
                 <LockMiniIcon size={11} className="shrink-0" />
-                <span>
-                  Работает строго как личная напоминалка и не передаётся в
-                  ИИ-Ассистент.
-                </span>
+                <span>{t("orders.privateNote")}</span>
               </p>
             </div>
           ) : (
             <p className="text-[10px] text-ink-muted leading-snug">
-              Учитывается ИИ-Ассистентом в рекомендациях по питанию и режиму.
+              {t("orders.restrictionNote")}
             </p>
           )}
 
@@ -269,19 +256,19 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
             disabled={busy}
             className="btn-primary w-full rounded-xl py-2 text-xs"
           >
-            Сохранить
+            {t("common.save")}
           </button>
         </form>
       )}
 
-      {/* Блок 1: Памятка по ограничениям (передаётся в ИИ-Ассистент) */}
+      {/* Блок 1: Памятка по ограничениям */}
       <div className="space-y-1.5">
         <div className="space-y-0.5">
           <div className="text-[11px] font-semibold text-ink">
-            Памятка по ограничениям
+            {t("orders.restrictionsTitle")}
           </div>
           <p className="text-[10px] text-ink-muted leading-snug">
-            Учитывается ИИ-Ассистентом в рекомендациях по питанию и режиму
+            {t("orders.restrictionsSubtitle")}
           </p>
         </div>
 
@@ -297,7 +284,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
                 </span>
                 <button
                   type="button"
-                  aria-label="Удалить ограничение"
+                  aria-label={t("orders.removeRestrictionAria")}
                   disabled={busy}
                   onClick={() => handleDelete(item.id)}
                   className="tactile-btn rounded-md p-1 text-ink-muted hover:text-rose-500 shrink-0"
@@ -319,26 +306,25 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
           </div>
         ) : (
           <p className="text-[11px] text-ink-muted">
-            Ограничений пока не добавлено.
+            {t("orders.noRestrictions")}
           </p>
         )}
       </div>
 
-      {/* Блок 2: Личные назначения / напоминания (НЕ передаются в ИИ-Ассистент) */}
+      {/* Блок 2: Личные назначения / напоминания */}
       <div className="space-y-2 pt-3 border-t border-app-line">
         <div className="space-y-0.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-ink">
-              Список назначений и напоминаний
+              {t("orders.regularListTitle")}
             </span>
             <span className="inline-flex items-center gap-1 text-[10px] text-ink-muted">
               <LockMiniIcon size={10} />
-              <span>Личное</span>
+              <span>{t("orders.privateBadge")}</span>
             </span>
           </div>
           <p className="text-[10px] text-ink-muted leading-snug">
-            Личная напоминалка (в т.ч. в Telegram) · не передаётся в промпт
-            ИИ-Ассистента
+            {t("orders.regularListSubtitle")}
           </p>
         </div>
 
@@ -355,19 +341,18 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
                       </div>
                       <div className="text-[11px] text-ink-muted tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                         <span>
-                          {item.interval_label ||
-                            formatIntervalLabel(item.interval_days)}
+                          {formatIntervalLabel(item.interval_days)}
                         </span>
                         <span>·</span>
                         <span>{item.remind_time || "09:00"}</span>
                         <span>·</span>
                         {item.is_due ? (
                           <span className="text-amber-700 dark:text-amber-400 font-medium">
-                            Пора выполнить
+                            {t("orders.dueNow")}
                           </span>
                         ) : (
                           <span className="text-brand font-medium">
-                            Выполнено
+                            {t("orders.done")}
                           </span>
                         )}
                       </div>
@@ -375,7 +360,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
 
                     <button
                       type="button"
-                      aria-label="Удалить напоминание"
+                      aria-label={t("orders.removeOrderAria")}
                       disabled={busy}
                       onClick={() => handleDelete(item.id)}
                       className="tactile-btn rounded-md p-1 text-ink-muted hover:text-rose-500 shrink-0"
@@ -417,7 +402,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
                         />
                       </span>
                       <span className={tgOn ? "text-ink font-medium" : "text-ink-muted"}>
-                        {tgOn ? "Напоминание вкл." : "Напоминание выкл."}
+                        {tgOn ? t("orders.reminderOn") : t("orders.reminderOff")}
                       </span>
                     </button>
 
@@ -428,7 +413,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
                       className="btn-secondary inline-flex items-center justify-center gap-1 rounded-lg py-1 px-2.5 text-[11px]"
                     >
                       <CheckIcon size={12} />
-                      <span>Отметить</span>
+                      <span>{t("orders.markDone")}</span>
                     </button>
                   </div>
                 </div>
@@ -436,18 +421,14 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
             })}
           </div>
         ) : (
-          <p className="text-[11px] text-ink-muted">
-            Напоминаний пока нет. Нажмите «Добавить», чтобы задать расписание.
-          </p>
+          <p className="text-[11px] text-ink-muted">{t("orders.noRegular")}</p>
         )}
       </div>
 
       <p className="text-[11px] text-ink-muted leading-snug">
-        {cleanUiText(
-          ordersData?.disclaimer ||
-            "Приложение не назначает лечение и не заменяет консультацию врача.",
-          { preserveNewlines: false }
-        )}
+        {cleanUiText(ordersData?.disclaimer || t("orders.fallbackDisclaimer"), {
+          preserveNewlines: false,
+        })}
       </p>
     </section>
   );

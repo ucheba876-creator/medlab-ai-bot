@@ -19,11 +19,11 @@ from app.services.checkin_nlp_service import (
     merge_sphere_nlp_flags,
     normalize_sleep_tags,
 )
+from app.services.clinical_markers import normalize_lang
 from app.services.health_logic import (
     ACTIVITY_INTENSITIES,
     ACTIVITY_LEVELS,
     ACTIVITY_LIBRARY,
-    AGE_RANGE_ERROR_RU,
     ALLOWED_MEAL_TAGS,
     HYDRATION_LEVELS,
     STRESS_STATES,
@@ -31,6 +31,7 @@ from app.services.health_logic import (
     calc_sleep_hours,
     compute_bmi,
     compute_bmi_note,
+    get_age_range_error,
     is_valid_adult_age,
     local_today,
     normalize_daily_rhythm,
@@ -109,7 +110,8 @@ class TimezoneUpdateRequest(BaseModel):
 
 class ProfileSettingsUpdateRequest(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=64)
-    lang: str | None = Field(default=None, pattern="^(ru|kk)$")
+    lang: str | None = Field(default=None, pattern="^(kk|ru|en)$")
+    language: str | None = Field(default=None, pattern="^(kk|ru|en)$")
     gender: str | None = Field(default=None, pattern="^(f|m)$")
     age: int | None = Field(default=None)
     height_cm: float | None = Field(default=None)
@@ -161,33 +163,41 @@ async def update_timezone(
     return await build_dashboard_state(db, user)
 
 
+@router.patch("/me")
 @router.patch("/me/profile")
 async def update_profile_settings(
     payload: ProfileSettingsUpdateRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    new_lang = payload.language or payload.lang
+    effective_lang = normalize_lang(new_lang or user.lang)
+    if new_lang is not None:
+        user.lang = effective_lang
     if payload.first_name is not None:
         cleaned_name = payload.first_name.strip()
         if not cleaned_name:
-            raise HTTPException(status_code=400, detail="Имя профиля не может быть пустым.")
+            msg = {
+                "kk": "Профиль аты бос болмауы тиіс.",
+                "ru": "Имя профиля не может быть пустым.",
+                "en": "Profile name cannot be empty.",
+            }[effective_lang]
+            raise HTTPException(status_code=400, detail=msg)
         user.first_name = cleaned_name
-    if payload.lang is not None:
-        user.lang = payload.lang
     if payload.gender is not None:
         user.gender = payload.gender
     if payload.age is not None:
         if not is_valid_adult_age(payload.age):
-            raise HTTPException(status_code=422, detail=AGE_RANGE_ERROR_RU)
+            raise HTTPException(status_code=422, detail=get_age_range_error(effective_lang))
         user.age = int(payload.age)
     if "height_cm" in payload.model_fields_set:
         try:
-            user.height_cm = normalize_height_cm(payload.height_cm)
+            user.height_cm = normalize_height_cm(payload.height_cm, effective_lang)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     if "weight_kg" in payload.model_fields_set:
         try:
-            user.weight_kg = normalize_weight_kg(payload.weight_kg)
+            user.weight_kg = normalize_weight_kg(payload.weight_kg, effective_lang)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     if payload.daily_rhythm is not None:
@@ -199,19 +209,21 @@ async def update_profile_settings(
     await db.commit()
     await db.refresh(user)
     bmi = compute_bmi(user.height_cm, user.weight_kg)
+    lk = normalize_lang(user.lang)
     return {
         "user_id": user.id,
         "telegram_id": user.telegram_id,
         "auth_source": user.auth_source,
         "first_name": user.first_name,
         "username": user.username,
-        "lang": user.lang,
+        "lang": lk,
+        "language": lk,
         "gender": user.gender,
         "age": user.age,
         "height_cm": user.height_cm,
         "weight_kg": user.weight_kg,
         "bmi": bmi,
-        "bmi_note": compute_bmi_note(bmi, user.lang),
+        "bmi_note": compute_bmi_note(bmi, lk),
         "daily_rhythm": normalize_daily_rhythm(user.daily_rhythm),
         "allergies": user.allergies,
         "timezone": user.timezone,

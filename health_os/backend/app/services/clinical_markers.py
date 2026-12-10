@@ -129,6 +129,33 @@ KNOW_RU = (
 
 KNOW_KK = KNOW_RU.replace("лекарства, БАД,", "дәрі-дәрмектер, ББҚ (биологиялық белсенді қоспалар),")
 
+KNOW_EN = (
+    "Relevant medical specialists:\n"
+    "- HGB, RBC, MCV, FERRITIN, IRON, VITB12, FOLATE — hematologist or primary care physician (for heavy periods, also gynecologist; high ferritin — gastroenterologist/hepatologist).\n"
+    "- WBC, ESR, CRP, ZN — primary care physician (persistent WBC changes — hematologist; joint pain — rheumatologist).\n"
+    "- PLT — hematologist (spontaneous bruising or bleeding requires prompt medical evaluation).\n"
+    "- GLU, HBA1C, INS, VITD, MG, CORT, TSH, FT4, FT3 — endocrinologist or primary care physician.\n"
+    "- ALT, AST, TBIL, DBIL — gastroenterologist or hepatologist.\n"
+    "- CREAT, UREA, K, NA — nephrologist or primary care physician; TP, ALB, CK — primary care physician.\n"
+    "- CHOL, LDL, HDL, TG, UA — primary care physician or cardiologist (high uric acid with joint pain — rheumatologist).\n\n"
+    "Clinical relationships & physiology (explain calmly in plain language):\n"
+    "1) Low HGB + FERRITIN / IRON + low MCV indicate depleted iron stores; ferritin drops before hemoglobin, and iron dosing is determined by a physician.\n"
+    "2) Low HGB / RBC + high MCV + low VITB12 or FOLATE point toward B12 or folate deficiency.\n"
+    "3) Low VITD and MG with elevated morning CORT often accompany chronic short sleep and sustained workload.\n"
+    "4) Elevated ALT + AST + TBIL indicate liver cell or bile flow workload (medications, supplements, fatty liver).\n"
+    "5) Elevated WBC + ESR + CRP reflect an inflammatory response (CRP responds faster than ESR).\n"
+    "6) Elevated GLU + HBA1C + INS reflect glucose metabolism and insulin sensitivity (evaluated strictly fasting).\n"
+    "7) Shifts in TSH + FT4 / FT3 reflect the thyroid axis and are interpreted together by a physician.\n"
+    "8) Elevated CHOL + LDL + TG (especially with low HDL) and high UA reflect lipid and purine metabolism.\n"
+    "9) Elevated CK often follows intense training 1–3 days before testing; K and NA reflect fluid-electrolyte balance.\n\n"
+    "Approved sources (NEVER fabricate deep URLs, page numbers, or non-existent orders):\n"
+    "- Clinical Diagnosis & Treatment Protocols of the Ministry of Health of Kazakhstan (text reference only)\n"
+    "- NIH MedlinePlus Laboratory Tests: medlineplus.gov/lab-tests\n"
+    "- World Health Organization (WHO): who.int\n"
+    "- Tietz Fundamentals of Clinical Chemistry / Henry's Clinical Diagnosis\n"
+    "- Specialty guidelines: Endocrine Society, ACG, ESC/EAS."
+)
+
 SRC_FALLBACK = (
     "• Физиология маркеров и референсы: Tietz Fundamentals of Clinical Chemistry / Henry's Clinical Diagnosis\n"
     "• Справочник лабораторных тестов: NIH MedlinePlus (medlineplus.gov/lab-tests)\n"
@@ -141,13 +168,20 @@ SRC_FALLBACK_KK = (
     "• Клиникалық ұсынымдар: ҚР Денсаулық сақтау министрлігінің клиникалық хаттамалары және ДДҰ (who.int)"
 )
 
+SRC_FALLBACK_EN = (
+    "• Marker physiology & reference ranges: Tietz Fundamentals of Clinical Chemistry / Henry's Clinical Diagnosis\n"
+    "• Laboratory test guide: NIH MedlinePlus (medlineplus.gov/lab-tests)\n"
+    "• Clinical guidance: Ministry of Health of Kazakhstan clinical protocols & WHO (who.int)"
+)
+
 
 def normalize_gender(g: str | None) -> str:
     return "m" if str(g or "f").strip().lower() == "m" else "f"
 
 
 def normalize_lang(lang: str | None) -> str:
-    return "kk" if str(lang or "ru").strip().lower() == "kk" else "ru"
+    code = str(lang or "kk").strip().lower()[:2]
+    return code if code in ("kk", "ru", "en") else "kk"
 
 
 def fmt_val(v: float | int) -> str:
@@ -162,9 +196,15 @@ def marker_status_code(code: str, g: str, v: float) -> str:
     return "yellow" if ylo <= v <= yhi else "red"
 
 
-def marker_status(code: str, g: str, v: float) -> str:
+def marker_status(code: str, g: str, v: float, lang: str = "kk") -> str:
     sc = marker_status_code(code, g, v)
-    return "В норме" if sc == "green" else ("Погранично" if sc == "yellow" else "Отклонение")
+    lk = normalize_lang(lang)
+    labels = {
+        "kk": {"green": "Қалыпты", "yellow": "Шектік", "red": "Ауытқу"},
+        "ru": {"green": "В норме", "yellow": "Погранично", "red": "Отклонение"},
+        "en": {"green": "Normal", "yellow": "Borderline", "red": "Out of range"},
+    }
+    return labels[lk][sc]
 
 
 def marker_direction(code: str, g: str, v: float) -> str:
@@ -184,14 +224,18 @@ def marker_range(code: str, g: str) -> str:
     return f"≤ {fmt_val(ghi)}" if glo == 0 else f"{fmt_val(glo)}–{fmt_val(ghi)}"
 
 
-def marker_unit(code: str, lang: str = "ru") -> str:
+def marker_unit(code: str, lang: str = "kk") -> str:
     lk = normalize_lang(lang)
-    return MARKERS[code]["unit_kk"] if lk == "kk" else MARKERS[code]["unit"]
+    if lk == "kk":
+        return MARKERS[code].get("unit_kk") or MARKERS[code]["unit"]
+    if lk == "en":
+        return MARKERS[code].get("unit_en") or MARKERS[code]["unit"]
+    return MARKERS[code]["unit"]
 
 
-def marker_name(code: str, lang: str = "ru") -> str:
+def marker_name(code: str, lang: str = "kk") -> str:
     lk = normalize_lang(lang)
-    return MARKERS[code]["kk"] if lk == "kk" else MARKERS[code]["ru"]
+    return MARKERS[code].get(lk) or MARKERS[code]["ru"]
 
 
 def marker_panel(code: str) -> str:
@@ -202,54 +246,50 @@ def marker_coach_role(code: str) -> str:
     return str(MARKERS.get(code, {}).get("coach_role", "clinical_only"))
 
 
-def panel_title(panel_code: str, lang: str = "ru") -> str:
+def panel_title(panel_code: str, lang: str = "kk") -> str:
     lk = normalize_lang(lang)
-    meta = PANELS.get(panel_code) or {"ru": panel_code, "kk": panel_code}
-    return meta.get(lk) or meta["ru"]
+    meta = PANELS.get(panel_code) or {"ru": panel_code, "kk": panel_code, "en": panel_code}
+    return str(meta.get(lk) or meta.get("ru") or panel_code)
 
 
-def panel_subtitle(panel_code: str, lang: str = "ru") -> str:
-    lk = normalize_lang(lang)
-    meta = PANELS.get(panel_code) or {}
-    key = "subtitle_kk" if lk == "kk" else "subtitle_ru"
-    return str(meta.get(key) or "")
-
-
-def panel_essence(panel_code: str, lang: str = "ru") -> str:
+def panel_subtitle(panel_code: str, lang: str = "kk") -> str:
     lk = normalize_lang(lang)
     meta = PANELS.get(panel_code) or {}
-    key = "essence_kk" if lk == "kk" else "essence_ru"
-    return str(meta.get(key) or "")
+    return str(meta.get(f"subtitle_{lk}") or meta.get("subtitle_ru") or "")
 
 
-def panel_explain(panel_code: str, lang: str = "ru") -> str:
+def panel_essence(panel_code: str, lang: str = "kk") -> str:
     lk = normalize_lang(lang)
     meta = PANELS.get(panel_code) or {}
-    key = "explain_kk" if lk == "kk" else "explain_ru"
-    return str(meta.get(key) or "")
+    return str(meta.get(f"essence_{lk}") or meta.get("essence_ru") or "")
 
 
-def marker_short_desc(code: str, lang: str = "ru") -> str:
+def panel_explain(panel_code: str, lang: str = "kk") -> str:
+    lk = normalize_lang(lang)
+    meta = PANELS.get(panel_code) or {}
+    return str(meta.get(f"explain_{lk}") or meta.get("explain_ru") or "")
+
+
+def marker_short_desc(code: str, lang: str = "kk") -> str:
     lk = normalize_lang(lang)
     meta = MARKERS.get(code) or {}
-    key = "short_kk" if lk == "kk" else "short_ru"
-    return str(meta.get(key) or "")
+    return str(meta.get(f"short_{lk}") or meta.get("short_ru") or "")
 
 
-def get_reference_meta(lang: str = "ru") -> dict[str, Any]:
+def get_reference_meta(lang: str = "kk") -> dict[str, Any]:
     lk = normalize_lang(lang)
     return {
         "age_min": int(REFERENCE_META.get("age_min", 18)),
         "age_max": int(REFERENCE_META.get("age_max", 50)),
         "age_range": f"{REFERENCE_META.get('age_min', 18)}–{REFERENCE_META.get('age_max', 50)}",
-        "note": str(REFERENCE_META.get("note_kk" if lk == "kk" else "note_ru") or ""),
+        "note": str(REFERENCE_META.get(f"note_{lk}") or REFERENCE_META.get("note_ru") or ""),
     }
 
 
-def get_clinical_sources(lang: str = "ru") -> list[dict[str, str]]:
+def get_clinical_sources(lang: str = "kk") -> list[dict[str, str]]:
     lk = normalize_lang(lang)
-    t_key = "title_kk" if lk == "kk" else "title_ru"
-    s_key = "scope_kk" if lk == "kk" else "scope_ru"
+    t_key = f"title_{lk}"
+    s_key = f"scope_{lk}"
     return [
         {
             "id": str(src.get("id") or ""),
@@ -260,32 +300,42 @@ def get_clinical_sources(lang: str = "ru") -> list[dict[str, str]]:
     ]
 
 
-def group_title(group_code: str, lang: str = "ru") -> str:
+def group_title(group_code: str, lang: str = "kk") -> str:
     lk = normalize_lang(lang)
-    meta = GROUPS.get(group_code) or {"ru": group_code, "kk": group_code}
-    return meta.get(lk) or meta["ru"]
+    meta = GROUPS.get(group_code) or {"ru": group_code, "kk": group_code, "en": group_code}
+    return str(meta.get(lk) or meta.get("ru") or group_code)
 
 
 def get_retest_weeks(code: str) -> int:
     return int(MARKERS.get(code, {}).get("retest_weeks", 4))
 
 
-def get_retest_why(code: str) -> str:
+def get_retest_why(code: str, lang: str = "kk") -> str:
     """Почему именно такой срок контрольной пересдачи (физиология обновления показателя)."""
+    lk = normalize_lang(lang)
     meta = MARKERS.get(code) or {}
-    val = str(meta.get("retest_why_ru") or "").strip()
+    val = str(meta.get(f"retest_why_{lk}") or "").strip()
     if val:
         return val
     weeks = get_retest_weeks(code)
+    if lk == "kk":
+        return f"Бұл көрсеткіштің физиологиялық жаңаруы шамамен {weeks} апта алады — одан ерте динамика әдетте байқалмайды."
+    if lk == "en":
+        return f"Physiological turnover for this marker takes roughly {weeks} weeks — earlier retesting rarely shows a reliable shift."
     return f"Физиологическое обновление этого показателя обычно занимает около {weeks} недель — раньше динамика часто не видна."
 
 
-def get_retest_purpose(code: str) -> str:
+def get_retest_purpose(code: str, lang: str = "kk") -> str:
     """Зачем пересдавать показатель (спокойно и с уважением к выбору пользователя)."""
+    lk = normalize_lang(lang)
     meta = MARKERS.get(code) or {}
-    val = str(meta.get("retest_purpose_ru") or "").strip()
+    val = str(meta.get(f"retest_purpose_{lk}") or "").strip()
     if val:
         return val
+    if lk == "kk":
+        return "Өзгерістердің әсерін көріп, ауытқудың күшеюін өткізіп алмау үшін."
+    if lk == "en":
+        return "To see whether adjustments had an effect and avoid missing a worsening shift."
     return "Увидеть, дали ли эффект изменения, и не пропустить усиление отклонения."
 
 
@@ -341,12 +391,14 @@ def is_base_marker_name(name: str | None) -> bool:
     return bool(tokens & {c.lower() for c in CODES})
 
 
-def norms_text(g: str, lang: str = "ru") -> str:
+def norms_text(g: str, lang: str = "kk") -> str:
     """Строка референсов для промптов разбора бланка с учётом языка (мкХБ/мл для kk)."""
     gk = normalize_gender(g)
     lk = normalize_lang(lang)
-    none_lbl = "жоқ" if lk == "kk" else "нет"
-    outside_lbl = "тыс" if lk == "kk" else "вне"
+    none_lbl = {"kk": "жоқ", "ru": "нет", "en": "none"}[lk]
+    outside_lbl = {"kk": "тыс", "ru": "вне", "en": "outside"}[lk]
+    norm_lbl = {"kk": "норма", "ru": "норма", "en": "normal"}[lk]
+    border_lbl = {"kk": "шектік", "ru": "погр.", "en": "borderline"}[lk]
     out = []
     for c, meta in MARKERS.items():
         glo, ghi, ylo, yhi = meta["norms"][gk]
@@ -358,17 +410,17 @@ def norms_text(g: str, lang: str = "ru") -> str:
         y_str = "/".join(yellow) if yellow else none_lbl
         unit_str = marker_unit(c, lk)
         out.append(
-            f"{c}({unit_str}):норма {marker_range(c, gk)},погр.{y_str},{outside_lbl} {fmt_val(ylo)}–{fmt_val(yhi)}"
+            f"{c}({unit_str}):{norm_lbl} {marker_range(c, gk)},{border_lbl} {y_str},{outside_lbl} {fmt_val(ylo)}–{fmt_val(yhi)}"
         )
     return "; ".join(out)
 
 
-def status_text(vals: dict[str, float], g: str, lang: str = "ru") -> str:
+def status_text(vals: dict[str, float], g: str, lang: str = "kk") -> str:
     """Сводка текущих значений пользователя с локализованными единицами."""
     gk = normalize_gender(g)
     lk = normalize_lang(lang)
-    norm_lbl = "қалыпты" if lk == "kk" else "норма"
-    empty_lbl = "жоқ" if lk == "kk" else "нет"
+    norm_lbl = {"kk": "қалыпты", "ru": "норма", "en": "normal"}[lk]
+    empty_lbl = {"kk": "жоқ", "ru": "нет", "en": "none"}[lk]
     parts = []
     for c in CODES:
         if c in vals:
@@ -414,7 +466,7 @@ def clean_values(raw: Any) -> dict[str, float]:
     return out
 
 
-def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru") -> list[dict[str, str]]:
+def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "kk") -> list[dict[str, str]]:
     """Детерминированные правила «флаг анализа -> фокус привычек ИИ-Ассистента».
 
     ВАЖНО: Учитываются ТОЛЬКО маркеры с coach_role == 'lifestyle'.
@@ -424,6 +476,9 @@ def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru"
     gk = normalize_gender(gender)
     lk = normalize_lang(lang)
     rules: list[dict[str, str]] = []
+
+    def pick(kk: str, ru: str, en: str) -> str:
+        return kk if lk == "kk" else (en if lk == "en" else ru)
 
     def is_low(code: str) -> bool:
         return (
@@ -446,20 +501,20 @@ def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru"
             "severity": "attention",
             "panel": "energy_iron",
             "markers": ", ".join(hit),
-            "title": (
-                "Энергия және темір қорын қолдау"
-                if lk == "kk"
-                else "Фокус на запасах железа, B-витаминах и белке"
+            "title": pick(
+                "Энергия және темір қорын қолдау",
+                "Фокус на запасах железа, B-витаминах и белке",
+                "Iron stores, B-vitamins & protein focus",
             ),
-            "detail": (
-                "Тамақтануда ет, құс еті, балық, жұмыртқа, қарақұмық пен көкөністі біріктіру; шай мен кофені негізгі тамақтан 60 минут бөлек ішу."
-                if lk == "kk"
-                else "ИИ-Ассистент отдаёт приоритет белковым блюдам, гречке, зелени и витамину C, а также напоминает не запивать еду крепким чаем или кофе."
+            "detail": pick(
+                "Тамақтануда ет, құс еті, балық, жұмыртқа, қарақұмық пен көкөністі біріктіру; шай мен кофені негізгі тамақтан 60 минут бөлек ішу.",
+                "ИИ-Ассистент отдаёт приоритет белковым блюдам, гречке, зелени и витамину C, а также напоминает не запивать еду крепким чаем или кофе.",
+                "AI Assistant prioritizes protein-rich meals, buckwheat, greens, and vitamin C while spacing strong tea or coffee 60 minutes away from main meals.",
             ),
-            "suggested_order": (
-                "Шай мен кофені негізгі тамақтан 60 минут бөлек ішу"
-                if lk == "kk"
-                else "Не запивать основные приёмы пищи крепким чаем или кофе (интервал 60 мин)"
+            "suggested_order": pick(
+                "Шай мен кофені негізгі тамақтан 60 минут бөлек ішу",
+                "Не запивать основные приёмы пищи крепким чаем или кофе (интервал 60 мин)",
+                "Space strong tea or coffee 60 min away from main meals",
             ),
         })
 
@@ -469,20 +524,20 @@ def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru"
             "severity": "attention",
             "panel": "sleep_stress_thyroid",
             "markers": "VITD",
-            "title": (
-                "D дәрумені және күндізгі жарық"
-                if lk == "kk"
-                else "Фокус на витамине D и дневном свете"
+            "title": pick(
+                "D дәрумені және күндізгі жарық",
+                "Фокус на витамине D и дневном свете",
+                "Vitamin D & daylight focus",
             ),
-            "detail": (
-                "Рационға балық, жұмыртқа және сүт өнімдерін қосу, күндіз 15–20 минут таза ауада серуендеу (ББҚ дозасын дәрігер анықтайды)."
-                if lk == "kk"
-                else "В рационе акцент на рыбу и яйца плюс короткая прогулка в светлое время дня (дозировки добавок подбирает только врач)."
+            "detail": pick(
+                "Рационға балық, жұмыртқа және сүт өнімдерін қосу, күндіз 15–20 минут таза ауада серуендеу (ББҚ дозасын дәрігер анықтайды).",
+                "В рационе акцент на рыбу и яйца плюс короткая прогулка в светлое время дня (дозировки добавок подбирает только врач).",
+                "Emphasizes fatty fish and eggs alongside a 15–20 minute daylight walk (supplement dosing is set by a physician).",
             ),
-            "suggested_order": (
-                "Күндізгі жарықта 15–20 минут серуендеу"
-                if lk == "kk"
-                else "Дневная прогулка при естественном свете 15–20 минут"
+            "suggested_order": pick(
+                "Күндізгі жарықта 15–20 минут серуендеу",
+                "Дневная прогулка при естественном свете 15–20 минут",
+                "15–20 min outdoor daylight walk",
             ),
         })
 
@@ -493,20 +548,20 @@ def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru"
             "severity": "attention",
             "panel": "sleep_stress_thyroid",
             "markers": ", ".join(hit),
-            "title": (
-                "Кешкі тынығу және магний көздері"
-                if lk == "kk"
-                else "Спокойный вечерний режим и источники магния"
+            "title": pick(
+                "Кешкі тынығу және магний көздері",
+                "Спокойный вечерний режим и источники магния",
+                "Calm evening routine & magnesium sources",
             ),
-            "detail": (
-                "Ұйқы алдында 30 минут экрансыз тынығу, ал ас мәзіріне қарақұмық, жаңғақ, дәндер мен көк шөп қосу."
-                if lk == "kk"
-                else "ИИ-Ассистент смещает акцент на снижение экранной нагрузки вечером, ранний отбой и цельные продукты (гречка, семечки, орехи, зелень)."
+            "detail": pick(
+                "Ұйқы алдында 30 минут экрансыз тынығу, ал ас мәзіріне қарақұмық, жаңғақ, дәндер мен көк шөп қосу.",
+                "ИИ-Ассистент смещает акцент на снижение экранной нагрузки вечером, ранний отбой и цельные продукты (гречка, семечки, орехи, зелень).",
+                "AI Assistant emphasizes screen-free wind-down 30 minutes before bed, earlier sleep, and magnesium-rich whole foods (buckwheat, seeds, nuts, greens).",
             ),
-            "suggested_order": (
-                "Ұйқыдан 30 минут бұрын экранды өшіру"
-                if lk == "kk"
-                else "Откладывать телефон и ноутбук за 30 минут до сна"
+            "suggested_order": pick(
+                "Ұйқыдан 30 минут бұрын экранды өшіру",
+                "Откладывать телефон и ноутбук за 30 минут до сна",
+                "Put screens away 30 min before bedtime",
             ),
         })
 
@@ -517,20 +572,20 @@ def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru"
             "severity": "restriction",
             "panel": "metabolism_nutrition",
             "markers": ", ".join(hit),
-            "title": (
-                "Қосылған қантты шектеу"
-                if lk == "kk"
-                else "Ограничение быстрых сахаров и сладких напитков"
+            "title": pick(
+                "Қосылған қантты шектеу",
+                "Ограничение быстрых сахаров и сладких напитков",
+                "Limit added sugars & sweet drinks",
             ),
-            "detail": (
-                "ЖИ-Ассистент тәтті сусындарды, сироптарды және тәтті нан өнімдерін ұсыныстардан алып тастап, ақуыз бен көкөністі таңдайды."
-                if lk == "kk"
-                else "ИИ-Ассистент исключает сладкие напитки, сиропы и выпечку в перекусах, предлагая белковые и овощные сочетания."
+            "detail": pick(
+                "ЖИ-Ассистент тәтті сусындарды, сироптарды және тәтті нан өнімдерін ұсыныстардан алып тастап, ақуыз бен көкөністі таңдайды.",
+                "ИИ-Ассистент исключает сладкие напитки, сиропы и выпечку в перекусах, предлагая белковые и овощные сочетания.",
+                "AI Assistant avoids sugary drinks, syrups, and pastries in suggestions, favoring protein and vegetable pairings.",
             ),
-            "suggested_order": (
-                "Тәтті сусындар мен кешкі тәттілерді шектеу"
-                if lk == "kk"
-                else "Ограничить сладкие напитки и быстрые углеводы вечером"
+            "suggested_order": pick(
+                "Тәтті сусындар мен кешкі тәттілерді шектеу",
+                "Ограничить сладкие напитки и быстрые углеводы вечером",
+                "Limit sugary drinks and fast carbs in the evening",
             ),
         })
 
@@ -541,20 +596,20 @@ def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru"
             "severity": "restriction",
             "panel": "metabolism_nutrition",
             "markers": ", ".join(hit),
-            "title": (
-                "Липидтік тепе-теңдік және жасұнық"
-                if lk == "kk"
-                else "Баланс жиров и овощной клетчатки"
+            "title": pick(
+                "Липидтік тепе-теңдік және жасұнық",
+                "Баланс жиров и овощной клетчатки",
+                "Healthy fat balance & vegetable fiber",
             ),
-            "detail": (
-                "Қуырылған тағам мен фастфудтың орнына бұқтырылған не пісірілген балық, құс еті және көкөністер ұсынылады."
-                if lk == "kk"
-                else "В рекомендациях ИИ-Ассистент заменяет жареное и фастфуд на запечённые или отварные блюда, рыбу, несолёные орехи и свежие овощи."
+            "detail": pick(
+                "Қуырылған тағам мен фастфудтың орнына бұқтырылған не пісірілген балық, құс еті және көкөністер ұсынылады.",
+                "В рекомендациях ИИ-Ассистент заменяет жареное и фастфуд на запечённые или отварные блюда, рыбу, несолёные орехи и свежие овощи.",
+                "AI Assistant replaces fried and fast food with baked or simmered meals, fish, unsalted nuts, and fresh vegetables.",
             ),
-            "suggested_order": (
-                "Фастфуд пен қуырылған тағамды шектеу"
-                if lk == "kk"
-                else "Исключить фастфуд и жарку во фритюре в пользу запекания"
+            "suggested_order": pick(
+                "Фастфуд пен қуырылған тағамды шектеу",
+                "Исключить фастфуд и жарку во фритюре в пользу запекания",
+                "Avoid deep-fried fast food in favor of baked dishes",
             ),
         })
 
@@ -564,20 +619,20 @@ def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru"
             "severity": "restriction",
             "panel": "metabolism_nutrition",
             "markers": "UA",
-            "title": (
-                "Су режимі және пуриндік тепе-теңдік"
-                if lk == "kk"
-                else "Водный баланс и умеренность в рационе"
+            "title": pick(
+                "Су режимі және пуриндік тепе-теңдік",
+                "Водный баланс и умеренность в рационе",
+                "Hydration & purine moderation",
             ),
-            "detail": (
-                "Күні бойы жеткілікті таза су ішу, тәтті газдалған сусындар мен қою сорпаларды азайту."
-                if lk == "kk"
-                else "ИИ-Ассистент поддерживает регулярный питьевой режим чистой водой и ограничивает сладкую газировку и избыток мясных полуфабрикатов."
+            "detail": pick(
+                "Күні бойы жеткілікті таза су ішу, тәтті газдалған сусындар мен қою сорпаларды азайту.",
+                "ИИ-Ассистент поддерживает регулярный питьевой режим чистой водой и ограничивает сладкую газировку и избыток мясных полуфабрикатов.",
+                "AI Assistant supports steady plain water intake while limiting sugary sodas and processed meats.",
             ),
-            "suggested_order": (
-                "Тәтті газдалған сусындардан бас тартып, таза су ішу"
-                if lk == "kk"
-                else "Пить чистую воду в течение дня и исключить сладкую газировку"
+            "suggested_order": pick(
+                "Тәтті газдалған сусындардан бас тартып, таза су ішу",
+                "Пить чистую воду в течение дня и исключить сладкую газировку",
+                "Drink plain water throughout the day and skip sugary soda",
             ),
         })
 
@@ -592,20 +647,20 @@ def build_flag_focus_rules(vals: dict[str, float], gender: str, lang: str = "ru"
             "severity": "attention",
             "panel": "immunity_recovery",
             "markers": ", ".join(hit),
-            "title": (
-                "Берекелі қалпына келу және су-тұз теңгерімі"
-                if lk == "kk"
-                else "Щадящее восстановление и водно-минеральный баланс"
+            "title": pick(
+                "Қалпына келу және су-тұз теңгерімі",
+                "Щадящее восстановление и водно-минеральный баланс",
+                "Gentle recovery & fluid-mineral balance",
             ),
-            "detail": (
-                "Артық физикалық жүктемені азайту, жеткілікті су ішу және ас мәзірінде тұзды шектеп, қарапайым үй тағамын таңдау."
-                if lk == "kk"
-                else "При сдвиге электролитов, цинка или креатинкиназы ИИ-Ассистент предлагает мягкий режим без силовых перегрузок и еду без избытка соли."
+            "detail": pick(
+                "Артық физикалық жүктемені азайту, жеткілікті су ішу және ас мәзірінде тұзды шектеп, қарапайым үй тағамын таңдау.",
+                "При сдвиге электролитов, цинка или креатинкиназы ИИ-Ассистент предлагает мягкий режим без силовых перегрузок и еду без избытка соли.",
+                "With shifts in electrolytes, zinc, or creatine kinase, AI Assistant favors lighter recovery days, adequate hydration, and moderate salt.",
             ),
-            "suggested_order": (
-                "Жаттығу жүктемесін жеңілдетіп, тұзды тағамды шектеу"
-                if lk == "kk"
-                else "Соблюдать щадящий режим нагрузок и умеренность соли"
+            "suggested_order": pick(
+                "Жаттығу жүктемесін жеңілдетіп, тұзды тағамды шектеу",
+                "Соблюдать щадящий режим нагрузок и умеренность соли",
+                "Keep workouts light and moderate salt intake",
             ),
         })
 

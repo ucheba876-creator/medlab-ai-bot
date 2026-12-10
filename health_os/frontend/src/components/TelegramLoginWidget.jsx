@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useLang } from "../i18n.js";
 import { hapticImpact } from "../lib/telegram.js";
 import { ChevronDownIcon } from "./Icons.jsx";
 
@@ -24,6 +25,7 @@ export default function TelegramLoginWidget({
   onAuth,
   disabled = false,
 }) {
+  const { t } = useLang();
   const containerRef = useRef(null);
   const onAuthRef = useRef(onAuth);
   const [scriptFailed, setScriptFailed] = useState(false);
@@ -90,7 +92,7 @@ export default function TelegramLoginWidget({
           }}
           className="tactile-btn w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-medium text-ink-secondary hover:text-ink"
         >
-          <span>Вход через аккаунт Telegram</span>
+          <span>{t("tg.loginHeader")}</span>
           <ChevronDownIcon
             size={14}
             className={`shrink-0 transition-transform duration-200 ${
@@ -102,20 +104,16 @@ export default function TelegramLoginWidget({
         {expanded && (
           <div className="px-3.5 pb-3 pt-2 border-t border-app-line space-y-2 text-[11px] text-ink-muted leading-relaxed animate-fade-in">
             {!cleanUsername ? (
-              <p>
-                Внутри Telegram Mini App вход выполняется автоматически. Для входа через обычный браузер привяжите домен к боту или используйте локальный профиль на устройстве.
-              </p>
+              <p>{t("tg.noBotText")}</p>
             ) : (
               <>
-                <p>
-                  Виджет входа @{cleanUsername} работает на публичном HTTPS-домене. На локальном адресе удобнее использовать профиль выше или демо-режим.
-                </p>
+                <p>{t("tg.localText", { bot: cleanUsername })}</p>
                 <button
                   type="button"
                   onClick={() => setForceShowOnLocal(true)}
                   className="btn-secondary rounded-lg px-3 py-1.5 text-[11px]"
                 >
-                  Загрузить кнопку Telegram
+                  {t("tg.loadBtn")}
                 </button>
               </>
             )}
@@ -128,13 +126,13 @@ export default function TelegramLoginWidget({
   return (
     <div className="sub-panel p-3 space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-semibold text-ink">Вход через Telegram</span>
+        <span className="font-semibold text-ink">{t("tg.widgetTitle")}</span>
         <span className="text-[11px] text-ink-muted">@{cleanUsername}</span>
       </div>
 
       {scriptFailed ? (
         <p className="text-[11px] text-ink-muted leading-relaxed">
-          Виджет Telegram сейчас недоступен в сети браузера. Создайте профиль выше или откройте приложение в Telegram.
+          {t("tg.scriptFailed")}
         </p>
       ) : (
         <>
@@ -143,7 +141,7 @@ export default function TelegramLoginWidget({
             className="min-h-[40px] flex items-center justify-center py-0.5"
           />
           <p className="text-[11px] text-ink-muted leading-snug">
-            Синхронизирует единый профиль по вашему Telegram ID.
+            {t("tg.syncNote")}
           </p>
         </>
       )}

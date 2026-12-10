@@ -39,8 +39,36 @@ DEFAULT_DEV_BOT_USERNAME = "MedLab_Health_OS_Dev_bot"
 SCHEDULER_INTERVAL_SECONDS = 15 * 60  # проверка каждые 15 минут
 SCHEDULER_INITIAL_DELAY_SECONDS = 60  # мягкая пауза после старта сервера
 
-# Шаблоны текстов без траты токенов ИИ (структура под язык профиля: ru / kk / en)
+# Шаблоны текстов без траты токенов ИИ (структура под язык профиля: kk / ru / en)
 NOTIFICATION_TEMPLATES: dict[str, dict[str, str]] = {
+    "kk": {
+        "test": (
+            "MedLab Health OS · Хабарламаларды тексеру\n\n"
+            "Telegram хабарламалары сәтті қосылды. "
+            "Мұнда дәрігер тағайындаулары бойынша жеке еске салғыштар, "
+            "талдауды бақылау қайта тапсыру мерзімдері және қосылған болса кешкі «Күн контексті» келеді."
+        ),
+        "order": (
+            "MedLab · Жеке еске салғыш ({time})\n\n"
+            "{title}\n\n"
+            "Қаласаңыз, MedLab ішінде орындалғанын белгілей аласыз."
+        ),
+        "retest_3d": (
+            "MedLab · Бақылау қайта тапсыруына 3 күн қалды ({target_date})\n\n"
+            "Келесі көрсеткіштер бойынша бақылау мерзімі жақындады:\n{markers_list}\n\n"
+            "Қайта тапсыру туралы шешімді өзіңіз қабылдайсыз."
+        ),
+        "retest_0d": (
+            "MedLab · Бақылау қайта тапсыру күні бүгін ({target_date})\n\n"
+            "Келесі көрсеткіштер бойынша бақылау бағдары келді:\n{markers_list}\n\n"
+            "Қанды аш қарынға тапсыратын болсаңыз, зертханаға таңертең барған ыңғайлы."
+        ),
+        "evening_checkin": (
+            "MedLab · Күн контексті\n\n"
+            "Бүгінгі ұйқы, кернеу, тамақтану және қозғалыс белгілері әлі толтырылмаған. "
+            "Бір минут уақытыңыз болса, MedLab ішінде бүгінгі күннің қысқаша көрінісін белгілеңіз."
+        ),
+    },
     "ru": {
         "test": (
             "MedLab Health OS · Проверка уведомлений\n\n"
@@ -69,56 +97,39 @@ NOTIFICATION_TEMPLATES: dict[str, dict[str, str]] = {
             "Если есть минута — зафиксируйте короткую картину дня в MedLab."
         ),
     },
-    "kk": {
-        "test": (
-            "MedLab Health OS · Хабарламаларды тексеру\n\n"
-            "Telegram хабарламалары сәтті қосылды. "
-            "Мұнда жеке еске салғыштар, талдауды қайта тапсыру мерзімдері және кешкі «Күн контексті» келеді."
-        ),
-        "order": (
-            "MedLab · Жеке еске салғыш ({time})\n\n"
-            "{title}\n\n"
-            "Қаласаңыз, MedLab ішінде орындалғанын белгілей аласыз."
-        ),
-        "retest_3d": (
-            "MedLab · Талдауды қайта тапсыруға 3 күн қалды ({target_date})\n\n"
-            "Бақылау мерзімі жақындаған көрсеткіштер:\n{markers_list}"
-        ),
-        "retest_0d": (
-            "MedLab · Талдауды қайта тапсыру күні ({target_date})\n\n"
-            "Келесі көрсеткіштер бойынша бақылау мерзімі келді:\n{markers_list}"
-        ),
-        "evening_checkin": (
-            "MedLab · Күн контексті\n\n"
-            "Бүгінгі ұйқы, күйзеліс, тамақтану және қозғалыс белгілері әлі толтырылмаған."
-        ),
-    },
     "en": {
         "test": (
             "MedLab Health OS · Notification check\n\n"
-            "Telegram notifications are connected. You will receive your scheduled reminders, "
-            "lab retest notices, and optional evening check-in prompts here."
+            "Telegram notifications are connected. You will receive your scheduled personal reminders, "
+            "lab retest notices, and optional evening Daily Context prompts here."
         ),
-        "order": "MedLab · Personal reminder ({time})\n\n{title}",
+        "order": (
+            "MedLab · Personal reminder ({time})\n\n"
+            "{title}\n\n"
+            "Open MedLab if you would like to mark it done."
+        ),
         "retest_3d": (
             "MedLab · Lab retest in 3 days ({target_date})\n\n"
-            "Upcoming control check for:\n{markers_list}"
+            "Suggested control check window is approaching for:\n{markers_list}\n\n"
+            "The decision to retest is always up to you."
         ),
         "retest_0d": (
             "MedLab · Lab retest date today ({target_date})\n\n"
-            "Control check window reached for:\n{markers_list}"
+            "Suggested control check date reached for:\n{markers_list}\n\n"
+            "For fasting blood work, scheduling a morning lab visit is usually most convenient."
         ),
         "evening_checkin": (
             "MedLab · Daily Context\n\n"
-            "Today's check-in is still empty. Take a quick minute to log your day in MedLab."
+            "Today's sleep, stress, nutrition, and movement entries are still empty. "
+            "If you have a minute, log a quick snapshot of your day in MedLab."
         ),
     },
 }
 
 
 def resolve_notification_lang(lang: str | None) -> str:
-    code = (lang or "ru").strip().lower()[:2]
-    return code if code in NOTIFICATION_TEMPLATES else "ru"
+    code = (lang or "kk").strip().lower()[:2]
+    return code if code in NOTIFICATION_TEMPLATES else "kk"
 
 
 def get_bot_connect_url(bot_username: str | None = None) -> str:
@@ -130,8 +141,8 @@ def get_bot_connect_url(bot_username: str | None = None) -> str:
 
 def render_template(lang: str | None, key: str, **kwargs: Any) -> str:
     lk = resolve_notification_lang(lang)
-    tpl = NOTIFICATION_TEMPLATES.get(lk, NOTIFICATION_TEMPLATES["ru"]).get(
-        key, NOTIFICATION_TEMPLATES["ru"].get(key, "")
+    tpl = NOTIFICATION_TEMPLATES.get(lk, NOTIFICATION_TEMPLATES["kk"]).get(
+        key, NOTIFICATION_TEMPLATES["kk"].get(key, "")
     )
     return tpl.format(**kwargs)
 
@@ -149,15 +160,20 @@ def _parse_hhmm(raw: str | None, fallback: dt_time = dt_time(9, 0)) -> dt_time:
     return fallback
 
 
-async def send_telegram_message(telegram_id: int, text: str) -> tuple[bool, str | None]:
+async def send_telegram_message(telegram_id: int, text: str, lang: str = "kk") -> tuple[bool, str | None]:
     """Отправляет текстовое сообщение через Telegram Bot API (DEV_BOT_TOKEN -> BOT_TOKEN).
     Возвращает (ok, human_error_message).
     """
+    lk = resolve_notification_lang(lang)
     token = settings.effective_bot_token
     if not token:
         return (
             False,
-            "На сервере не настроен токен Telegram-бота (DEV_BOT_TOKEN). Проверьте переменные окружения.",
+            {
+                "kk": "Серверде Telegram-бот токені (DEV_BOT_TOKEN) бапталмаған.",
+                "ru": "На сервере не настроен токен Telegram-бота (DEV_BOT_TOKEN). Проверьте переменные окружения.",
+                "en": "Telegram bot token (DEV_BOT_TOKEN) is not configured on the server.",
+            }[lk],
         )
 
     url = f"https://api.telegram.org/bot{token}/sendMessage"
@@ -195,13 +211,30 @@ async def send_telegram_message(telegram_id: int, text: str) -> tuple[bool, str 
         ):
             return (
                 False,
-                f"Бот @{DEFAULT_DEV_BOT_USERNAME} не может написать вам первым. "
-                "Нажмите «Подключить уведомления в Telegram», отправьте /start боту и повторите проверку.",
+                {
+                    "kk": f"@{DEFAULT_DEV_BOT_USERNAME} боты сізге бірінші болып жаза алмайды. «Telegram хабарламаларын қосу» батырмасын басып, ботқа /start жіберіңіз.",
+                    "ru": f"Бот @{DEFAULT_DEV_BOT_USERNAME} не может написать вам первым. Нажмите «Подключить уведомления в Telegram», отправьте /start боту и повторите проверку.",
+                    "en": f"Bot @{DEFAULT_DEV_BOT_USERNAME} cannot message you first. Open Telegram notifications, send /start to the bot, and try again.",
+                }[lk],
             )
-        return False, f"Telegram вернул ошибку при отправке ({desc})."
+        return (
+            False,
+            {
+                "kk": f"Telegram жіберу кезінде қате қайтарды ({desc}).",
+                "ru": f"Telegram вернул ошибку при отправке ({desc}).",
+                "en": f"Telegram returned an error while sending ({desc}).",
+            }[lk],
+        )
     except Exception as exc:
         log.warning("Telegram sendMessage failed (chat_id=%s): %s", telegram_id, exc)
-        return False, "Не удалось связаться с Telegram API. Попробуйте повторить через минуту."
+        return (
+            False,
+            {
+                "kk": "Telegram API-мен байланысу мүмкін болмады. Бір минуттан кейін қайталап көріңіз.",
+                "ru": "Не удалось связаться с Telegram API. Попробуйте повторить через минуту.",
+                "en": "Could not reach Telegram API. Please try again in a minute.",
+            }[lk],
+        )
 
 
 async def _has_dedupe_log(db: AsyncSession, user_id: int, dedupe_key: str) -> bool:
@@ -321,7 +354,7 @@ async def _process_user_retest_reminders(
     global_ov = overrides.get("ALL")
 
     g = normalize_gender(user.gender)
-    lk = "kk" if resolve_notification_lang(user.lang) == "kk" else "ru"
+    lk = resolve_notification_lang(user.lang)
     today_local = now_local.date()
 
     due_3d: list[tuple[str, date]] = []

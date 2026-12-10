@@ -28,8 +28,8 @@ class User(Base):
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     auth_source: Mapped[str] = mapped_column(String(24), default="local")  # telegram | local | demo
     username: Mapped[str] = mapped_column(String(128), default="")
-    first_name: Mapped[str] = mapped_column(String(128), default="Гость")
-    lang: Mapped[str] = mapped_column(String(8), default="ru")
+    first_name: Mapped[str] = mapped_column(String(128), default="Қонақ")
+    lang: Mapped[str] = mapped_column(String(8), default="kk")
     gender: Mapped[str] = mapped_column(String(8), default="f")
     age: Mapped[int] = mapped_column(Integer, default=22)
     height_cm: Mapped[float | None] = mapped_column(Float, nullable=True)

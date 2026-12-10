@@ -373,11 +373,12 @@ DEMO_HISTORY_DAYS = [
 ]
 
 
-async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
+async def ensure_demo_user(db: AsyncSession, force_reset: bool = False, lang: str | None = None) -> User:
     """Создаёт или обновляет синтетический демо-профиль (16 дней записей с текстами и NLP-флагами)."""
     tz = get_user_tz("Asia/Almaty")
     now_local = datetime.now(tz)
     today = now_local.date()
+    target_lang = lang if lang in ("kk", "ru", "en") else None
 
     if force_reset:
         await delete_all_user_data(db, DEMO_USER_ID)
@@ -406,6 +407,10 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
             and '"tags"' in (getattr(latest_row, "nlp_flags_json", "{}") or "{}")
         )
         if has_wave3_data:
+            if target_lang and existing.lang != target_lang:
+                existing.lang = target_lang
+                await db.commit()
+                await db.refresh(existing)
             return existing
         await delete_all_user_data(db, DEMO_USER_ID)
 
@@ -415,7 +420,7 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
         auth_source="demo",
         username="demo_medlab_kz",
         first_name="Демо-профиль",
-        lang="ru",
+        lang=target_lang or "kk",
         gender="f",
         age=22,
         height_cm=166.0,

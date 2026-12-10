@@ -50,8 +50,8 @@ async def get_my_ml_risks(user: User = Depends(get_current_user), db: AsyncSessi
     user_bmi = compute_bmi(getattr(user, "height_cm", None), getattr(user, "weight_kg", None))
     bmi_note = compute_bmi_note(user_bmi, user.lang)
     fmap = extract_features_from_history(user.age, user.gender, checkins, bmi=user_bmi)
-    lifestyle_ctx = build_lifestyle_context_summary(checkins, bmi=user_bmi, bmi_note=bmi_note)
-    result = predict_deficiency_risks(fmap, lifestyle_context=lifestyle_ctx, user_bmi=user_bmi)
+    lifestyle_ctx = build_lifestyle_context_summary(checkins, bmi=user_bmi, bmi_note=bmi_note, lang=user.lang)
+    result = predict_deficiency_risks(fmap, lifestyle_context=lifestyle_ctx, user_bmi=user_bmi, lang=user.lang)
     result["checkin_days_analyzed"] = len(checkins)
     return result
 
@@ -74,8 +74,9 @@ async def predict_custom_ml_risks(
         checkins,
         bmi=user_bmi,
         bmi_note=compute_bmi_note(user_bmi, user.lang),
+        lang=user.lang,
     )
-    return predict_deficiency_risks(fmap, lifestyle_context=lifestyle_ctx, user_bmi=user_bmi)
+    return predict_deficiency_risks(fmap, lifestyle_context=lifestyle_ctx, user_bmi=user_bmi, lang=user.lang)
 
 
 @router.get("/model-info")

@@ -52,11 +52,15 @@ from app.services.health_logic import (
     ACTIVITY_INTENSITIES,
     ACTIVITY_LEVELS,
     HYDRATION_LEVELS,
-    SLEEP_CHIP_LABELS_RU,
-    STRESS_CATEGORY_LABELS_RU,
     STRESS_STATES,
     compute_bmi,
     compute_bmi_note,
+    get_activity_intensity_label,
+    get_activity_label,
+    get_hydration_label,
+    get_sleep_chip_label,
+    get_stress_category_label,
+    get_stress_label,
     has_any_checkin_sphere,
     local_today,
     parse_nutrition_entries,
@@ -70,33 +74,30 @@ from app.services.health_logic import (
 
 log = logging.getLogger("health_os.period_summary")
 
-WEEKDAY_SHORT_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
-WEEKDAY_FULL_RU = [
-    "понедельник",
-    "вторник",
-    "среда",
-    "четверг",
-    "пятница",
-    "суббота",
-    "воскресенье",
-]
+WEEKDAY_SHORT_I18N: dict[str, list[str]] = {
+    "kk": ["Дс", "Сс", "Ср", "Бс", "Жм", "Сб", "Жк"],
+    "ru": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+    "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+}
+WEEKDAY_FULL_I18N: dict[str, list[str]] = {
+    "kk": ["дүйсенбі", "сейсенбі", "сәрсенбі", "бейсенбі", "жұма", "сенбі", "жексенбі"],
+    "ru": ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"],
+    "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+}
 
-PERIOD_OPTIONS = [
-    {"key": "7", "days": 7, "label": "7 дн"},
-    {"key": "30", "days": 30, "label": "30 дн"},
-    {"key": "90", "days": 90, "label": "90 дн"},
-    {"key": "180", "days": 180, "label": "Полгода"},
-    {"key": "365", "days": 365, "label": "Год"},
-    {"key": "all", "days": 0, "label": "Всё время"},
-]
+PERIOD_LABELS_I18N: dict[str, dict[str, str]] = {
+    "kk": {"7": "7 күн", "30": "30 күн", "90": "90 күн", "180": "Жарты жыл", "365": "Жыл", "all": "Барлық уақыт"},
+    "ru": {"7": "7 дн", "30": "30 дн", "90": "90 дн", "180": "Полгода", "365": "Год", "all": "Всё время"},
+    "en": {"7": "7d", "30": "30d", "90": "90d", "180": "6m", "365": "1y", "all": "All time"},
+}
 
 STRESS_LEVEL_ORDER = (
-    ("calm", "Спокойно", "green", 0),
-    ("tension", "Умеренное напряжение", "yellow", 1),
-    ("high_stress", "Высокий стресс", "dark_orange", 2),
-    ("exhaustion", "Истощение", "red", 3),
+    ("calm", "green", 0),
+    ("tension", "yellow", 1),
+    ("high_stress", "dark_orange", 2),
+    ("exhaustion", "red", 3),
 )
-STRESS_SEVERITY_MAP = {code: sev for code, _, _, sev in STRESS_LEVEL_ORDER}
+STRESS_SEVERITY_MAP = {code: sev for code, _, sev in STRESS_LEVEL_ORDER}
 
 HYDRATION_MIDPOINT_LITERS = {
     "under_1l": 0.75,
@@ -106,37 +107,110 @@ HYDRATION_MIDPOINT_LITERS = {
 }
 
 NUTRITION_STATS_ORDER = (
-    ("protein", "Белок", "positive"),
-    ("veggies", "Овощи", "positive"),
-    ("sweet", "Сладкое", "caution"),
-    ("fatty_fastfood", "Фастфуд / жирное", "caution"),
-    ("late_meal", "Поздний ужин", "caution"),
+    ("protein", "positive"),
+    ("veggies", "positive"),
+    ("sweet", "caution"),
+    ("fatty_fastfood", "caution"),
+    ("late_meal", "caution"),
 )
+
+NUTRITION_LABELS_I18N: dict[str, dict[str, str]] = {
+    "kk": {
+        "protein": "Ақуыз",
+        "veggies": "Көкөністер",
+        "sweet": "Тәтті тағам",
+        "fatty_fastfood": "Фастфуд / майлы тағам",
+        "late_meal": "Кешкі кеш тамақтану",
+    },
+    "ru": {
+        "protein": "Белок",
+        "veggies": "Овощи",
+        "sweet": "Сладкое",
+        "fatty_fastfood": "Фастфуд / жирное",
+        "late_meal": "Поздний ужин",
+    },
+    "en": {
+        "protein": "Protein",
+        "veggies": "Vegetables",
+        "sweet": "Sweets",
+        "fatty_fastfood": "Fast food / rich meals",
+        "late_meal": "Late dinner",
+    },
+}
 
 ACTIVITY_LEVEL_ORDER = ("minimal", "short_walk", "active_day", "workout")
 WORKOUT_INTENSITY_ORDER = ("light", "moderate", "high")
 
-EXTERNAL_FACTORS_NOTE_RU = (
-    "Статистика строится по внесённым записям дневника и не учитывает внешние факторы вне трекера."
-)
+EXTERNAL_FACTORS_NOTE_I18N = {
+    "kk": "Статистика күнделікке енгізілген жазбалар негізінде құрылады және трекерден тыс сыртқы факторларды есепке алмайды.",
+    "ru": "Статистика строится по внесённым записям дневника и не учитывает внешние факторы вне трекера.",
+    "en": "Statistics are based strictly on your logged diary entries and do not account for external factors outside the tracker.",
+}
 
-RETEST_CYCLE_TOOLTIP_RU = (
-    "У каждого показателя свой физиологический цикл обновления: "
-    "запасы железа и эритроциты меняются за 6–8 недель, витамин D и липиды — за 8–12 недель, "
-    "глюкоза и ферменты печени — за 4 недели, маркеры воспаления — за 2 недели. "
-    "Сдавать контроль раньше обычно малоинформативно."
-)
+RETEST_CYCLE_TOOLTIP_I18N = {
+    "kk": (
+        "Әр көрсеткіштің өзіндік физиологиялық жаңару циклі бар: "
+        "темір қоры мен эритроциттер 6–8 аптада, D дәрумені мен липидтер 8–12 аптада, "
+        "глюкоза мен бауыр ферменттері 4 аптада, қабыну маркерлері 2 аптада өзгереді. "
+        "Бақылауды одан ерте тапсыру әдетте жеткілікті ақпарат бермейді."
+    ),
+    "ru": (
+        "У каждого показателя свой физиологический цикл обновления: "
+        "запасы железа и эритроциты меняются за 6–8 недель, витамин D и липиды — за 8–12 недель, "
+        "глюкоза и ферменты печени — за 4 недели, маркеры воспаления — за 2 недели. "
+        "Сдавать контроль раньше обычно малоинформативно."
+    ),
+    "en": (
+        "Each biomarker has its own physiological renewal cycle: "
+        "iron stores and red blood cells shift over 6–8 weeks, vitamin D and lipids over 8–12 weeks, "
+        "glucose and liver enzymes over 4 weeks, and inflammatory markers over 2 weeks. "
+        "Retesting earlier rarely shows meaningful change."
+    ),
+}
 
-RETEST_CLINICAL_ONLY_TOOLTIP_RU = (
-    "Показатели печени, почек, щитовидной железы, воспаления и свёртывания крови "
-    "оценивает врач — бытовые планы по питанию и режиму для них отключены."
-)
+RETEST_CLINICAL_ONLY_TOOLTIP_I18N = {
+    "kk": (
+        "Бауыр, бүйрек, қалқанша без, қабыну және қан ұю көрсеткіштерін дәрігер бағалайды — "
+        "олар үшін тамақтану мен режим бойынша тұрмыстық жоспарлар өшірілген."
+    ),
+    "ru": (
+        "Показатели печени, почек, щитовидной железы, воспаления и свёртывания крови "
+        "оценивает врач — бытовые планы по питанию и режиму для них отключены."
+    ),
+    "en": (
+        "Liver, kidney, thyroid, inflammatory, and clotting markers are evaluated by a physician — "
+        "lifestyle meal and routine plans are disabled for these markers."
+    ),
+}
 
-RETEST_CHOICE_NOTE_RU = (
-    "Сроки носят ориентировочный характер — решение о повторной сдаче всегда остаётся за вами."
-)
+RETEST_CHOICE_NOTE_I18N = {
+    "kk": "Мерзімдер тек бағдар ретінде берілген — қайта тапсыру туралы шешімді әрқашан өзіңіз қабылдайсыз.",
+    "ru": "Сроки носят ориентировочный характер — решение о повторной сдаче всегда остаётся за вами.",
+    "en": "Timeframes are reference guidelines only — the decision to retest is always up to you.",
+}
 
-RETEST_DISCLAIMER_RU = "Ориентировочный интервал наблюдения, не является медицинским назначением."
+RETEST_DISCLAIMER_I18N = {
+    "kk": "Бақылаудың болжамды аралығы, медициналық тағайындау болып табылмайды.",
+    "ru": "Ориентировочный интервал наблюдения, не является медицинским назначением.",
+    "en": "Reference monitoring interval only; not a medical prescription.",
+}
+
+
+def _pick(lk: str, kk: str, ru: str, en: str) -> str:
+    return kk if lk == "kk" else (en if lk == "en" else ru)
+
+
+def _get_period_options(lk: str) -> list[dict[str, Any]]:
+    lbls = PERIOD_LABELS_I18N[lk]
+    return [
+        {"key": "7", "days": 7, "label": lbls["7"]},
+        {"key": "30", "days": 30, "label": lbls["30"]},
+        {"key": "90", "days": 90, "label": lbls["90"]},
+        {"key": "180", "days": 180, "label": lbls["180"]},
+        {"key": "365", "days": 365, "label": lbls["365"]},
+        {"key": "all", "days": 0, "label": lbls["all"]},
+    ]
+
 
 _STOP_MENTIONS = {
     "утром", "днём", "днем", "вечером", "ночью", "поздно", "немного", "чуть",
@@ -145,8 +219,12 @@ _STOP_MENTIONS = {
 }
 
 
-def _plural_days(n: int) -> str:
+def _plural_days(n: int, lk: str = "kk") -> str:
     n = abs(int(n))
+    if lk == "kk":
+        return f"{n} күн"
+    if lk == "en":
+        return "1 day" if n == 1 else f"{n} days"
     m100 = n % 100
     m10 = n % 10
     if 11 <= m100 <= 14:
@@ -158,8 +236,12 @@ def _plural_days(n: int) -> str:
     return f"{n} дн."
 
 
-def _plural_weeks(n: int) -> str:
+def _plural_weeks(n: int, lk: str = "kk") -> str:
     n = abs(int(n))
+    if lk == "kk":
+        return f"{n} апта"
+    if lk == "en":
+        return "1 week" if n == 1 else f"{n} weeks"
     m100 = n % 100
     m10 = n % 10
     if 11 <= m100 <= 14:
@@ -171,8 +253,12 @@ def _plural_weeks(n: int) -> str:
     return f"{n} недель"
 
 
-def _plural_nights(n: int) -> str:
+def _plural_nights(n: int, lk: str = "kk") -> str:
     n = abs(int(n))
+    if lk == "kk":
+        return f"{n} түн"
+    if lk == "en":
+        return "1 night" if n == 1 else f"{n} nights"
     m100 = n % 100
     m10 = n % 10
     if 11 <= m100 <= 14:
@@ -225,37 +311,49 @@ def _has_sleep_disruption(checkin: DailyCheckin) -> bool:
 def build_general_picture_labs(
     vals: dict[str, float],
     gender: str,
-    lang: str = "ru",
+    lang: str = "kk",
     bmi: float | None = None,
     latest_date: str | None = None,
 ) -> dict[str, Any]:
-    """Формирует выжимку по последним анализам.
+    """Формирует выжимку по последним анализам (kk / ru / en).
     Красное предупреждение выводится ТОЛЬКО при сильном отклонении (status_code == 'red').
     """
     g = normalize_gender(gender)
     lk = normalize_lang(lang)
 
+    bmi_unit = "kg/m²" if lk == "en" else "кг/м²"
+
     if not vals:
+        bmi_empty = (
+            _pick(
+                lk,
+                f"Профиль ДСИ: {bmi} {bmi_unit} ({compute_bmi_note(bmi, lk)}).",
+                f"ИМТ профиля: {bmi} {bmi_unit} ({compute_bmi_note(bmi, lk)}).",
+                f"Profile BMI: {bmi} {bmi_unit} ({compute_bmi_note(bmi, lk)}).",
+            )
+            if bmi is not None
+            else ""
+        )
         return {
             "status": "empty",
             "markers_count": 0,
             "latest_date": None,
-            "headline": (
-                "Сақталған талдау бланкілері әзірге жоқ"
-                if lk == "kk"
-                else "Сохранённых анализов пока нет"
+            "headline": _pick(
+                lk,
+                "Сақталған талдау бланкілері әзірге жоқ",
+                "Сохранённых анализов пока нет",
+                "No saved lab results yet",
             ),
             "summary_points": [
-                (
-                    "Дайын бланк болғанда жүктесеңіз, осында көрсеткіштер бойынша қысқаша қорытынды шығады."
-                    if lk == "kk"
-                    else "Когда загрузите готовый бланк, здесь появится сводка по ключевым показателям."
+                _pick(
+                    lk,
+                    "Дайын бланк болғанда жүктесеңіз, осында көрсеткіштер бойынша қысқаша қорытынды шығады.",
+                    "Когда загрузите готовый бланк, здесь появится сводка по ключевым показателям.",
+                    "Upload a lab report whenever you have one to see a concise summary of key biomarkers here.",
                 )
             ],
             "severe_warning": None,
-            "bmi_note": (
-                f"ИМТ профиля: {bmi} кг/м² ({compute_bmi_note(bmi, lk)})." if bmi is not None else ""
-            ),
+            "bmi_note": bmi_empty,
             "copy_text": "",
         }
 
@@ -264,7 +362,12 @@ def build_general_picture_labs(
     flagged = reds + yellows
 
     bmi_line = (
-        f"Учтён ИМТ: {bmi} кг/м² ({compute_bmi_note(bmi, lk).lower()})."
+        _pick(
+            lk,
+            f"ДСИ ескерілді: {bmi} {bmi_unit} ({compute_bmi_note(bmi, lk).lower()}).",
+            f"Учтён ИМТ: {bmi} {bmi_unit} ({compute_bmi_note(bmi, lk).lower()}).",
+            f"BMI factored in: {bmi} {bmi_unit} ({compute_bmi_note(bmi, lk).lower()}).",
+        )
         if bmi is not None
         else ""
     )
@@ -275,6 +378,12 @@ def build_general_picture_labs(
             points = [
                 "Тексерілген көрсеткіштер 18–50 жас аралығындағы ересектердің стандартты референсіне сәйкес келеді.",
                 "Егер қалыпты сандарға қарамастан шаршау немесе басқа шағымдар мазаласа, оларды дәрігермен талқылаған дұрыс.",
+            ]
+        elif lk == "en":
+            headline = f"All {len(vals)} tested biomarkers are within reference range"
+            points = [
+                "Values fall within standard adult reference ranges for ages 18–50 adjusted for sex.",
+                "If fatigue or other symptoms persist despite normal numbers, consider reviewing them with a physician.",
             ]
         else:
             headline = f"Все {len(vals)} проверенных показателей в пределах нормы"
@@ -297,58 +406,81 @@ def build_general_picture_labs(
             "copy_text": "\n".join(copy_lines),
         }
 
-    points: list[str] = []
+    points = []
     fset = set(flagged)
 
     def _fmt_list(codes: list[str]) -> str:
         parts = []
         for c in codes:
             d = marker_direction(c, g, vals[c])
-            d_txt = ("ниже нормы" if d == "low" else "выше нормы") if lk != "kk" else ("төмен" if d == "low" else "жоғары")
+            d_txt = _pick(
+                lk,
+                "төмен" if d == "low" else "жоғары",
+                "ниже нормы" if d == "low" else "выше нормы",
+                "below range" if d == "low" else "above range",
+            )
             parts.append(f"{marker_name(c, lk)} {fmt_val(vals[c])} {marker_unit(c, lk)} ({d_txt})")
         return ", ".join(parts)
 
     iron_hits = [c for c in ("FERRITIN", "IRON", "HGB", "RBC", "MCV", "VITB12", "FOLATE") if c in fset]
     if iron_hits:
-        points.append(
-            f"Энергия и перенос кислорода: вне референса {_fmt_list(iron_hits)}. "
-            "Эти показатели часто связаны с запасом сил и переносимостью нагрузок."
-        )
+        fl = _fmt_list(iron_hits)
+        points.append(_pick(
+            lk,
+            f"Энергия және оттегі тасымалдау: референстен тыс {fl}. Бұл көрсеткіштер күш қорымен және жүктемеге төзімділікпен жиі байланысты.",
+            f"Энергия и перенос кислорода: вне референса {fl}. Эти показатели часто связаны с запасом сил и переносимостью нагрузок.",
+            f"Energy & oxygen transport: out of range — {fl}. These markers are closely tied to stamina and workload tolerance.",
+        ))
 
     sleep_hits = [c for c in ("VITD", "MG", "CORT") if c in fset]
     if sleep_hits:
-        points.append(
-            f"Восстановление и нагрузка: сдвиг по {_fmt_list(sleep_hits)} — "
-            "показатели чувствительны к режиму сна, дневному свету и длительному стрессу."
-        )
+        fl = _fmt_list(sleep_hits)
+        points.append(_pick(
+            lk,
+            f"Қалпына келу және жүктеме: {fl} бойынша ауытқу бар — көрсеткіштер ұйқы режиміне, күндізгі жарыққа және ұзақ стресске сезімтал.",
+            f"Восстановление и нагрузка: сдвиг по {fl} — показатели чувствительны к режиму сна, дневному свету и длительному стрессу.",
+            f"Recovery & stress load: shifts in {fl} — these markers respond to sleep routine, daylight exposure, and sustained stress.",
+        ))
 
     thyroid_hits = [c for c in ("TSH", "FT4", "FT3") if c in fset]
     if thyroid_hits:
-        points.append(
-            f"Щитовидная железа: {_fmt_list(thyroid_hits)}. "
-            "Гормональные показатели интерпретирует специалист очно."
-        )
+        fl = _fmt_list(thyroid_hits)
+        points.append(_pick(
+            lk,
+            f"Қалқанша без: {fl}. Гормондық көрсеткіштерді маман бетпе-бет бағалайды.",
+            f"Щитовидная железа: {fl}. Гормональные показатели интерпретирует специалист очно.",
+            f"Thyroid axis: {fl}. Hormonal markers should be interpreted in person by a specialist.",
+        ))
 
     metab_hits = [c for c in ("GLU", "HBA1C", "INS", "CHOL", "LDL", "HDL", "TG", "UA") if c in fset]
     if metab_hits:
-        points.append(
-            f"Обмен и питание: обращают на себя внимание {_fmt_list(metab_hits)}. "
-            "Их оценивают натощак с учётом привычного рациона и подвижности."
-        )
+        fl = _fmt_list(metab_hits)
+        points.append(_pick(
+            lk,
+            f"Зат алмасу және тамақтану: назар аударатын көрсеткіштер — {fl}. Олар әдеттегі рацион мен қозғалысты ескеріп, аш қарынға бағаланады.",
+            f"Обмен и питание: обращают на себя внимание {fl}. Их оценивают натощак с учётом привычного рациона и подвижности.",
+            f"Metabolism & nutrition: notable values — {fl}. Evaluated fasting alongside your usual diet and activity level.",
+        ))
 
     rec_hits = [c for c in ("ZN", "K", "NA", "CK") if c in fset]
     if rec_hits:
-        points.append(
-            f"Минералы и восстановление мышц: {_fmt_list(rec_hits)} — "
-            "могут реагировать на питьевой баланс и интенсивные тренировки."
-        )
+        fl = _fmt_list(rec_hits)
+        points.append(_pick(
+            lk,
+            f"Минералдар мен бұлшықет қалпына келуі: {fl} — су теңгерімі мен қарқынды жаттығуларға әсерленуі мүмкін.",
+            f"Минералы и восстановление мышц: {fl} — могут реагировать на питьевой баланс и интенсивные тренировки.",
+            f"Minerals & muscle recovery: {fl} — can shift with hydration balance and intense workouts.",
+        ))
 
     clin_hits = [c for c in ("CRP", "WBC", "ESR", "ALT", "AST", "TBIL", "DBIL", "CREAT", "UREA", "TP", "ALB", "PLT") if c in fset]
     if clin_hits:
-        points.append(
-            f"Клинические показатели (для очного разбора): {_fmt_list(clin_hits)}. "
-            "Их разбирает врач с учётом самочувствия и принимаемых препаратов."
-        )
+        fl = _fmt_list(clin_hits)
+        points.append(_pick(
+            lk,
+            f"Клиникалық көрсеткіштер (дәрігермен талдау үшін): {fl}. Оларды дәрігер шағымдар мен қабылданатын дәрілерді ескере отырып бағалайды.",
+            f"Клинические показатели (для очного разбора): {fl}. Их разбирает врач с учётом самочувствия и принимаемых препаратов.",
+            f"Clinical markers (for physician review): {fl}. Best reviewed with a doctor alongside symptoms and current medications.",
+        ))
 
     severe_warning: dict[str, Any] | None = None
     if reds:
@@ -367,24 +499,31 @@ def build_general_picture_labs(
         severe_warning = {
             "active": True,
             "markers": severe_items,
-            "message": (
-                f"Заметное отклонение от нормы: {severe_names}. "
-                "Сверьте цифры с оригиналом бланка на случай ошибки распознавания; "
-                "если значения верны, стоит запланировать очную консультацию врача."
+            "message": _pick(
+                lk,
+                f"Қалыпты мәннен айқын ауытқу: {severe_names}. Тану қатесі болмас үшін сандарды түпнұсқа бланкпен салыстырыңыз; мәндер дұрыс болса, дәрігерге бетпе-бет қаралуды жоспарлаңыз.",
+                f"Заметное отклонение от нормы: {severe_names}. Сверьте цифры с оригиналом бланка на случай ошибки распознавания; если значения верны, стоит запланировать очную консультацию врача.",
+                f"Notable deviation from reference range: {severe_names}. Double-check the figures against your original lab report; if accurate, consider scheduling an in-person doctor visit.",
             ),
         }
 
-    headline = (
-        f"Из {len(vals)} показателей вне референса — {len(flagged)}"
-        if lk != "kk"
-        else f"{len(vals)} көрсеткіштің {len(flagged)}-і референстен тыс"
+    headline = _pick(
+        lk,
+        f"{len(vals)} көрсеткіштің {len(flagged)}-і референстен тыс",
+        f"Из {len(vals)} показателей вне референса — {len(flagged)}",
+        f"{len(flagged)} of {len(vals)} biomarkers are outside reference range",
     )
 
     copy_lines = [headline]
     if latest_date:
-        copy_lines[0] += f" (от {latest_date})"
+        copy_lines[0] += _pick(lk, f" ({latest_date})", f" (от {latest_date})", f" ({latest_date})")
     if severe_warning:
-        copy_lines.append(f"Важно: {severe_warning['message']}")
+        copy_lines.append(_pick(
+            lk,
+            f"Маңызды: {severe_warning['message']}",
+            f"Важно: {severe_warning['message']}",
+            f"Important: {severe_warning['message']}",
+        ))
     copy_lines.extend(f"• {p}" for p in points)
     if bmi_line:
         copy_lines.append(bmi_line)
@@ -476,26 +615,63 @@ async def build_retest_tracker(
         if days_left < 0:
             status = "overdue"
             countdown_label = (
-                "Ориентировочный срок контроля подошёл"
+                _pick(
+                    lk,
+                    "Бақылау мерзімі келді",
+                    "Ориентировочный срок контроля подошёл",
+                    "Suggested retest window reached",
+                )
                 if role == "lifestyle"
-                else "Можно обсудить повторный контроль со специалистом"
+                else _pick(
+                    lk,
+                    "Қайта бақылауды маманмен талқылауға болады",
+                    "Можно обсудить повторный контроль со специалистом",
+                    "Consider discussing follow-up testing with a doctor",
+                )
             )
         elif days_left == 0:
             status = "due_today"
-            countdown_label = "Ориентировочная дата контроля — сегодня"
+            countdown_label = _pick(
+                lk,
+                "Бақылаудың болжамды күні — бүгін",
+                "Ориентировочная дата контроля — сегодня",
+                "Suggested retest date is today",
+            )
         elif days_left <= 7:
             status = "due_soon"
+            d_str = _plural_days(days_left, lk)
             countdown_label = (
-                f"Ориентир пересдачи через {_plural_days(days_left)}"
+                _pick(
+                    lk,
+                    f"Қайта тапсыру бағдары {d_str} кейін",
+                    f"Ориентир пересдачи через {d_str}",
+                    f"Suggested retest in {d_str}",
+                )
                 if role == "lifestyle"
-                else f"Ориентир контроля через {_plural_days(days_left)}"
+                else _pick(
+                    lk,
+                    f"Бақылау бағдары {d_str} кейін",
+                    f"Ориентир контроля через {d_str}",
+                    f"Suggested check in {d_str}",
+                )
             )
         else:
             status = "upcoming"
+            w_str = _plural_weeks(weeks_left, lk)
             countdown_label = (
-                f"Ориентир пересдачи через {_plural_weeks(weeks_left)}"
+                _pick(
+                    lk,
+                    f"Қайта тапсыру бағдары {w_str} кейін",
+                    f"Ориентир пересдачи через {w_str}",
+                    f"Suggested retest in {w_str}",
+                )
                 if role == "lifestyle"
-                else f"Ориентир контроля через {_plural_weeks(weeks_left)}"
+                else _pick(
+                    lk,
+                    f"Бақылау бағдары {w_str} кейін",
+                    f"Ориентир контроля через {w_str}",
+                    f"Suggested check in {w_str}",
+                )
             )
 
         item = {
@@ -508,8 +684,8 @@ async def build_retest_tracker(
             "panel": marker_panel(code),
             "taken_at": row.taken_at,
             "retest_weeks": ref_weeks,
-            "retest_why_timing": get_retest_why(code),
-            "retest_why_purpose": get_retest_purpose(code),
+            "retest_why_timing": get_retest_why(code, lk),
+            "retest_why_purpose": get_retest_purpose(code, lk),
             "reference_date": ref_date.isoformat(),
             "target_date": target_dt.isoformat(),
             "source": source,  # "reference" | "doctor"
@@ -578,10 +754,10 @@ async def build_retest_tracker(
         "clinical_only_items": clinical_only_items,
         "doctor_global_date": global_override.doctor_retest_date if global_override else None,
         "prep_dynamics": prep_dynamics,
-        "cycle_tooltip": RETEST_CYCLE_TOOLTIP_RU,
-        "clinical_only_tooltip": RETEST_CLINICAL_ONLY_TOOLTIP_RU,
-        "choice_note": RETEST_CHOICE_NOTE_RU,
-        "disclaimer": RETEST_DISCLAIMER_RU,
+        "cycle_tooltip": RETEST_CYCLE_TOOLTIP_I18N[lk],
+        "clinical_only_tooltip": RETEST_CLINICAL_ONLY_TOOLTIP_I18N[lk],
+        "choice_note": RETEST_CHOICE_NOTE_I18N[lk],
+        "disclaimer": RETEST_DISCLAIMER_I18N[lk],
     }
 
 
@@ -637,10 +813,12 @@ def _build_key_highlights(
     correlations: dict[str, Any],
     latest_lab_vals: dict[str, float],
     gender: str,
+    lang: str = "kk",
 ) -> list[dict[str, str]]:
-    """Формирует блок «Ключевые моменты» — ровно столько пунктов, сколько есть системных паттернов.
-    Единичные мелочи (вроде «в один день спал 6 часов») строго отфильтровываются.
-    """
+    """Формирует блок «Ключевые моменты» на языке профиля (kk / ru / en) — только системные паттерны."""
+    lk = normalize_lang(lang)
+    hr_unit = _pick(lk, "сағ", "ч", "h")
+    day_short = _pick(lk, "күн", "дн.", "d")
     highlights: list[dict[str, str]] = []
     if actual_data_days < 3:
         return highlights
@@ -661,7 +839,12 @@ def _build_key_highlights(
     top_disruption_note = ""
     if disruptions:
         td = disruptions[0]
-        top_disruption_note = f"; чаще всего отмечалось «{td['label'].lower()}» ({td['count']} ноч.)"
+        top_disruption_note = _pick(
+            lk,
+            f"; ең жиі белгіленгені — «{td['label'].lower()}» ({td['count']} түн)",
+            f"; чаще всего отмечалось «{td['label'].lower()}» ({td['count']} ноч.)",
+            f"; most frequent note — {td['label'].lower()} ({td['count']} nights)",
+        )
 
     has_sleep_issue = False
     if nights_tracked >= 3:
@@ -670,9 +853,11 @@ def _build_key_highlights(
             highlights.append({
                 "kind": "sleep",
                 "tone": "alert",
-                "text": (
-                    f"Регулярный критический недосып (< 5 ч): {_plural_nights(crit_n)} из {nights_tracked} ({crit_pct}%), "
-                    f"средний сон — {sleep_avg:g} ч{top_disruption_note}."
+                "text": _pick(
+                    lk,
+                    f"Жүйелі түрде сыни ұйқы жетіспеушілігі (< 5 {hr_unit}): {nights_tracked} түннің {_plural_nights(crit_n, lk)} ({crit_pct}%), орташа ұйқы — {sleep_avg:g} {hr_unit}{top_disruption_note}.",
+                    f"Регулярный критический недосып (< 5 ч): {_plural_nights(crit_n, lk)} из {nights_tracked} ({crit_pct}%), средний сон — {sleep_avg:g} ч{top_disruption_note}.",
+                    f"Recurring critical sleep deficit (< 5 h): {_plural_nights(crit_n, lk)} of {nights_tracked} ({crit_pct}%), averaging {sleep_avg:g} h{top_disruption_note}.",
                 ),
             })
         elif short_total >= 3 and short_total_pct >= 45:
@@ -680,9 +865,11 @@ def _build_key_highlights(
             highlights.append({
                 "kind": "sleep",
                 "tone": "caution",
-                "text": (
-                    f"Недосып (< 7 ч) повторяется системно: {_plural_nights(short_total)} из {nights_tracked} ({short_total_pct}%), "
-                    f"средняя длительность — {sleep_avg:g} ч{top_disruption_note}."
+                "text": _pick(
+                    lk,
+                    f"Ұйқы жетіспеушілігі (< 7 {hr_unit}) жүйелі қайталанады: {nights_tracked} түннің {_plural_nights(short_total, lk)} ({short_total_pct}%), орташа ұзақтығы — {sleep_avg:g} {hr_unit}{top_disruption_note}.",
+                    f"Недосып (< 7 ч) повторяется системно: {_plural_nights(short_total, lk)} из {nights_tracked} ({short_total_pct}%), средняя длительность — {sleep_avg:g} ч{top_disruption_note}.",
+                    f"Consistent short sleep (< 7 h): {_plural_nights(short_total, lk)} of {nights_tracked} ({short_total_pct}%), averaging {sleep_avg:g} h{top_disruption_note}.",
                 ),
             })
         elif disruptions:
@@ -691,13 +878,15 @@ def _build_key_highlights(
             highlights.append({
                 "kind": "sleep",
                 "tone": "caution",
-                "text": (
-                    f"В записях сна регулярно повторяется сбой «{td['label'].lower()}» — "
-                    f"{_plural_nights(td['count'])} ({td['pct']}%)."
+                "text": _pick(
+                    lk,
+                    f"Ұйқы жазбаларында «{td['label'].lower()}» жиі қайталанады — {_plural_nights(td['count'], lk)} ({td['pct']}%).",
+                    f"В записях сна регулярно повторяется сбой «{td['label'].lower()}» — {_plural_nights(td['count'], lk)} ({td['pct']}%).",
+                    f"Sleep logs repeatedly note «{td['label'].lower()}» — {_plural_nights(td['count'], lk)} ({td['pct']}%).",
                 ),
             })
 
-    # 2. Стресс: повторяющийся высокий стресс / истощение
+    # 2. Стресс
     st_tracked = int(stress_balance.get("tracked_days") or 0)
     lvl_map = {lv["code"]: lv for lv in (stress_balance.get("levels") or [])}
     high_cnt = int((lvl_map.get("high_stress") or {}).get("days") or 0)
@@ -713,26 +902,36 @@ def _build_key_highlights(
         trigger_note = ""
         if stress_triggers and int(stress_triggers[0].get("count") or 0) >= 2:
             tr0 = stress_triggers[0]
-            trigger_note = f"; главный повторяющийся фактор — «{tr0['label'].lower()}» ({tr0['count']} дн.)"
+            trigger_note = _pick(
+                lk,
+                f"; негізгі қайталанатын фактор — «{tr0['label'].lower()}» ({tr0['count']} {day_short})",
+                f"; главный повторяющийся фактор — «{tr0['label'].lower()}» ({tr0['count']} дн.)",
+                f"; top recurring factor — {tr0['label'].lower()} ({tr0['count']} d)",
+            )
         if exh_cnt >= 2:
             highlights.append({
                 "kind": "stress",
                 "tone": "alert",
-                "text": (
-                    f"Высокий стресс и истощение отмечались в {heavy_stress_cnt} из {st_tracked} дней ({heavy_stress_pct}%), "
-                    f"включая {exh_cnt} дн. истощения{trigger_note}."
+                "text": _pick(
+                    lk,
+                    f"Жоғары стресс пен сарқылу {st_tracked} күннің {heavy_stress_cnt}-інде ({heavy_stress_pct}%), соның ішінде {exh_cnt} күн сарқылу белгіленді{trigger_note}.",
+                    f"Высокий стресс и истощение отмечались в {heavy_stress_cnt} из {st_tracked} дней ({heavy_stress_pct}%), включая {exh_cnt} дн. истощения{trigger_note}.",
+                    f"High stress and exhaustion appeared on {heavy_stress_cnt} of {st_tracked} days ({heavy_stress_pct}%), including {exh_cnt} exhaustion days{trigger_note}.",
                 ),
             })
         else:
             highlights.append({
                 "kind": "stress",
                 "tone": "caution",
-                "text": (
-                    f"Повторяющийся высокий стресс: {heavy_stress_cnt} из {st_tracked} дней ({heavy_stress_pct}%){trigger_note}."
+                "text": _pick(
+                    lk,
+                    f"Қайталанатын жоғары стресс: {st_tracked} күннің {heavy_stress_cnt}-і ({heavy_stress_pct}%){trigger_note}.",
+                    f"Повторяющийся высокий стресс: {heavy_stress_cnt} из {st_tracked} дней ({heavy_stress_pct}%){trigger_note}.",
+                    f"Recurring high stress: {heavy_stress_cnt} of {st_tracked} days ({heavy_stress_pct}%){trigger_note}.",
                 ),
             })
 
-    # 3. Связь стресса со сном / питанием (только при выборке >= 7 дней и ощутимой разнице)
+    # 3. Связь стресса со сном / питанием
     if correlations.get("available"):
         sl_l = correlations.get("sleep_loaded_avg")
         sl_c = correlations.get("sleep_calm_avg")
@@ -742,39 +941,47 @@ def _build_key_highlights(
             highlights.append({
                 "kind": "stress",
                 "tone": "caution",
-                "text": (
-                    f"В напряжённые дни сон стабильно короче: в среднем {sl_l:g} ч против {sl_c:g} ч в спокойные дни."
+                "text": _pick(
+                    lk,
+                    f"Кернеулі күндері ұйқы тұрақты түрде қысқа: тыныш күндердегі {sl_c:g} {hr_unit} орнына орташа {sl_l:g} {hr_unit}.",
+                    f"В напряжённые дни сон стабильно короче: в среднем {sl_l:g} ч против {sl_c:g} ч в спокойные дни.",
+                    f"Sleep is consistently shorter on high-load days: averaging {sl_l:g} h vs {sl_c:g} h on calm days.",
                 ),
             })
         if food_l is not None and food_c is not None and (food_l - food_c) >= 20:
             highlights.append({
                 "kind": "nutrition",
                 "tone": "caution",
-                "text": (
-                    f"На фоне высокого напряжения сладкое или фастфуд встречаются заметно чаще ({food_l}% против {food_c}% в спокойные дни)."
+                "text": _pick(
+                    lk,
+                    f"Жоғары кернеу кезінде тәтті немесе фастфуд жиірек кездеседі (тыныш күндердегі {food_c}% орнына {food_l}%).",
+                    f"На фоне высокого напряжения сладкое или фастфуд встречаются заметно чаще ({food_l}% против {food_c}% в спокойные дни).",
+                    f"Sweets or fast food appear noticeably more often on stressed days ({food_l}% vs {food_c}% on calm days).",
                 ),
             })
 
-    # 4. Устойчивые паттерны питания и жидкости
+    # 4. Питание и жидкость
     nut_days = int(nutrition_block.get("days_tracked") or 0)
     nut_map = {f["code"]: f for f in (nutrition_block.get("flags") or [])}
     has_food_issue = False
     if nut_days >= 4:
         caution_hits = []
-        for code, short_name in (
-            ("sweet", "сладкое"),
-            ("fatty_fastfood", "фастфуд / жирное"),
-            ("late_meal", "поздний ужин"),
-        ):
+        for code in ("sweet", "fatty_fastfood", "late_meal"):
             item = nut_map.get(code) or {}
             if int(item.get("days") or 0) >= 3 and int(item.get("pct") or 0) >= 40:
-                caution_hits.append(f"{short_name} ({item['days']} дн., {item['pct']}%)")
+                short_name = NUTRITION_LABELS_I18N[lk][code].lower()
+                caution_hits.append(f"{short_name} ({item['days']} {day_short}, {item['pct']}%)")
         if caution_hits:
             has_food_issue = True
             highlights.append({
                 "kind": "nutrition",
                 "tone": "caution",
-                "text": f"Устойчивый акцент в рационе: {', '.join(caution_hits)}.",
+                "text": _pick(
+                    lk,
+                    f"Рациондағы тұрақты үрдіс: {', '.join(caution_hits)}.",
+                    f"Устойчивый акцент в рационе: {', '.join(caution_hits)}.",
+                    f"Consistent pattern in meals: {', '.join(caution_hits)}.",
+                ),
             })
 
     hyd_block = nutrition_block.get("hydration") or {}
@@ -786,8 +993,11 @@ def _build_key_highlights(
         highlights.append({
             "kind": "nutrition",
             "tone": "caution",
-            "text": (
-                f"Низкое потребление жидкости (< 1 л) повторялось в {under_1l['days']} из {hyd_days} дней ({under_1l['pct']}%)."
+            "text": _pick(
+                lk,
+                f"Сұйықтықты аз ішу (< 1 л) {hyd_days} күннің {under_1l['days']}-інде ({under_1l['pct']}%) қайталанды.",
+                f"Низкое потребление жидкости (< 1 л) повторялось в {under_1l['days']} из {hyd_days} дней ({under_1l['pct']}%).",
+                f"Low fluid intake (< 1 L) occurred on {under_1l['days']} of {hyd_days} days ({under_1l['pct']}%).",
             ),
         })
 
@@ -803,22 +1013,30 @@ def _build_key_highlights(
             highlights.append({
                 "kind": "activity",
                 "tone": "caution",
-                "text": (
-                    f"Преобладает низкая подвижность: минимум движения отмечен в {minimal_item['days']} из {act_days} дней ({minimal_item['pct']}%)."
+                "text": _pick(
+                    lk,
+                    f"Қозғалыстың аздығы басым: {act_days} күннің {minimal_item['days']}-інде ({minimal_item['pct']}%) қозғалыс өте аз болды.",
+                    f"Преобладает низкая подвижность: минимум движения отмечен в {minimal_item['days']} из {act_days} дней ({minimal_item['pct']}%).",
+                    f"Mostly sedentary pattern: minimal movement logged on {minimal_item['days']} of {act_days} days ({minimal_item['pct']}%).",
                 ),
             })
         elif workouts_total >= 3 and round((workouts_total / act_days) * 100) >= 20:
             highlights.append({
                 "kind": "activity",
                 "tone": "positive",
-                "text": f"Стабильный тренировочный ритм: {workouts_total} тренировок за период.",
+                "text": _pick(
+                    lk,
+                    f"Тұрақты жаттығу ырғағы: кезең ішінде {workouts_total} жаттығу.",
+                    f"Стабильный тренировочный ритм: {workouts_total} тренировок за период.",
+                    f"Consistent workout rhythm: {workouts_total} workouts logged this period.",
+                ),
             })
 
-    # 6. Связь со сданными анализами (только при реальном совпадении с паттерном дневника)
+    # 6. Связь со сданными анализами
     if latest_lab_vals:
         g = normalize_gender(gender)
         low_energy_labs = [
-            marker_name(c, "ru").lower()
+            marker_name(c, lk).lower()
             for c in ("FERRITIN", "HGB", "IRON", "VITD", "MG")
             if c in latest_lab_vals and marker_direction(c, g, latest_lab_vals[c]) == "low"
         ]
@@ -826,14 +1044,16 @@ def _build_key_highlights(
             highlights.append({
                 "kind": "labs",
                 "tone": "caution",
-                "text": (
-                    f"Сниженные показатели по анализам ({', '.join(low_energy_labs[:3])}) "
-                    "совпадают с периодом недосыпа или повышенного напряжения — восстановление сна и режима сейчас особенно важно."
+                "text": _pick(
+                    lk,
+                    f"Талдаулардағы төмендеген көрсеткіштер ({', '.join(low_energy_labs[:3])}) ұйқы жетіспеушілігі немесе жоғары кернеу кезеңімен сәйкес келіп тұр — қазір ұйқы мен режимді қалпына келтіру аса маңызды.",
+                    f"Сниженные показатели по анализам ({', '.join(low_energy_labs[:3])}) совпадают с периодом недосыпа или повышенного напряжения — восстановление сна и режима сейчас особенно важно.",
+                    f"Lower lab values ({', '.join(low_energy_labs[:3])}) overlap with short sleep or elevated stress — prioritizing sleep and recovery is especially helpful now.",
                 ),
             })
 
         high_metab_labs = [
-            marker_name(c, "ru").lower()
+            marker_name(c, lk).lower()
             for c in ("GLU", "HBA1C", "INS", "CHOL", "LDL", "TG")
             if c in latest_lab_vals and marker_direction(c, g, latest_lab_vals[c]) == "high"
         ]
@@ -843,34 +1063,51 @@ def _build_key_highlights(
             highlights.append({
                 "kind": "labs",
                 "tone": "caution",
-                "text": (
-                    f"В анализах отмечены повышенные показатели обмена ({', '.join(high_metab_labs[:3])}), "
-                    "а в дневнике регулярно встречаются сладкое или плотная еда."
+                "text": _pick(
+                    lk,
+                    f"Талдауларда зат алмасу көрсеткіштері жоғары ({', '.join(high_metab_labs[:3])}), ал күнделікте тәтті немесе майлы тағам жиі кездеседі.",
+                    f"В анализах отмечены повышенные показатели обмена ({', '.join(high_metab_labs[:3])}), а в дневнике регулярно встречаются сладкое или плотная еда.",
+                    f"Elevated metabolic markers ({', '.join(high_metab_labs[:3])}) coincide with frequent sweets or rich meals in your diary.",
                 ),
             })
 
-    # 7. Стабильно ровные показатели (если системных перекосов нет)
+    # 7. Стабильно ровные показатели
     if not has_sleep_issue and nights_tracked >= 3 and sleep_avg is not None and sleep_avg >= 7.0 and crit_n == 0:
         norm_pct = int(sleep_block.get("normal_pct") or 0)
         if norm_pct >= 70:
             highlights.append({
                 "kind": "stable",
                 "tone": "positive",
-                "text": f"Стабильный сон: в среднем {sleep_avg:g} ч, в зоне нормы (7+ ч) — {norm_pct}% ночей.",
+                "text": _pick(
+                    lk,
+                    f"Тұрақты ұйқы: орташа {sleep_avg:g} {hr_unit}, қалыпты аймақта (7+ {hr_unit}) — түндердің {norm_pct}%.",
+                    f"Стабильный сон: в среднем {sleep_avg:g} ч, в зоне нормы (7+ ч) — {norm_pct}% ночей.",
+                    f"Steady sleep: averaging {sleep_avg:g} h, with {norm_pct}% of nights in the healthy zone (7+ h).",
+                ),
             })
 
     if not has_stress_issue and st_tracked >= 3 and calm_pct >= 60:
         highlights.append({
             "kind": "stable",
             "tone": "positive",
-            "text": f"Ровный эмоциональный фон: спокойное состояние преобладало в {calm_cnt} из {st_tracked} дней ({calm_pct}%).",
+            "text": _pick(
+                lk,
+                f"Бірқалыпты эмоционалдық фон: {st_tracked} күннің {calm_cnt}-інде ({calm_pct}%) тыныш күй басым болды.",
+                f"Ровный эмоциональный фон: спокойное состояние преобладало в {calm_cnt} из {st_tracked} дней ({calm_pct}%).",
+                f"Steady emotional baseline: calm state prevailed on {calm_cnt} of {st_tracked} days ({calm_pct}%).",
+            ),
         })
 
     if not highlights and not has_food_issue and not has_activity_issue:
         highlights.append({
             "kind": "stable",
             "tone": "neutral",
-            "text": f"За {_plural_days(actual_data_days)} резких системных перекосов по сну, напряжению и режиму не выявлено.",
+            "text": _pick(
+                lk,
+                f"{_plural_days(actual_data_days, lk)} ішінде ұйқы, кернеу және режим бойынша күрт жүйелі ауытқу байқалған жоқ.",
+                f"За {_plural_days(actual_data_days, lk)} резких системных перекосов по сну, напряжению и режиму не выявлено.",
+                f"Over {_plural_days(actual_data_days, lk)}, no sharp systemic imbalances in sleep, stress, or routine were observed.",
+            ),
         })
 
     return highlights
@@ -888,22 +1125,28 @@ async def build_period_summary(
     today = local_today(user.timezone)
 
     # Нормализуем выбранный период
+    wd_short = WEEKDAY_SHORT_I18N[lk]
+    wd_full = WEEKDAY_FULL_I18N[lk]
+    period_labels = PERIOD_LABELS_I18N[lk]
+    hr_unit = _pick(lk, "сағ", "ч", "h")
+    day_short = _pick(lk, "күн", "дн.", "d")
+
     raw_key = str(days_param or "30").strip().lower()
     if raw_key in {"0", "all"}:
         period_key = "all"
         window_days = 0
-        period_label = "Всё время"
+        period_label = period_labels["all"]
     else:
         try:
             d_num = int(raw_key)
         except ValueError:
             d_num = 30
-        allowed_map = {7: "7 дн", 30: "30 дн", 90: "90 дн", 180: "Полгода", 365: "Год"}
-        if d_num not in allowed_map:
-            d_num = min(allowed_map.keys(), key=lambda x: abs(x - d_num))
+        allowed_keys = (7, 30, 90, 180, 365)
+        if d_num not in allowed_keys:
+            d_num = min(allowed_keys, key=lambda x: abs(x - d_num))
         period_key = str(d_num)
         window_days = d_num
-        period_label = allowed_map[d_num]
+        period_label = period_labels[period_key]
 
     # 1. Загружаем все чек-ины пользователя
     all_checkins = list(
@@ -926,9 +1169,14 @@ async def build_period_summary(
 
     actual_data_days = len(period_rows)
     data_volume_label = (
-        f"Данные за {_plural_days(actual_data_days)}"
+        _pick(
+            lk,
+            f"{_plural_days(actual_data_days, lk)} деректері",
+            f"Данные за {_plural_days(actual_data_days, lk)}",
+            f"{_plural_days(actual_data_days, lk)} of data",
+        )
         if actual_data_days > 0
-        else "Нет записей за период"
+        else _pick(lk, "Кезең бойынша жазба жоқ", "Нет записей за период", "No entries for this period")
     )
 
     # ==========================================================================
@@ -942,12 +1190,12 @@ async def build_period_summary(
 
     stress_tracked_days = sum(stress_counts.values())
     stress_levels_list: list[dict[str, Any]] = []
-    for code, label, color, _ in STRESS_LEVEL_ORDER:
+    for code, color, _ in STRESS_LEVEL_ORDER:
         cnt = int(stress_counts.get(code, 0))
         pct = round((cnt / stress_tracked_days) * 100) if stress_tracked_days else 0
         stress_levels_list.append({
             "code": code,
-            "label": label,
+            "label": get_stress_label(code, lk),
             "color": color,
             "days": cnt,
             "pct": pct,
@@ -957,6 +1205,8 @@ async def build_period_summary(
     by_date = {c.date: c for c in period_rows}
     cal_span = min(28, window_days) if window_days > 0 else 28
     calendar_dots: list[dict[str, Any]] = []
+    recorded_no_stress_lbl = _pick(lk, "Стресс бағасынсыз жазба", "Запись без оценки стресса", "Entry without stress rating")
+    no_entry_lbl = _pick(lk, "Жазба жоқ", "Нет записи", "No entry")
     for offset in range(cal_span - 1, -1, -1):
         d = today - timedelta(days=offset)
         d_iso = d.isoformat()
@@ -973,10 +1223,10 @@ async def build_period_summary(
         calendar_dots.append({
             "date": d_iso,
             "day_num": d.day,
-            "weekday": WEEKDAY_SHORT_RU[d.weekday()],
-            "stress_level": dot_level,  # calm | tension | high_stress | exhaustion | recorded | empty
+            "weekday": wd_short[d.weekday()],
+            "stress_level": dot_level,
             "state": dot_level,
-            "stress_label": STRESS_STATES[dot_level]["title"] if dot_level in STRESS_STATES else ("Запись без оценки стресса" if dot_level == "recorded" else "Нет записи"),
+            "stress_label": get_stress_label(dot_level, lk) if dot_level in STRESS_STATES else (recorded_no_stress_lbl if dot_level == "recorded" else no_entry_lbl),
             "sleep_hours": sh_val,
             "activity_level": act_val,
         })
@@ -997,7 +1247,7 @@ async def build_period_summary(
     for cat_code, cnt in stress_cat_counts.most_common(6):
         stress_triggers.append({
             "code": cat_code,
-            "label": STRESS_CATEGORY_LABELS_RU.get(cat_code, cat_code),
+            "label": get_stress_category_label(cat_code, lk),
             "count": int(cnt),
             "pct": round((cnt / denom_stress) * 100),
         })
@@ -1034,24 +1284,24 @@ async def build_period_summary(
     sleep_zones = [
         {
             "code": "normal",
-            "label": "Норма (7+ ч)",
-            "range": "7+ ч",
+            "label": _pick(lk, "Қалыпты (7+ сағ)", "Норма (7+ ч)", "Healthy (7+ h)"),
+            "range": f"7+ {hr_unit}",
             "color": "green",
             "nights": normal_nights,
             "pct": normal_pct,
         },
         {
             "code": "deficit",
-            "label": "Недосып (5–6.5 ч)",
-            "range": "5–6.5 ч",
+            "label": _pick(lk, "Ұйқы жетіспеушілігі (5–6.5 сағ)", "Недосып (5–6.5 ч)", "Short sleep (5–6.5 h)"),
+            "range": f"5–6.5 {hr_unit}",
             "color": "yellow",
             "nights": deficit_nights,
             "pct": deficit_pct,
         },
         {
             "code": "critical",
-            "label": "Критический недосып (< 5 ч)",
-            "range": "< 5 ч",
+            "label": _pick(lk, "Сыни ұйқы жетіспеушілігі (< 5 сағ)", "Критический недосып (< 5 ч)", "Critical deficit (< 5 h)"),
+            "range": f"< 5 {hr_unit}",
             "color": "red",
             "nights": critical_nights,
             "pct": critical_pct,
@@ -1071,7 +1321,7 @@ async def build_period_summary(
         if cnt > 0:
             disruptions_breakdown.append({
                 "code": code,
-                "label": SLEEP_CHIP_LABELS_RU[code],
+                "label": get_sleep_chip_label(code, lk),
                 "count": cnt,
                 "pct": round((cnt / nights_tracked) * 100) if nights_tracked else 0,
             })
@@ -1085,7 +1335,7 @@ async def build_period_summary(
     for c in sleep_rows[-14:]:
         try:
             dt = date.fromisoformat(c.date)
-            wd = WEEKDAY_SHORT_RU[dt.weekday()]
+            wd = wd_short[dt.weekday()]
             short_dt = dt.strftime("%d.%m")
         except Exception:
             wd = ""
@@ -1098,7 +1348,7 @@ async def build_period_summary(
             "label": short_dt,
             "weekday": wd,
             "hours": hrs,
-            "zone": zone,  # normal | deficit | critical
+            "zone": zone,
             "tags": tags,
             "disrupted": zone != "normal" or any(t != "ok" for t in tags),
         })
@@ -1146,12 +1396,12 @@ async def build_period_summary(
             hydration_liters_vals.append(HYDRATION_MIDPOINT_LITERS[h_code])
 
     nutrition_flags_list: list[dict[str, Any]] = []
-    for code, label, tone in NUTRITION_STATS_ORDER:
+    for code, tone in NUTRITION_STATS_ORDER:
         cnt = int(nutrition_flag_days.get(code, 0))
         pct = round((cnt / nutrition_days_tracked) * 100) if nutrition_days_tracked else 0
         nutrition_flags_list.append({
             "code": code,
-            "label": label,
+            "label": NUTRITION_LABELS_I18N[lk][code],
             "tone": tone,
             "days": cnt,
             "pct": pct,
@@ -1164,12 +1414,22 @@ async def build_period_summary(
         cnt = int(hydration_counts.get(code, 0))
         hydration_levels_list.append({
             "code": code,
-            "label": HYDRATION_LEVELS[code]["label"],
+            "label": get_hydration_label(code, lk),
             "days": cnt,
             "pct": round((cnt / hyd_days_tracked) * 100) if hyd_days_tracked else 0,
         })
 
     top_mentions = _extract_top_mentions(period_rows, limit=3)
+
+    if avg_liters is not None:
+        avg_liters_lbl = _pick(
+            lk,
+            f"~{str(avg_liters).replace('.', ',')} л/күн",
+            f"~{str(avg_liters).replace('.', ',')} л/день",
+            f"~{avg_liters:g} L/day",
+        )
+    else:
+        avg_liters_lbl = "—"
 
     nutrition_block = {
         "days_tracked": nutrition_days_tracked,
@@ -1177,7 +1437,7 @@ async def build_period_summary(
         "hydration": {
             "days_tracked": hyd_days_tracked,
             "avg_liters": avg_liters,
-            "avg_label": f"~{str(avg_liters).replace('.', ',')} л/день" if avg_liters is not None else "—",
+            "avg_label": avg_liters_lbl,
             "levels": hydration_levels_list,
         },
         "top_mentions": top_mentions,
@@ -1208,7 +1468,7 @@ async def build_period_summary(
         cnt = int(activity_counts.get(code, 0))
         activity_levels_list.append({
             "code": code,
-            "label": ACTIVITY_LEVELS[code]["title"],
+            "label": get_activity_label(code, lk),
             "days": cnt,
             "pct": round((cnt / act_days_tracked) * 100) if act_days_tracked else 0,
         })
@@ -1218,7 +1478,7 @@ async def build_period_summary(
         cnt = int(workout_intensity_counts.get(code, 0))
         workout_intensities_list.append({
             "code": code,
-            "label": ACTIVITY_INTENSITIES[code]["label"],
+            "label": get_activity_intensity_label(code, lk),
             "count": cnt,
             "pct": round((cnt / workouts_total) * 100) if workouts_total else 0,
         })
@@ -1231,7 +1491,7 @@ async def build_period_summary(
     }
 
     # ==========================================================================
-    # КАРТОЧКА 5: РИТМ НЕДЕЛИ (Пн–Вс: ВЫСОТА = СОН, ЦВЕТ = НАПРЯЖЕНИЕ + 1 СТРОКА)
+    # КАРТОЧКА 5: РИТМ НЕДЕЛИ
     # ==========================================================================
     wd_buckets: dict[int, list[DailyCheckin]] = {i: [] for i in range(7)}
     for c in period_rows:
@@ -1240,6 +1500,9 @@ async def build_period_summary(
             wd_buckets[wd_idx].append(c)
         except Exception:
             pass
+
+    no_stress_wd_lbl = _pick(lk, "Стресс бағасынсыз", "Без оценки стресса", "No stress rating")
+    no_records_wd_lbl = _pick(lk, "Жазба жоқ", "Нет записей", "No entries")
 
     weekday_rhythm: list[dict[str, Any]] = []
     for idx in range(7):
@@ -1250,26 +1513,25 @@ async def build_period_summary(
 
         if b_stresses:
             st_counter = Counter(b_stresses)
-            # При равной частоте выбираем более высокий уровень напряжения для честности
             dominant_stress = max(
                 st_counter.keys(),
                 key=lambda code: (st_counter[code], STRESS_SEVERITY_MAP[code]),
             )
-            dominant_stress_label = STRESS_STATES[dominant_stress]["title"]
+            dominant_stress_label = get_stress_label(dominant_stress, lk)
             severity_avg = round(sum(STRESS_SEVERITY_MAP[s] for s in b_stresses) / len(b_stresses), 2)
         elif b_n > 0:
             dominant_stress = "recorded"
-            dominant_stress_label = "Без оценки стресса"
+            dominant_stress_label = no_stress_wd_lbl
             severity_avg = None
         else:
             dominant_stress = "empty"
-            dominant_stress_label = "Нет записей"
+            dominant_stress_label = no_records_wd_lbl
             severity_avg = None
 
         b_loaded = sum(1 for c in b_rows if classify_day_load(c) == "loaded")
         weekday_rhythm.append({
-            "weekday": WEEKDAY_SHORT_RU[idx],
-            "weekday_full": WEEKDAY_FULL_RU[idx],
+            "weekday": wd_short[idx],
+            "weekday_full": wd_full[idx],
             "days_count": b_n,
             "avg_sleep": round(sum(b_sleep) / len(b_sleep), 1) if b_sleep else None,
             "dominant_stress": dominant_stress,
@@ -1302,11 +1564,26 @@ async def build_period_summary(
         ):
             busiest_day = busiest_obj["weekday_full"]
             calmest_day = calmest_obj["weekday_full"]
-            weekday_summary_line = f"Самый нагруженный день — {busiest_day}, самый спокойный — {calmest_day}."
+            weekday_summary_line = _pick(
+                lk,
+                f"Ең жүктемелі күн — {busiest_day}, ең тыныш күн — {calmest_day}.",
+                f"Самый нагруженный день — {busiest_day}, самый спокойный — {calmest_day}.",
+                f"Most demanding day — {busiest_day}, calmest day — {calmest_day}.",
+            )
         else:
-            weekday_summary_line = "Нагрузка по дням недели распределена ровно."
+            weekday_summary_line = _pick(
+                lk,
+                "Апта күндері бойынша жүктеме бірқалыпты бөлінген.",
+                "Нагрузка по дням недели распределена ровно.",
+                "Workload is evenly balanced across days of the week.",
+            )
     elif len(scored_weekdays) == 1:
-        weekday_summary_line = f"Пока есть записи только за {scored_weekdays[0]['weekday_full']}."
+        weekday_summary_line = _pick(
+            lk,
+            f"Әзірге жазбалар тек {scored_weekdays[0]['weekday_full']} күні үшін бар.",
+            f"Пока есть записи только за {scored_weekdays[0]['weekday_full']}.",
+            f"Entries so far are only logged for {scored_weekdays[0]['weekday_full']}.",
+        )
 
     weekday_summary = {
         "busiest_day": busiest_day,
@@ -1352,7 +1629,7 @@ async def build_period_summary(
             "unbalanced_food_calm_pct": None,
         }
 
-    # Последние анализы для сопоставления в «Ключевых моментах» и для Блока 1
+    # Последние анализы
     lab_rows = list(
         (
             await db.scalars(
@@ -1379,9 +1656,7 @@ async def build_period_summary(
         latest_date=latest_lab_date,
     )
 
-    # ==========================================================================
-    # ФИНАЛЬНЫЙ БЛОК: «КЛЮЧЕВЫЕ МОМЕНТЫ» (ТОЛЬКО СИСТЕМНЫЕ ПАТТЕРНЫ)
-    # ==========================================================================
+    # ФИНАЛЬНЫЙ БЛОК: «КЛЮЧЕВЫЕ МОМЕНТЫ»
     key_highlights = _build_key_highlights(
         actual_data_days=actual_data_days,
         stress_balance=stress_balance,
@@ -1392,42 +1667,56 @@ async def build_period_summary(
         correlations=correlations,
         latest_lab_vals=latest_vals,
         gender=g,
+        lang=lk,
     )
     ai_observations = [h["text"] for h in key_highlights]
 
     # Чистый текст «Скопировать»
-    copy_lines = [f"Итоги периода MedLab ({period_label} · {data_volume_label})"]
+    copy_lines = [_pick(
+        lk,
+        f"MedLab кезең қорытындылары ({period_label} · {data_volume_label})",
+        f"Итоги периода MedLab ({period_label} · {data_volume_label})",
+        f"MedLab Period Summary ({period_label} · {data_volume_label})",
+    )]
     if stress_tracked_days > 0:
         st_str = ", ".join(
             f"{lv['label']}: {lv['days']} ({lv['pct']}%)"
             for lv in stress_levels_list
             if lv["days"] > 0
         )
-        copy_lines.append(f"• Напряжение: {st_str}")
+        copy_lines.append(_pick(lk, f"• Кернеу: {st_str}", f"• Напряжение: {st_str}", f"• Stress: {st_str}"))
     if sleep_avg is not None:
-        copy_lines.append(
-            f"• Сон: средний {sleep_avg:g} ч · норма {normal_nights} ({normal_pct}%), "
-            f"недосып {deficit_nights} ({deficit_pct}%), критический недосып {critical_nights} ({critical_pct}%)"
-        )
+        copy_lines.append(_pick(
+            lk,
+            f"• Ұйқы: орташа {sleep_avg:g} сағ · қалыпты {normal_nights} ({normal_pct}%), жетіспеушілік {deficit_nights} ({deficit_pct}%), сыни {critical_nights} ({critical_pct}%)",
+            f"• Сон: средний {sleep_avg:g} ч · норма {normal_nights} ({normal_pct}%), недосып {deficit_nights} ({deficit_pct}%), критический недосып {critical_nights} ({critical_pct}%)",
+            f"• Sleep: avg {sleep_avg:g} h · healthy {normal_nights} ({normal_pct}%), short {deficit_nights} ({deficit_pct}%), critical {critical_nights} ({critical_pct}%)",
+        ))
     if nutrition_days_tracked > 0 or hyd_days_tracked > 0:
-        nut_parts = [f"{f['label']} {f['days']} дн. ({f['pct']}%)" for f in nutrition_flags_list if f["days"] > 0]
+        nut_parts = [f"{f['label']} {f['days']} {day_short} ({f['pct']}%)" for f in nutrition_flags_list if f["days"] > 0]
         if avg_liters is not None:
-            nut_parts.append(f"жидкость ~{avg_liters:g} л/день")
+            nut_parts.append(_pick(lk, f"сұйықтық {avg_liters_lbl}", f"жидкость {avg_liters_lbl}", f"fluids {avg_liters_lbl}"))
         if nut_parts:
-            copy_lines.append("• Питание и жидкость: " + ", ".join(nut_parts))
+            copy_lines.append(_pick(lk, "• Тамақтану және сұйықтық: ", "• Питание и жидкость: ", "• Nutrition & fluids: ") + ", ".join(nut_parts))
     if act_days_tracked > 0:
-        copy_lines.append(f"• Движение: {act_days_tracked} дн., тренировок: {workouts_total}")
+        copy_lines.append(_pick(
+            lk,
+            f"• Қозғалыс: {act_days_tracked} күн, жаттығулар: {workouts_total}",
+            f"• Движение: {act_days_tracked} дн., тренировок: {workouts_total}",
+            f"• Activity: {act_days_tracked} d, workouts: {workouts_total}",
+        ))
     if weekday_summary_line:
-        copy_lines.append(f"• Ритм недели: {weekday_summary_line}")
+        copy_lines.append(_pick(lk, f"• Апта ырғағы: {weekday_summary_line}", f"• Ритм недели: {weekday_summary_line}", f"• Weekly rhythm: {weekday_summary_line}"))
     if key_highlights:
-        copy_lines.append("\nКлючевые моменты:")
+        copy_lines.append(_pick(lk, "\nНегізгі сәттер:", "\nКлючевые моменты:", "\nKey highlights:"))
         copy_lines.extend(f"• {h['text']}" for h in key_highlights)
-    copy_lines.append(EXTERNAL_FACTORS_NOTE_RU)
+    copy_lines.append(EXTERNAL_FACTORS_NOTE_I18N[lk])
 
     return {
+        "lang": lk,
         "period_key": period_key,
         "period_label": period_label,
-        "period_options": PERIOD_OPTIONS,
+        "period_options": _get_period_options(lk),
         "actual_data_days": actual_data_days,
         "total_logged_days_all_time": len(valid_all),
         "data_volume_label": data_volume_label,
@@ -1450,6 +1739,6 @@ async def build_period_summary(
         "correlations": correlations,
         "key_highlights": key_highlights,
         "ai_observations": ai_observations,
-        "external_factors_note": EXTERNAL_FACTORS_NOTE_RU,
+        "external_factors_note": EXTERNAL_FACTORS_NOTE_I18N[lk],
         "copy_text": "\n".join(copy_lines),
     }

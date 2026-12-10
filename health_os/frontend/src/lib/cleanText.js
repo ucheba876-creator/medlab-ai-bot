@@ -37,10 +37,10 @@ export function cleanUiText(raw, { preserveNewlines = true } = {}) {
 
   // Убираем названия внешних моделей, если они встретились в старых записях истории или уведомлениях
   text = text
-    .replace(MODEL_A_RE, "система MedLab")
-    .replace(MODEL_B_RE, "система MedLab")
+    .replace(MODEL_A_RE, "MedLab")
+    .replace(MODEL_B_RE, "MedLab")
     .replace(VENDOR_RE, "MedLab")
-    .replace(/Vision\s+API/gi, "модуль распознавания");
+    .replace(/Vision\s+API/gi, "MedLab OCR");
 
   // Снимаем искусственный энтузиазм в готовых фразах
   text = text

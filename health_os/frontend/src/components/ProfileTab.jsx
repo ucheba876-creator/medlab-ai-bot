@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { LanguageSwitcher, useLang } from "../i18n.js";
 import { api } from "../lib/api.js";
 import { hapticImpact, hapticNotify } from "../lib/telegram.js";
 import { CheckIcon, InfoIcon, SendIcon } from "./Icons.jsx";
@@ -77,6 +78,7 @@ export default function ProfileTab({
   setError,
   onProfileFormSubmit,
   onProfileUpdate,
+  onChangeLanguage,
   onSelectTheme,
   onTimezoneChange,
   onRegisterProfile,
@@ -88,6 +90,7 @@ export default function ProfileTab({
   onDeleteMe,
   showToast,
 }) {
+  const { lang, t, formatDecimal } = useLang();
   const [notifSettings, setNotifSettings] = useState({
     notify_orders: profile?.notify_orders ?? true,
     notify_retest: profile?.notify_retest ?? true,
@@ -144,15 +147,13 @@ export default function ProfileTab({
       hapticNotify("success");
       setTestFeedback({
         ok: true,
-        text: res.message || "Тестовое уведомление отправлено в Telegram.",
+        text: res.message || t("notif.testOkFallback"),
       });
     } catch (err) {
       hapticNotify("warning");
       setTestFeedback({
         ok: false,
-        text:
-          err.message ||
-          "Не удалось отправить уведомление. Подключите бота и нажмите /start.",
+        text: err.message || t("notif.testErrFallback"),
       });
     } finally {
       setTestBusy(false);
@@ -180,8 +181,8 @@ export default function ProfileTab({
             </h2>
             <p className="text-xs text-ink-muted tabular-nums mt-0.5">
               ID {profile.user_id} ·{" "}
-              {profile.gender === "f" ? "Женский" : "Мужской"}, {profile.age}{" "}
-              лет
+              {profile.gender === "f" ? t("common.genderF") : t("common.genderM")},{" "}
+              {t("common.yearsOld", { age: profile.age })}
             </p>
           </div>
           <span
@@ -194,10 +195,10 @@ export default function ProfileTab({
             }`}
           >
             {profile.is_demo
-              ? "Демо-профиль"
+              ? t("common.demoProfile")
               : profile.auth_source === "telegram"
               ? "Telegram"
-              : "Личный профиль"}
+              : t("common.personalProfile")}
           </span>
         </div>
 
@@ -208,15 +209,17 @@ export default function ProfileTab({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink">
-              Личные данные и антропометрия
+              {t("profile.personalTitle")}
             </span>
             <span className="static-pill px-2 py-0.5 text-[10px] border border-app-line text-ink-muted tabular-nums">
-              Нормы {AGE_MIN}–{AGE_MAX} лет
+              {t("profile.normsBadge", { min: AGE_MIN, max: AGE_MAX })}
             </span>
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs text-ink-muted block">Имя:</label>
+            <label className="text-xs text-ink-muted block">
+              {t("profile.nameLabel")}
+            </label>
             <input
               type="text"
               required
@@ -230,20 +233,20 @@ export default function ProfileTab({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
               <label className="text-xs text-ink-muted block">
-                Пол (для референсов и NHANES):
+                {t("profile.genderLabel")}
               </label>
               <select
                 value={editGender}
                 onChange={(e) => setEditGender(e.target.value)}
                 className="input-field w-full px-2.5 py-2 text-xs"
               >
-                <option value="f">Женский</option>
-                <option value="m">Мужской</option>
+                <option value="f">{t("common.genderF")}</option>
+                <option value="m">{t("common.genderM")}</option>
               </select>
             </div>
             <div className="space-y-1">
               <label className="text-xs text-ink-muted block">
-                Возраст (18–50 лет):
+                {t("profile.ageLabel")}
               </label>
               <input
                 type="number"
@@ -274,11 +277,10 @@ export default function ProfileTab({
             </div>
           )}
 
-          {/* Необязательные поля Рост (см) и Вес (кг) + нейтральный автоматический расчёт ИМТ */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
               <label className="text-xs text-ink-muted block">
-                Рост, см (необязательно):
+                {t("profile.heightLabel")}
               </label>
               <input
                 type="number"
@@ -294,7 +296,7 @@ export default function ProfileTab({
             </div>
             <div className="space-y-1">
               <label className="text-xs text-ink-muted block">
-                Вес, кг (необязательно):
+                {t("profile.weightLabel")}
               </label>
               <input
                 type="number"
@@ -312,30 +314,28 @@ export default function ProfileTab({
 
           <div className="sub-panel px-3 py-2.5 flex flex-col gap-0.5">
             <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-              <span className="text-ink-muted">
-                Индекс массы тела (вес / рост²)
-              </span>
+              <span className="text-ink-muted">{t("profile.bmiTitle")}</span>
               <span className="font-semibold text-ink">
                 {displayBmi !== null
-                  ? `${String(displayBmi).replace(".", ",")} кг/м²`
+                  ? `${formatDecimal(displayBmi)} ${t("common.bmiUnit")}`
                   : "—"}
               </span>
             </div>
             <div className="text-[11px] text-ink-muted leading-snug">
               {displayBmi !== null
                 ? displayBmiNote
-                : "Укажите рост и вес для расчёта ИМТ и учёта в сводке анализов и ИИ-Ассистенте."}
+                : t("profile.bmiEmptyHint")}
             </div>
           </div>
 
           <div className="space-y-1">
             <label className="text-xs text-ink-muted block">
-              Аллергии или пищевые ограничения:
+              {t("profile.allergiesLabel")}
             </label>
             <input
               type="text"
               maxLength={255}
-              placeholder="Например: лактоза, арахис (или оставьте пустым)"
+              placeholder={t("profile.allergiesPlaceholder")}
               value={editAllergies}
               onChange={(e) => setEditAllergies(e.target.value)}
               className="input-field w-full px-3 py-2 text-xs"
@@ -348,16 +348,18 @@ export default function ProfileTab({
             className="btn-primary w-full rounded-xl py-2.5 text-xs disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
           >
             <CheckIcon size={13} />
-            <span>Сохранить профиль</span>
+            <span>{t("profile.saveBtn")}</span>
           </button>
         </form>
 
         {/* Настройка «Ритм дня» */}
         <div className="space-y-2 pt-3 border-t border-app-line">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ink">Ритм дня</span>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-ink">
+              {t("profile.rhythmTitle")}
+            </span>
             <span className="text-[11px] text-ink-muted">
-              Учитывается в «Фокусе дня» и Ассистенте
+              {t("profile.rhythmHint")}
             </span>
           </div>
           <RhythmSelector
@@ -367,24 +369,26 @@ export default function ProfileTab({
             onChange={(nextRhythm) =>
               onProfileUpdate(
                 { daily_rhythm: nextRhythm },
-                "Ритм дня обновлён"
+                t("auth.toastRhythmUpdated")
               )
             }
           />
           {dashboard.daily_rhythm?.subtitle && (
             <p className="text-[11px] text-ink-muted leading-snug">
-              {dashboard.daily_rhythm.subtitle}. Ориентир движения:{" "}
-              {dashboard.daily_rhythm.activity_target_minutes} мин или{" "}
-              {formatStepsTarget(dashboard.daily_rhythm)} шагов.
+              {t("profile.rhythmTarget", {
+                subtitle: dashboard.daily_rhythm.subtitle,
+                min: dashboard.daily_rhythm.activity_target_minutes,
+                steps: formatStepsTarget(dashboard.daily_rhythm),
+              })}
             </p>
           )}
         </div>
 
-        {/* Тема, язык анализов и часовой пояс */}
+        {/* Тема, язык (ҚАЗ · РУС · ENG) и часовой пояс */}
         <div className="pt-3 border-t border-app-line space-y-3">
           <div className="space-y-1.5">
             <label className="text-xs text-ink-muted block">
-              Тема оформления:
+              {t("profile.themeLabel")}
             </label>
             <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-app-subtle border border-app-line p-1">
               <button
@@ -396,7 +400,7 @@ export default function ProfileTab({
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
-                Светлая
+                {t("common.themeLight")}
               </button>
               <button
                 type="button"
@@ -407,63 +411,55 @@ export default function ProfileTab({
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
-                Тёмная
+                {t("common.themeDark")}
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="text-xs text-ink-muted block">
-                Язык анализов и уведомлений:
-              </label>
-              <select
-                value={profile.lang || "ru"}
-                disabled={busy}
-                onChange={(e) =>
-                  onProfileUpdate(
-                    { lang: e.target.value },
-                    `Язык: ${e.target.value === "kk" ? "Қазақша" : "Русский"}`
-                  )
-                }
-                className="input-field w-full px-2.5 py-2 text-xs"
-              >
-                <option value="ru">Русский</option>
-                <option value="kk">Қазақша</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-ink-muted block">
-                Часовой пояс:
-              </label>
-              <select
-                value={profile.timezone}
-                disabled={busy}
-                onChange={(e) => onTimezoneChange(e.target.value)}
-                className="input-field w-full px-2.5 py-2 text-xs"
-              >
-                {TIMEZONE_OPTIONS.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="space-y-1.5">
+            <label className="text-xs text-ink-muted block">
+              {t("profile.langLabel")}
+            </label>
+            <LanguageSwitcher
+              value={lang}
+              disabled={busy}
+              fullWidth
+              onChange={(nextLang) => onChangeLanguage?.(nextLang)}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs text-ink-muted block">
+              {t("profile.tzLabel")}
+            </label>
+            <select
+              value={profile.timezone}
+              disabled={busy}
+              onChange={(e) => onTimezoneChange(e.target.value)}
+              className="input-field w-full px-2.5 py-2 text-xs"
+            >
+              {TIMEZONE_OPTIONS.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </div>
 
       {/* Колонка 2: Уведомления в Telegram, Переключение профилей и Управление данными */}
       <div className="space-y-3.5">
-        {/* Блок «Уведомления в Telegram» */}
         <div className="surface-card p-4 sm:p-5 space-y-3.5">
           <div className="flex items-start justify-between gap-2 flex-wrap">
             <div className="space-y-0.5">
               <h3 className="text-sm font-semibold text-ink">
-                Уведомления в Telegram
+                {t("notif.title")}
               </h3>
               <p className="text-[11px] text-ink-muted leading-snug">
-                Приходят через @{notifSettings.bot_username || "MedLab_Health_OS_Dev_bot"} по локальному времени профиля
+                {t("notif.subtitle", {
+                  bot: notifSettings.bot_username || "MedLab_Health_OS_Dev_bot",
+                })}
               </p>
             </div>
             <span
@@ -474,8 +470,8 @@ export default function ProfileTab({
               }`}
             >
               {notifSettings.telegram_linked
-                ? "Telegram привязан"
-                : "Не привязан"}
+                ? t("notif.linked")
+                : t("notif.notLinked")}
             </span>
           </div>
 
@@ -483,22 +479,20 @@ export default function ProfileTab({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs font-medium text-ink">
-                  Назначения врача
+                  {t("notif.ordersTitle")}
                 </div>
                 <div className="text-[11px] text-ink-muted leading-snug">
-                  Личные напоминания по заданному расписанию
+                  {t("notif.ordersSub")}
                 </div>
               </div>
               <ToggleSwitch
                 checked={Boolean(notifSettings.notify_orders)}
                 disabled={notifBusy}
-                label="Уведомления о назначениях врача"
+                label={t("notif.ordersAria")}
                 onChange={(val) =>
                   handleNotifPatch(
                     { notify_orders: val },
-                    val
-                      ? "Напоминания о назначениях включены"
-                      : "Напоминания о назначениях выключены"
+                    val ? t("notif.ordersOn") : t("notif.ordersOff")
                   )
                 }
               />
@@ -507,22 +501,20 @@ export default function ProfileTab({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs font-medium text-ink">
-                  Пересдача анализов
+                  {t("notif.retestTitle")}
                 </div>
                 <div className="text-[11px] text-ink-muted leading-snug">
-                  Автоматически за 3 дня и в день контрольной даты
+                  {t("notif.retestSub")}
                 </div>
               </div>
               <ToggleSwitch
                 checked={Boolean(notifSettings.notify_retest)}
                 disabled={notifBusy}
-                label="Уведомления о пересдаче анализов"
+                label={t("notif.retestAria")}
                 onChange={(val) =>
                   handleNotifPatch(
                     { notify_retest: val },
-                    val
-                      ? "Напоминания о пересдаче включены"
-                      : "Напоминания о пересдаче выключены"
+                    val ? t("notif.retestOn") : t("notif.retestOff")
                   )
                 }
               />
@@ -532,22 +524,20 @@ export default function ProfileTab({
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-ink">
-                    Вечерний «Контекст дня»
+                    {t("notif.eveningTitle")}
                   </div>
                   <div className="text-[11px] text-ink-muted leading-snug">
-                    Мягкое напоминание, если сегодня чек-ин ещё пустой
+                    {t("notif.eveningSub")}
                   </div>
                 </div>
                 <ToggleSwitch
                   checked={Boolean(notifSettings.notify_evening_checkin)}
                   disabled={notifBusy}
-                  label="Вечернее напоминание о Контексте дня"
+                  label={t("notif.eveningAria")}
                   onChange={(val) =>
                     handleNotifPatch(
                       { notify_evening_checkin: val },
-                      val
-                        ? "Вечернее напоминание включено"
-                        : "Вечернее напоминание выключено"
+                      val ? t("notif.eveningOn") : t("notif.eveningOff")
                     )
                   }
                 />
@@ -555,7 +545,7 @@ export default function ProfileTab({
 
               {notifSettings.notify_evening_checkin && (
                 <label className="sub-panel px-3 py-2 flex items-center justify-between gap-2 text-xs text-ink-secondary">
-                  <span>Время вечернего напоминания:</span>
+                  <span>{t("notif.eveningTimeLabel")}</span>
                   <input
                     type="time"
                     disabled={notifBusy}
@@ -563,7 +553,7 @@ export default function ProfileTab({
                     onChange={(e) =>
                       handleNotifPatch(
                         { evening_checkin_time: e.target.value },
-                        `Время напоминания: ${e.target.value}`
+                        t("notif.eveningTimeToast", { time: e.target.value })
                       )
                     }
                     className="rounded-lg bg-app-card border border-app-line focus:border-brand focus:outline-none px-2 py-1 text-xs text-ink tabular-nums"
@@ -581,7 +571,7 @@ export default function ProfileTab({
               className="btn-primary w-full rounded-xl py-2.5 px-3 text-xs inline-flex items-center justify-center gap-1.5"
             >
               <SendIcon size={13} />
-              <span>Подключить уведомления в Telegram</span>
+              <span>{t("notif.connectBtn")}</span>
             </a>
 
             <button
@@ -590,14 +580,11 @@ export default function ProfileTab({
               onClick={handleSendTestNotification}
               className="btn-secondary w-full rounded-xl py-2 px-3 text-xs disabled:opacity-50"
             >
-              {testBusy
-                ? "Отправка проверки…"
-                : "Отправить тестовое уведомление"}
+              {testBusy ? t("notif.testSending") : t("notif.testBtn")}
             </button>
 
             <p className="text-[10px] text-ink-muted leading-snug">
-              Чтобы бот мог писать вам, откройте его по кнопке выше и нажмите
-              «Запустить» (/start).
+              {t("notif.helperNote")}
             </p>
 
             {testFeedback && (
@@ -618,14 +605,16 @@ export default function ProfileTab({
           <div className="surface-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-ink">
-                Профили и вход через Telegram
+                {t("profile.accountsTitle")}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewProfileFormInTab((prev) => !prev)}
                 className="btn-secondary rounded-lg px-2.5 py-1 text-xs text-brand"
               >
-                {showNewProfileFormInTab ? "Закрыть" : "Новый профиль"}
+                {showNewProfileFormInTab
+                  ? t("common.close")
+                  : t("profile.newProfileBtn")}
               </button>
             </div>
 
@@ -640,7 +629,7 @@ export default function ProfileTab({
                     type="text"
                     required
                     maxLength={64}
-                    placeholder="Имя профиля"
+                    placeholder={t("profile.newProfilePlaceholder")}
                     value={regName}
                     onChange={(e) => setRegName(e.target.value)}
                     className="input-field col-span-12 sm:col-span-6 px-2.5 py-1.5 text-xs"
@@ -650,8 +639,8 @@ export default function ProfileTab({
                     onChange={(e) => setRegGender(e.target.value)}
                     className="input-field col-span-6 sm:col-span-3 px-2 py-1.5 text-xs"
                   >
-                    <option value="f">Жен.</option>
-                    <option value="m">Муж.</option>
+                    <option value="f">{t("common.genderFShort")}</option>
+                    <option value="m">{t("common.genderMShort")}</option>
                   </select>
                   <input
                     type="number"
@@ -681,7 +670,7 @@ export default function ProfileTab({
                   disabled={busy || tabRegAgeState.showRangeNotice}
                   className="btn-primary w-full rounded-xl py-2 text-xs disabled:opacity-50"
                 >
-                  Создать и переключиться
+                  {t("profile.createAndSwitch")}
                 </button>
               </form>
             )}
@@ -689,7 +678,7 @@ export default function ProfileTab({
             {savedProfiles.length > 1 && (
               <div className="space-y-1.5">
                 <div className="text-[11px] text-ink-muted">
-                  Быстрое переключение:
+                  {t("profile.quickSwitch")}
                 </div>
                 {savedProfiles.map((sp) => {
                   const isCurrent =
@@ -705,12 +694,12 @@ export default function ProfileTab({
                         </div>
                         <div className="text-[10px] text-ink-muted tabular-nums">
                           ID {sp.user_id}
-                          {sp.is_demo ? " · Демо" : ""}
+                          {sp.is_demo ? ` · ${t("common.demo")}` : ""}
                         </div>
                       </div>
                       {isCurrent ? (
                         <span className="text-[11px] font-semibold text-brand">
-                          Активен
+                          {t("profile.activeBadge")}
                         </span>
                       ) : (
                         <button
@@ -719,7 +708,7 @@ export default function ProfileTab({
                           onClick={() => onSwitchSavedProfile(sp)}
                           className="btn-secondary rounded-lg px-2.5 py-1 text-xs"
                         >
-                          Выбрать
+                          {t("profile.selectBtn")}
                         </button>
                       )}
                     </div>
@@ -740,26 +729,32 @@ export default function ProfileTab({
 
         <div className="surface-card p-4 sm:p-5 space-y-2.5">
           <h3 className="text-xs font-semibold text-ink-muted">
-            Сводка наблюдений и управление данными
+            {t("profile.dataTitle")}
           </h3>
 
           <div className="grid grid-cols-3 gap-2 text-xs pb-1 tabular-nums">
             <div className="sub-panel p-2.5">
-              <div className="text-[11px] text-ink-muted">Наблюдения</div>
+              <div className="text-[11px] text-ink-muted">
+                {t("profile.obsLabel")}
+              </div>
               <div className="text-ink font-semibold mt-0.5">
-                {observationDays} дн.
+                {observationDays} {t("common.daysShort")}
               </div>
             </div>
             <div className="sub-panel p-2.5">
-              <div className="text-[11px] text-ink-muted">База данных</div>
+              <div className="text-[11px] text-ink-muted">
+                {t("profile.dbLabel")}
+              </div>
               <div className="text-ink font-medium mt-0.5">
                 {health?.database === "neon_postgresql" ? "Neon PG" : "SQLite"}
               </div>
             </div>
             <div className="sub-panel p-2.5">
-              <div className="text-[11px] text-ink-muted">Модель рисков</div>
+              <div className="text-[11px] text-ink-muted">
+                {t("profile.mlLabel")}
+              </div>
               <div className="text-brand font-medium mt-0.5">
-                {health?.ml_models_loaded ? "NHANES" : "Загрузка…"}
+                {health?.ml_models_loaded ? "NHANES" : t("profile.mlLoading")}
               </div>
             </div>
           </div>
@@ -771,7 +766,7 @@ export default function ProfileTab({
               onClick={onDemoReset}
               className="btn-secondary w-full rounded-xl py-2.5 text-xs"
             >
-              Сбросить демо
+              {t("profile.resetDemo")}
             </button>
           )}
 
@@ -782,7 +777,7 @@ export default function ProfileTab({
               onClick={onDemoLogin}
               className="btn-secondary w-full rounded-xl py-2.5 text-xs"
             >
-              Открыть демо-профиль
+              {t("profile.openDemo")}
             </button>
           )}
 
@@ -791,7 +786,7 @@ export default function ProfileTab({
             onClick={onLogout}
             className="btn-secondary w-full rounded-xl py-2.5 text-xs text-ink-secondary"
           >
-            Сменить профиль / Выйти
+            {t("profile.logout")}
           </button>
 
           {!confirmDelete ? (
@@ -803,13 +798,12 @@ export default function ProfileTab({
               }}
               className="tactile-btn w-full rounded-xl bg-rose-500/10 hover:bg-rose-500/15 border border-rose-500/30 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300"
             >
-              Удалить данные профиля
+              {t("profile.deleteBtn")}
             </button>
           ) : (
             <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 space-y-2.5 animate-fade-in">
               <p className="text-xs text-rose-800 dark:text-rose-200 leading-snug">
-                Удалить этот профиль, записи «Контекста дня», историю
-                ассистента, назначения и анализы без возможности восстановления?
+                {t("profile.deleteConfirmText")}
               </p>
               <div className="flex gap-2">
                 <button
@@ -818,14 +812,14 @@ export default function ProfileTab({
                   onClick={onDeleteMe}
                   className="tactile-btn flex-1 rounded-lg bg-rose-600 hover:bg-rose-700 py-2 text-xs font-semibold text-white"
                 >
-                  Удалить
+                  {t("common.delete")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
                   className="btn-secondary flex-1 rounded-lg py-2 text-xs"
                 >
-                  Отмена
+                  {t("common.cancel")}
                 </button>
               </div>
             </div>

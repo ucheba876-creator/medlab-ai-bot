@@ -1,4 +1,5 @@
 import React from "react";
+import { useLang } from "../i18n.js";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact } from "../lib/telegram.js";
 import {
@@ -7,18 +8,6 @@ import {
   SlidersIcon,
 } from "./Icons.jsx";
 import MascotRabbit from "./MascotRabbit.jsx";
-
-function formatObservationDays(days) {
-  const n = Math.max(0, Number(days) || 0);
-  const mod100 = n % 100;
-  const mod10 = n % 10;
-  let word = "дней наблюдений";
-  if (mod100 < 11 || mod100 > 14) {
-    if (mod10 === 1) word = "день наблюдений";
-    else if (mod10 >= 2 && mod10 <= 4) word = "дня наблюдений";
-  }
-  return `${n} ${word}`;
-}
 
 function resolveMascotMood(dashboard) {
   const tc = dashboard?.today_checkin;
@@ -52,7 +41,9 @@ export default function DisciplineBanner({
   onOpenProfile,
   onAskCoach,
 }) {
-  const rhythmTitle = dashboard?.daily_rhythm?.title || "Стандартный";
+  const { t, formatDecimal, formatObservationDays } = useLang();
+  const rhythmTitle =
+    dashboard?.daily_rhythm?.title || t("rhythm.standard.title");
   const observationDays = dashboard?.observation_days ?? profile?.observation_days ?? 0;
   const bmi = profile?.bmi ?? dashboard?.anthropometry?.bmi ?? null;
   const mascotMood = resolveMascotMood(dashboard);
@@ -71,7 +62,6 @@ export default function DisciplineBanner({
 
   return (
     <section className="surface-card p-4 sm:p-5 space-y-4">
-      {/* Сдержанная шапка: имя, антропометрия/ритм и компактный счётчик «Дни наблюдений» */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-center gap-2 flex-wrap">
@@ -80,7 +70,7 @@ export default function DisciplineBanner({
             </h1>
             {profile.is_demo && (
               <span className="static-pill px-2 py-0.5 text-[10px] font-medium border border-dashed border-app-strong text-ink-muted">
-                Демо-данные
+                {t("common.demoData")}
               </span>
             )}
           </div>
@@ -95,13 +85,16 @@ export default function DisciplineBanner({
               className="tactile-btn inline-flex items-center gap-1 rounded-lg bg-app-subtle hover:bg-brand-soft border border-app-line hover:border-brand-border px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-brand"
             >
               <SlidersIcon size={12} />
-              <span>Ритм: {rhythmTitle}</span>
+              <span>
+                {t("home.rhythmPrefix")} {rhythmTitle}
+              </span>
               <ChevronRightIcon size={12} />
             </button>
 
             {bmi !== null && (
               <span className="static-pill px-2.5 py-1 text-[11px] border border-app-line text-ink-secondary tabular-nums">
-                ИМТ {String(bmi).replace(".", ",")} кг/м²
+                {t("common.bmiShort")} {formatDecimal(bmi)}{" "}
+                {t("common.bmiUnit")}
               </span>
             )}
           </div>
@@ -114,7 +107,6 @@ export default function DisciplineBanner({
         </div>
       </div>
 
-      {/* Блок «Вывод / Фокус дня» с мгновенным пересчётом по отметкам и анализам */}
       <div className="relative pt-6">
         <div className="absolute right-3.5 -top-1.5 z-10">
           <MascotRabbit variant="peek" mood={mascotMood} size={52} />
@@ -123,15 +115,14 @@ export default function DisciplineBanner({
         <div className="sub-panel px-3.5 py-3.5 text-xs text-ink-secondary leading-relaxed space-y-3">
           <div className="space-y-1 pr-12">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-brand">
-              Вывод / Фокус дня
+              {t("home.dailyFocusTitle")}
             </div>
             <p className="text-xs text-ink leading-relaxed whitespace-normal break-words">
-              {focusText ||
-                "Заполните любую карточку «Контекста дня» ниже — ориентир обновится сразу."}
+              {focusText || t("home.dailyFocusFallback")}
             </p>
             {factsSummary && (
               <div className="text-[11px] text-ink-muted tabular-nums whitespace-normal break-words">
-                Учтено за сегодня: {factsSummary}
+                {t("home.todayFactsPrefix")} {factsSummary}
               </div>
             )}
           </div>
@@ -142,14 +133,11 @@ export default function DisciplineBanner({
                 type="button"
                 onClick={() => {
                   hapticImpact("light");
-                  onAskCoach(
-                    coachPrompt ||
-                      "Подскажи спокойный план на остаток дня с учётом моих отметок и анализов."
-                  );
+                  onAskCoach(coachPrompt || t("home.askCoachFallback"));
                 }}
                 className="tactile-btn inline-flex items-center gap-1.5 rounded-xl bg-brand-soft hover:bg-brand-soft/80 border border-brand-border px-3 py-1.5 text-xs font-semibold text-brand"
               >
-                <span>Обсудить с ИИ-Ассистентом</span>
+                <span>{t("home.askCoachBtn")}</span>
                 <ArrowRightIcon size={12} />
               </button>
             )}
@@ -160,7 +148,9 @@ export default function DisciplineBanner({
                 onClick={() => onOpenLabsPanel(dashboard.lab_focus.panel)}
                 className="tactile-btn inline-flex items-center gap-1 rounded-xl bg-app-card hover:bg-app-elevated border border-app-line px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary hover:text-ink"
               >
-                <span>Панель «{dashboard.lab_focus.panel_title}»</span>
+                <span>
+                  {t("home.panelBtn", { title: dashboard.lab_focus.panel_title })}
+                </span>
                 <ChevronRightIcon size={12} />
               </button>
             )}

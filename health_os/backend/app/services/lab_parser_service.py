@@ -31,10 +31,12 @@ except ImportError:  # pragma: no cover
 from app.config import settings
 from app.services.clinical_markers import (
     CODES,
+    KNOW_EN,
     KNOW_KK,
     KNOW_RU,
     MARKERS,
     SRC_FALLBACK,
+    SRC_FALLBACK_EN,
     SRC_FALLBACK_KK,
     UNIT_CONVERSION_PROMPT,
     build_flag_focus_rules,
@@ -135,15 +137,21 @@ _TEXT_SEARCH_PATTERNS: dict[str, list[str]] = {
 }
 
 
-def L(lang: str | None, kk: str, ru: str) -> str:
-    return kk if normalize_lang(lang) == "kk" else ru
+def L(lang: str | None, kk: str, ru: str, en: str | None = None) -> str:
+    lk = normalize_lang(lang)
+    if lk == "kk":
+        return kk
+    if lk == "en":
+        return en if en is not None else ru
+    return ru
 
 
 def disclaimer_text(lang: str | None) -> str:
     return L(
         lang,
-        "Бұл білім беру-анықтамалық ақпарат, медициналық диагноз емес. Нәтижені дәрігермен талқылаңыз. Жедел ауыр симптомдарда — 103 немесе 112.",
-        "Это образовательно-справочная информация, а не медицинский диагноз. Обсудите результаты с врачом. При острых симптомах — 103 или 112.",
+        "Бұл білім беру-анықтамалық ақпарат, медициналық диагноз емес. Нәтижені дәрігермен талқылаңыз.",
+        "Это образовательно-справочная информация, а не медицинский диагноз. Обсудите результаты с врачом.",
+        "Educational reference information only, not a medical diagnosis. Discuss your results with a physician.",
     )
 
 
@@ -428,13 +436,13 @@ def build_system(
 ) -> str:
     g = normalize_gender(gender)
     lk = normalize_lang(lang)
-    know_block = KNOW_KK if lk == "kk" else KNOW_RU
+    know_block = KNOW_KK if lk == "kk" else (KNOW_EN if lk == "en" else KNOW_RU)
 
     if prev_vals:
-        prev_prefix = "Соңғы талдау: " if lk == "kk" else "Последний анализ: "
+        prev_prefix = L(lk, "Соңғы талдау: ", "Последний анализ: ", "Previous lab: ")
         last = prev_prefix + status_text(prev_vals, g, lk)
     else:
-        last = "Алдыңғы талдаулар жоқ." if lk == "kk" else "Прошлых анализов нет."
+        last = L(lk, "Алдыңғы талдаулар жоқ.", "Прошлых анализов нет.", "No previous labs.")
 
     mode = (
         "Вход: файл (изображение/изображения страниц или извлечённый текст PDF-бланка). "
@@ -459,6 +467,12 @@ def build_system(
             "Биологиялық қоспаларды ТЕК «ББҚ» деп жаз."
         )
         lang_bottom = f"\n{KK_STRICT}"
+    elif lk == "en":
+        lang_top = "WRITE ALL TEXT FIELDS STRICTLY IN CLEAR, CALM ENGLISH (lang=en).\n"
+        lang_rule = (
+            "PROFILE LANGUAGE: ENGLISH (lang=en). Even if the lab report is in Russian or Kazakh, write explanation, connections, specialist, and sources 100% in natural, calm HealthTech English without exclamation marks or emojis."
+        )
+        lang_bottom = "\nALL TEXT FIELDS MUST BE IN ENGLISH."
     else:
         lang_top = ""
         lang_rule = (
@@ -618,28 +632,34 @@ def infer_specialist(vals: dict[str, float], gender: str, lang: str) -> str:
     flagged = [c for c, v in vals.items() if c in MARKERS and marker_status_code(c, g, v) != "green"]
     specs_ru: list[str] = []
     specs_kk: list[str] = []
+    specs_en: list[str] = []
 
-    def add(ru_s: str, kk_s: str) -> None:
+    def add(ru_s: str, kk_s: str, en_s: str) -> None:
         if ru_s not in specs_ru:
             specs_ru.append(ru_s)
             specs_kk.append(kk_s)
+            specs_en.append(en_s)
 
     if any(c in flagged for c in ("HGB", "RBC", "MCV", "FERRITIN", "IRON", "VITB12", "FOLATE", "PLT")):
-        add("терапевт или гематолог", "терапевт немесе гематолог")
+        add("терапевт или гематолог", "терапевт немесе гематолог", "primary care physician or hematologist")
     if any(c in flagged for c in ("GLU", "HBA1C", "INS", "VITD", "MG", "CORT", "TSH", "FT4", "FT3")):
-        add("эндокринолог или терапевт", "эндокринолог немесе терапевт")
+        add("эндокринолог или терапевт", "эндокринолог немесе терапевт", "endocrinologist or primary care physician")
     if any(c in flagged for c in ("ALT", "AST", "TBIL", "DBIL")):
-        add("гастроэнтеролог (гепатолог)", "гастроэнтеролог (гепатолог)")
+        add("гастроэнтеролог (гепатолог)", "гастроэнтеролог (гепатолог)", "gastroenterologist (hepatologist)")
     if any(c in flagged for c in ("CHOL", "LDL", "HDL", "TG", "UA")):
-        add("терапевт или кардиолог", "терапевт немесе кардиолог")
+        add("терапевт или кардиолог", "терапевт немесе кардиолог", "primary care physician or cardiologist")
     if any(c in flagged for c in ("CREAT", "UREA", "K", "NA")):
-        add("нефролог или терапевт", "нефролог немесе терапевт")
+        add("нефролог или терапевт", "нефролог немесе терапевт", "nephrologist or primary care physician")
     if any(c in flagged for c in ("CRP", "WBC", "ESR", "ZN", "CK", "TP", "ALB")) and not specs_ru:
-        add("терапевт", "терапевт")
+        add("терапевт", "терапевт", "primary care physician")
     if not specs_ru:
-        add("терапевт (плановый профилактический приём)", "терапевт (жоспарлы профилактикалық қабылдау)")
+        add(
+            "терапевт (плановый профилактический приём)",
+            "терапевт (жоспарлы профилактикалық қабылдау)",
+            "primary care physician (routine preventive visit)",
+        )
 
-    return "; ".join(specs_kk if lk == "kk" else specs_ru)
+    return "; ".join(specs_kk if lk == "kk" else (specs_en if lk == "en" else specs_ru))
 
 
 def build_deterministic_clinical_notes(
@@ -650,13 +670,14 @@ def build_deterministic_clinical_notes(
 ) -> dict[str, str]:
     g = normalize_gender(gender)
     lk = normalize_lang(lang)
+    src_fb = SRC_FALLBACK_KK if lk == "kk" else (SRC_FALLBACK_EN if lk == "en" else SRC_FALLBACK)
 
     if not vals:
         return {
             "explanation": "",
             "connections": "",
             "specialist": "",
-            "sources": SRC_FALLBACK_KK if lk == "kk" else SRC_FALLBACK,
+            "sources": src_fb,
         }
 
     reds = [c for c in CODES if c in vals and marker_status_code(c, g, vals[c]) == "red"]
@@ -668,6 +689,7 @@ def build_deterministic_clinical_notes(
             lk,
             f"Тексерілген барлық {len(vals)} көрсеткіш жынысқа сәйкес қалыпты дәлізде тұр. Негізгі алмасу жүйелері теңгерімді жұмыс істеп тұрғанын көрсетеді. Ұйқы, су режимі және қозғалыс әдеттерін сақтап, жоспарлы тексеруде дәрігерге көрсету жеткілікті.",
             f"Все сохранённые показатели ({len(vals)}) находятся в пределах референсного коридора с учётом вашего пола. Это отражает ровную работу проверенных звеньев обмена. Достаточно поддерживать привычный режим сна, питания и движения.",
+            f"All saved biomarkers ({len(vals)}) are within the sex-adjusted reference range. This reflects balanced baseline metabolic function; simply maintain your steady sleep, nutrition, and movement habits.",
         )
         connections = ""
     else:
@@ -679,6 +701,7 @@ def build_deterministic_clinical_notes(
             lk,
             f"Талдауда қалыпты дәлізден тыс көрсеткіштер бар: {', '.join(flagged_labels)}. Бұл медициналық диагноз емес, бірақ қабылдауда шағымдармен, ұйқы режимімен және тамақтанумен бірге талқылайтын нақты бағдар.",
             f"В бланке отмечены показатели вне референсного коридора: {', '.join(flagged_labels)}. Это не диагноз, а предметный ориентир для сопоставления с самочувствием, режимом сна и рационом на приёме у врача.",
+            f"Some biomarkers fall outside the reference range: {', '.join(flagged_labels)}. This is not a diagnosis, but a clear reference point to review alongside your symptoms, sleep, and diet with a doctor.",
         )
 
         conn_parts: list[str] = []
@@ -688,6 +711,7 @@ def build_deterministic_clinical_notes(
                     lk,
                     "Ферритин — темірдің «қоры», ол гемоглобиннен бұрын төмендейді; оны MCV, B12 және фолий қышқылымен бірге бағалайды.",
                     "Ферритин отражает запас железа и снижается раньше гемоглобина; его оценивают в связке с MCV, сывороточным железом, B12 и фолиевой кислотой.",
+                    "Ferritin reflects iron stores and drops earlier than hemoglobin; it is evaluated alongside MCV, serum iron, B12, and folate.",
                 )
             )
         if any(c in flagged for c in ("TSH", "FT4", "FT3", "VITD", "MG", "CORT")):
@@ -696,6 +720,7 @@ def build_deterministic_clinical_notes(
                     lk,
                     "ТТГ (мкХБ/мл) мен бос Т4/Т3 қалқанша без осін көрсетеді, ал D дәрумені, магний және таңертеңгі кортизол ұйқы мен стресс жүктемесімен тығыз байланысты.",
                     "ТТГ и свободные Т4/Т3 отражают ось щитовидной железы, тогда как витамин D, магний и утренний кортизол тесно связаны с качеством сна и нагрузкой.",
+                    "TSH and Free T4/T3 reflect the thyroid axis, while vitamin D, magnesium, and morning cortisol closely track sleep quality and stress load.",
                 )
             )
         if any(c in flagged for c in ("GLU", "HBA1C", "INS", "CHOL", "LDL", "TG", "HDL", "UA")):
@@ -704,6 +729,7 @@ def build_deterministic_clinical_notes(
                     lk,
                     "Глюкоза, HbA1c, инсулин, липидтер мен зәр қышқылы зат алмасудың біртұтас көрінісін береді және қатаң аш қарынға тапсырылуы тиіс.",
                     "Глюкоза, HbA1c, инсулин, липидный спектр и мочевая кислота формируют единую картину метаболического обмена и оцениваются строго натощак.",
+                    "Glucose, HbA1c, insulin, lipids, and uric acid form a unified metabolic picture and are interpreted strictly fasting.",
                 )
             )
         if any(c in flagged for c in ("ALT", "AST", "TBIL", "DBIL", "CREAT", "UREA", "CRP", "WBC", "ESR")):
@@ -712,6 +738,7 @@ def build_deterministic_clinical_notes(
                     lk,
                     "Бауыр, бүйрек және қабыну маркерлері тұрмыстық диетамен өз бетінше түзетілмейді — олар дәрі-дәрмек пен ББҚ тарихын ескеріп, тек дәрігермен талқыланады.",
                     "Печёночные, почечные и воспалительные маркеры не корректируются самостоятельным подбором диеты — их разбирает врач с учётом анамнеза и принимаемых препаратов.",
+                    "Liver, kidney, and inflammatory markers are not corrected by self-selected diets — they should be reviewed with a physician alongside medical history and medications.",
                 )
             )
         connections = " ".join(conn_parts)
@@ -721,6 +748,7 @@ def build_deterministic_clinical_notes(
             lk,
             f"Профильдегі ДСИ ескерілді: {bmi} кг/м² (көмірсу, липид алмасуын және D дәрумені деңгейін дәрігер дене салмағы индексімен бірге бағалайды).",
             f"В профиле учтён ИМТ: {bmi} кг/м² (углеводный, липидный обмен и уровень витамина D врач сопоставляет с антропометрией).",
+            f"Profile BMI factored in: {bmi} kg/m² (clinicians interpret glucose, lipids, and vitamin D alongside anthropometry).",
         )
         connections = f"{connections} {bmi_sentence}".strip()
 
@@ -728,7 +756,7 @@ def build_deterministic_clinical_notes(
         "explanation": normalize_kk_terminology(explanation) if lk == "kk" else explanation,
         "connections": normalize_kk_terminology(connections) if lk == "kk" else connections,
         "specialist": infer_specialist(vals, g, lk),
-        "sources": SRC_FALLBACK_KK if lk == "kk" else SRC_FALLBACK,
+        "sources": src_fb,
     }
 
 
@@ -750,7 +778,7 @@ def serialize_draft_markers(vals: dict[str, float], gender: str, lang: str) -> l
             "unit": marker_unit(code, lk),
             "range": marker_range(code, g),
             "status_code": sc,
-            "status_label": marker_status(code, g, v),
+            "status_label": marker_status(code, g, v, lk),
             "direction": marker_direction(code, g, v),
             "group": grp,
             "group_title": group_title(grp, lk),
@@ -793,6 +821,7 @@ async def parse_lab_upload_in_memory(
                     lk,
                     "Қолдау көрсетілмейтін формат. PNG, JPG, WEBP фотосын немесе PDF жіберіңіз.",
                     "Неподдерживаемый формат файла. Загрузите фото (PNG, JPG, WEBP) или PDF-бланк.",
+                    "Unsupported file format. Please upload a PNG, JPG, WEBP image or a PDF report.",
                 )
             )
 
@@ -803,6 +832,7 @@ async def parse_lab_upload_in_memory(
                     lk,
                     f"Файл тым үлкен (максимум {max_mb} МБ).",
                     f"Файл слишком большой (максимум {max_mb} МБ).",
+                    f"File is too large (maximum {max_mb} MB).",
                 )
             )
 
@@ -810,7 +840,11 @@ async def parse_lab_upload_in_memory(
             "Бланкідегі мәтін орысша болса да, JSON ішіндегі explanation, connections, specialist, sources өрістерін "
             "100% ТЕК ҚАЗАҚ ТІЛІНДЕ жаз. ТТГ мен Инсулин үшін «мкХБ/мл», қоспалар үшін «ББҚ» қолдан."
             if lk == "kk"
-            else "Верни JSON строго на русском языке в спокойном тоне."
+            else (
+                "Return JSON strictly in calm, clear English for explanation, connections, specialist, and sources."
+                if lk == "en"
+                else "Верни JSON строго на русском языке в спокойном тоне."
+            )
         )
 
         if media == "application/pdf":
@@ -827,6 +861,7 @@ async def parse_lab_upload_in_memory(
                             lk,
                             f"PDF құжатында {total_pages} бет бар, алғашқы {PDF_TEXT_MAX_PAGES} беттің мәтіні талданды.",
                             f"В PDF-документе {total_pages} стр., проанализирован текст первых {PDF_TEXT_MAX_PAGES} страниц.",
+                            f"The PDF has {total_pages} pages; text from the first {PDF_TEXT_MAX_PAGES} pages was analyzed.",
                         )
                     )
                 pdf_prompt = (
@@ -838,13 +873,14 @@ async def parse_lab_upload_in_memory(
                 source_type = "pdf_vision"
                 images_b64 = list(payload)
                 if not images_b64:
-                    raise ValueError(L(lk, "PDF беттерін оқу мүмкін болмады.", "Не удалось прочитать страницы PDF."))
+                    raise ValueError(L(lk, "PDF беттерін оқу мүмкін болмады.", "Не удалось прочитать страницы PDF.", "Could not read PDF pages."))
                 if total_pages > PDF_VISION_MAX_PAGES:
                     notice_parts.append(
                         L(
                             lk,
                             f"PDF сканерленген суреттерден тұрады ({total_pages} бет). Алғашқы {PDF_VISION_MAX_PAGES} бет тексерілді.",
                             f"PDF состоит из сканов ({total_pages} стр.). Проверены первые {PDF_VISION_MAX_PAGES} страницы.",
+                            f"PDF consists of scanned pages ({total_pages} total). The first {PDF_VISION_MAX_PAGES} pages were checked.",
                         )
                     )
                 content_blocks = [
@@ -866,12 +902,21 @@ async def parse_lab_upload_in_memory(
     else:
         text_clean = (raw_text_input or "").strip()
         if not text_clean:
-            raise ValueError(L(lk, "Файл жүктеңіз немесе көрсеткіштерді мәтінмен жазыңыз.", "Загрузите файл или введите показатели текстом."))
+            raise ValueError(L(
+                lk,
+                "Файл жүктеңіз немесе көрсеткіштерді мәтінмен жазыңыз.",
+                "Загрузите файл или введите показатели текстом.",
+                "Upload a file or enter lab markers as text.",
+            ))
         source_type = "text"
         lang_prefix = (
             "[ЖАУАП ТІЛІ: ТЕК ҚАЗАҚ ТІЛІ (lang=kk). мкХБ/мл және ББҚ терминдерін қолдан.]\n"
             if lk == "kk"
-            else "[ЯЗЫК ОТВЕТА: СТРОГО РУССКИЙ (lang=ru).]\n"
+            else (
+                "[RESPONSE LANGUAGE: STRICTLY ENGLISH (lang=en).]\n"
+                if lk == "en"
+                else "[ЯЗЫК ОТВЕТА: СТРОГО РУССКИЙ (lang=ru).]\n"
+            )
         )
         content_blocks = [{"type": "text", "text": f"{lang_prefix}Показатели пользователя: {text_clean[:4000]}"}]
 
@@ -910,6 +955,7 @@ async def parse_lab_upload_in_memory(
                     lk,
                     "Файл жедел жадта (BytesIO) тексерілді. Төмендегі тексеру экранында көрсеткіштерді қолмен енгізіп немесе түзете аласыз.",
                     "Файл проверен в оперативной памяти (BytesIO, без сохранения на диск). Проверьте или внесите цифры вручную перед сохранением.",
+                    "File checked in memory (BytesIO, never written to disk). Review or enter values manually below before saving.",
                 )
             )
         parsed_data = {
@@ -927,6 +973,7 @@ async def parse_lab_upload_in_memory(
                 lk,
                 "Бұл зертханалық талдау бланкісіне ұқсамайды. Анық фото немесе PDF бланк жүктеңіз.",
                 "Это не похоже на бланк лабораторного анализа. Загрузите чёткое фото бланка или PDF-файл.",
+                "This does not look like a laboratory report. Please upload a clear photo or PDF of your lab results.",
             )
         )
 
@@ -940,6 +987,7 @@ async def parse_lab_upload_in_memory(
                 lk,
                 f"Кейбір жолдар бұлыңғыр болғандықтан болжанған жоқ ({', '.join(unreadable)}). Оларды төменде қолмен қосуға болады.",
                 f"Часть строк на снимке размыта, поэтому система не стала их угадывать ({', '.join(unreadable)}). Вы можете внести их вручную на экране проверки.",
+                f"Some lines were too blurry to read reliably ({', '.join(unreadable)}). You can add them manually below.",
             )
         )
 
@@ -948,8 +996,8 @@ async def parse_lab_upload_in_memory(
     connections = txt(parsed_data.get("connections"), lk) or det_fallback_notes["connections"]
     specialist = txt(parsed_data.get("specialist"), lk) or det_fallback_notes["specialist"]
     raw_sources = txt(parsed_data.get("sources"), lk)
-    raw_sources = re.sub(r"^(?:Дереккөздер|Источники)\s*:\s*", "", raw_sources, flags=re.IGNORECASE).strip()
-    sources = raw_sources or (SRC_FALLBACK_KK if lk == "kk" else SRC_FALLBACK)
+    raw_sources = re.sub(r"^(?:Дереккөздер|Источники|Sources)\s*:\s*", "", raw_sources, flags=re.IGNORECASE).strip()
+    sources = raw_sources or (SRC_FALLBACK_KK if lk == "kk" else (SRC_FALLBACK_EN if lk == "en" else SRC_FALLBACK))
 
     return {
         "is_lab_report": True,

@@ -89,7 +89,7 @@ async function request(path, options = {}) {
         .join("; ");
     }
     const err = new Error(
-      cleanUiText(rawDetail || `Ошибка запроса (${res.status})`, {
+      cleanUiText(rawDetail || `HTTP ${res.status}`, {
         preserveNewlines: false,
       })
     );
@@ -174,7 +174,8 @@ function sanitizeLabPayload(payload) {
 
 export const api = {
   health: () => request("/api/health"),
-  getAuthConfig: () => request("/api/auth/config"),
+  getAuthConfig: (lang) =>
+    request(`/api/auth/config${lang ? `?lang=${encodeURIComponent(lang)}` : ""}`),
   registerProfile: (payload) =>
     request("/api/auth/register", {
       method: "POST",
@@ -190,8 +191,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify(authData),
     }),
-  loginDemo: () => request("/api/auth/demo", { method: "POST" }),
-  resetDemo: () => request("/api/auth/demo/reset", { method: "POST" }),
+  loginDemo: (lang) =>
+    request("/api/auth/demo", {
+      method: "POST",
+      body: JSON.stringify(lang ? { lang } : {}),
+    }),
+  resetDemo: (lang) =>
+    request("/api/auth/demo/reset", {
+      method: "POST",
+      body: JSON.stringify(lang ? { lang } : {}),
+    }),
   getMe: () => request("/api/me"),
   deleteMe: () => request("/api/me", { method: "DELETE" }),
   updateTimezone: (timezone) =>
@@ -200,7 +209,7 @@ export const api = {
       body: JSON.stringify({ timezone }),
     }),
   updateProfile: (payload) =>
-    request("/api/me/profile", {
+    request("/api/me", {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
@@ -273,10 +282,9 @@ export const api = {
       context_badges: Array.isArray(data.context_badges)
         ? data.context_badges.map((b) => cleanUiText(b, { preserveNewlines: false }))
         : [],
-      disclaimer: cleanUiText(
-        data.disclaimer || "ИИ-Ассистент не ставит диагнозы и не назначает лечение",
-        { preserveNewlines: false }
-      ),
+      disclaimer: cleanUiText(data.disclaimer || "", {
+        preserveNewlines: false,
+      }),
       messages: Array.isArray(data.messages)
         ? data.messages.map(normalizeCoachMessage)
         : [],

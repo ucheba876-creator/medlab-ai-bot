@@ -75,8 +75,9 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DEMO_PRESETS: dict[str, dict[str, Any]] = {
     "student_deficiency": {
         "id": "student_deficiency",
-        "title_ru": "Демо-бланк №1: Дефициты и стресс-ось («Было»)",
         "title_kk": "Демо-бланк №1: Тапшылықтар мен стресс осі («Бұрын»)",
+        "title_ru": "Демо-бланк №1: Дефициты и стресс-ось («Было»)",
+        "title_en": "Demo Sheet #1: Deficiencies & Stress Axis (Before)",
         "days_offset": -60,
         "values": {
             "FERRITIN": 10.8,
@@ -103,8 +104,9 @@ DEMO_PRESETS: dict[str, dict[str, Any]] = {
     },
     "student_followup": {
         "id": "student_followup",
-        "title_ru": "Демо-бланк №2: Контроль («Стало» — улучшение)",
         "title_kk": "Демо-бланк №2: Қайта тексеру («Қазір» — оң динамика)",
+        "title_ru": "Демо-бланк №2: Контроль («Стало» — улучшение)",
+        "title_en": "Demo Sheet #2: Follow-up (After — improved)",
         "days_offset": 0,
         "values": {
             "FERRITIN": 34.5,
@@ -302,7 +304,7 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
             "norms": list(MARKERS[c]["norms"][g]),
             "scale": compute_scale_position(c, g, val),
             "status_code": sc,
-            "status_label": marker_status(c, g, val),
+            "status_label": marker_status(c, g, val, lk),
             "direction": marker_direction(c, g, val),
             "taken_at": row.taken_at,
             "is_synthetic": row.is_synthetic,
@@ -399,7 +401,7 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
     demo_list = [
         {
             "id": p["id"],
-            "title": p["title_kk"] if lk == "kk" else p["title_ru"],
+            "title": p.get(f"title_{lk}") or p["title_kk"],
             "markers_count": len(p["values"]),
         }
         for p in DEMO_PRESETS.values()
@@ -454,7 +456,7 @@ async def get_supported_markers_catalog(
             user = None
 
     g = normalize_gender(gender or (user.gender if user else "f"))
-    lk = normalize_lang(lang or (user.lang if user else "ru"))
+    lk = normalize_lang(lang or (user.lang if user else "kk"))
     saved_codes: set[str] = set()
     if user:
         latest_rows, _, _ = await _load_latest_and_prev_by_marker(db, user.id)
@@ -572,11 +574,11 @@ async def create_demo_draft(
         "recognized_markers": serialize_draft_markers(vals, g, lk),
         "extra_markers": [],
         "unreadable_markers": [],
-        "notice": (
-            "Синтетикалық демо-жиынтық: кез келген санды тексеріп, өзгертіп, сақтап көріңіз."
-            if lk == "kk"
-            else "Синтетический демо-набор: вы можете поправить любые цифры вручную и сохранить их для проверки."
-        ),
+        "notice": {
+            "kk": "Синтетикалық демо-жиынтық: кез келген санды тексеріп, өзгертіп, сақтап көріңіз.",
+            "ru": "Синтетический демо-набор: вы можете поправить любые цифры вручную и сохранить их для проверки.",
+            "en": "Synthetic demo dataset: you can edit any numbers manually and save them to test the workflow.",
+        }[lk],
         **notes,
         "coach_rules": build_flag_focus_rules(vals, g, lk),
         "disclaimer": disclaimer_text(lk),
@@ -594,21 +596,34 @@ async def confirm_and_save_labs(
     db: AsyncSession = Depends(get_db),
 ):
     """Сохраняет проверенные пользователем показатели в таблицу ho_lab_results (Neon PostgreSQL)."""
+    lk = normalize_lang(payload.lang or user.lang)
     vals = clean_values(payload.values)
     if not vals:
-        raise HTTPException(
-            status_code=400,
-            detail="Не выбрано ни одного корректного числового показателя для сохранения.",
-        )
+        msg = {
+            "kk": "Сақтау үшін бірде-бір дұрыс сандық көрсеткіш таңдалмады.",
+            "ru": "Не выбрано ни одного корректного числового показателя для сохранения.",
+            "en": "No valid numeric markers were provided to save.",
+        }[lk]
+        raise HTTPException(status_code=400, detail=msg)
 
     today_date = local_today(user.timezone)
     taken_at = (payload.taken_at or "").strip() or today_date.isoformat()
     if not DATE_RE.match(taken_at):
-        raise HTTPException(status_code=400, detail="Некорректный формат даты taken_at (ожидается YYYY-MM-DD).")
+        msg = {
+            "kk": "Күн форматы дұрыс емес (YYYY-MM-DD қажет).",
+            "ru": "Некорректный формат даты taken_at (ожидается YYYY-MM-DD).",
+            "en": "Invalid taken_at date format (expected YYYY-MM-DD).",
+        }[lk]
+        raise HTTPException(status_code=400, detail=msg)
     try:
         date.fromisoformat(taken_at)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Несуществующая календарная дата taken_at.") from exc
+        msg = {
+            "kk": "Күнтізбеде мұндай күн жоқ.",
+            "ru": "Несуществующая календарная дата taken_at.",
+            "en": "Invalid calendar date for taken_at.",
+        }[lk]
+        raise HTTPException(status_code=400, detail=msg) from exc
 
     existing_rows = list(
         (
@@ -659,17 +674,33 @@ async def set_doctor_retest_date(
     db: AsyncSession = Depends(get_db),
 ):
     """Сохраняет дату контрольной пересдачи, назначенную врачом (перезаписывает справочный retest_weeks)."""
+    lk = normalize_lang(payload.lang or user.lang)
     code = (payload.marker_code or "ALL").strip().upper()
     if code != "ALL" and code not in MARKERS:
-        raise HTTPException(status_code=400, detail="Неизвестный код показателя для пересдачи.")
+        msg = {
+            "kk": "Қайта тапсыру көрсеткішінің коды белгісіз.",
+            "ru": "Неизвестный код показателя для пересдачи.",
+            "en": "Unknown marker code for retest date.",
+        }[lk]
+        raise HTTPException(status_code=400, detail=msg)
 
     dt_str = (payload.doctor_retest_date or "").strip()
     if not DATE_RE.match(dt_str):
-        raise HTTPException(status_code=400, detail="Некорректный формат даты (ожидается YYYY-MM-DD).")
+        msg = {
+            "kk": "Күн форматы дұрыс емес (YYYY-MM-DD қажет).",
+            "ru": "Некорректный формат даты (ожидается YYYY-MM-DD).",
+            "en": "Invalid date format (expected YYYY-MM-DD).",
+        }[lk]
+        raise HTTPException(status_code=400, detail=msg)
     try:
         date.fromisoformat(dt_str)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Указана несуществующая календарная дата.") from exc
+        msg = {
+            "kk": "Күнтізбеде мұндай күн жоқ.",
+            "ru": "Указана несуществующая календарная дата.",
+            "en": "Invalid calendar date.",
+        }[lk]
+        raise HTTPException(status_code=400, detail=msg) from exc
 
     existing = await db.scalar(
         select(RetestOverride).where(

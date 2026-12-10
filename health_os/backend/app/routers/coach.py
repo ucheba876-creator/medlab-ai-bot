@@ -9,11 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import CoachMessage, User
+from app.services.clinical_markers import normalize_lang
 from app.services.coach_service import (
-    COACH_DISCLAIMER_RU,
-    QUICK_STARTERS,
     build_user_coach_context,
     generate_coach_reply,
+    get_coach_disclaimer,
+    get_quick_starters,
 )
 
 router = APIRouter(prefix="/api/coach", tags=["ai assistant"])
@@ -104,10 +105,12 @@ async def get_coach_history(
         ).all()
     )
     rows.reverse()
+    lk = normalize_lang(user.lang)
     return {
-        "quick_starters": QUICK_STARTERS,
+        "lang": lk,
+        "quick_starters": get_quick_starters(lk),
         "context_badges": ctx.get("context_badges", []),
-        "disclaimer": COACH_DISCLAIMER_RU,
+        "disclaimer": get_coach_disclaimer(lk),
         "messages": [_serialize_msg(r) for r in rows],
     }
 
@@ -120,7 +123,13 @@ async def send_coach_message(
 ):
     raw_msg = (payload.message or "").strip()
     if not raw_msg:
-        raise HTTPException(status_code=400, detail="Введите ваш вопрос для ИИ-Ассистента.")
+        lk = normalize_lang(user.lang)
+        msg = {
+            "kk": "ЖИ-Ассистентке сұрағыңызды жазыңыз.",
+            "ru": "Введите ваш вопрос для ИИ-Ассистента.",
+            "en": "Enter your question for the AI Assistant.",
+        }[lk]
+        raise HTTPException(status_code=400, detail=msg)
 
     # Генерируем ответ ИИ-Ассистента MedLab ДО вставки новой реплики в историю
     structured = await generate_coach_reply(db, user, raw_msg)

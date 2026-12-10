@@ -26,13 +26,14 @@ from app.demo_seed import delete_all_user_data, ensure_demo_user
 from app.models import DailyCheckin, DoctorOrder, LabResult, User
 from app.routers import coach, dashboard, labs, ml_risks, notifications, orders, summary
 from app.services.notification_service import notification_scheduler_loop
+from app.services.clinical_markers import normalize_lang
 from app.services.health_logic import (
     AGE_MAX,
     AGE_MIN,
-    AGE_RANGE_ERROR_RU,
-    DAILY_RHYTHMS,
     compute_bmi,
     compute_bmi_note,
+    get_age_range_error,
+    get_rhythm_options,
     has_any_checkin_sphere,
     is_valid_adult_age,
     normalize_daily_rhythm,
@@ -130,9 +131,15 @@ class RegisterProfileRequest(BaseModel):
     height_cm: float | None = Field(default=None)
     weight_kg: float | None = Field(default=None)
     daily_rhythm: str = Field(default="standard", pattern="^(gentle|standard|intensive)$")
-    lang: str = Field(default="ru", pattern="^(ru|kk)$")
+    lang: str = Field(default="kk", pattern="^(kk|ru|en)$")
+    language: str | None = Field(default=None, pattern="^(kk|ru|en)$")
     timezone: str = Field(default="Asia/Almaty", min_length=3, max_length=64)
     allergies: str = Field(default="", max_length=255)
+
+
+class DemoAuthRequest(BaseModel):
+    lang: str | None = Field(default=None, pattern="^(kk|ru|en)$")
+    language: str | None = Field(default=None, pattern="^(kk|ru|en)$")
 
 
 class ProfileSummaryResponse(BaseModel):
@@ -142,6 +149,7 @@ class ProfileSummaryResponse(BaseModel):
     first_name: str
     username: str
     lang: str
+    language: str
     gender: str
     age: int
     height_cm: float | None = None
@@ -164,19 +172,21 @@ class ProfileSummaryResponse(BaseModel):
 
 def _serialize_user(user: User) -> dict:
     bmi = compute_bmi(user.height_cm, user.weight_kg)
+    lk = normalize_lang(user.lang)
     return {
         "user_id": user.id,
         "telegram_id": user.telegram_id,
         "auth_source": user.auth_source or ("demo" if user.is_demo else "local"),
         "first_name": user.first_name,
         "username": user.username,
-        "lang": user.lang,
+        "lang": lk,
+        "language": lk,
         "gender": user.gender,
         "age": user.age,
         "height_cm": user.height_cm,
         "weight_kg": user.weight_kg,
         "bmi": bmi,
-        "bmi_note": compute_bmi_note(bmi, user.lang),
+        "bmi_note": compute_bmi_note(bmi, lk),
         "daily_rhythm": normalize_daily_rhythm(user.daily_rhythm),
         "allergies": user.allergies or "",
         "timezone": user.timezone,
@@ -188,12 +198,21 @@ def _serialize_user(user: User) -> dict:
     }
 
 
+def _resolve_tg_lang(lang_code: str | None) -> str:
+    low = (lang_code or "").strip().lower()
+    if low.startswith("ru"):
+        return "ru"
+    if low.startswith("en"):
+        return "en"
+    return "kk"
+
+
 async def _upsert_telegram_user(
     db: AsyncSession,
     tg_uid: int,
     first_name: str,
     username: str = "",
-    lang_code: str = "ru",
+    lang_code: str = "kk",
 ) -> User:
     """Находит или создаёт единый профиль пользователя по telegram_id (общий для Mini App и Telegram Login Widget)."""
     user = await db.scalar(
@@ -202,13 +221,15 @@ async def _upsert_telegram_user(
         )
     )
     if not user:
+        resolved_lang = _resolve_tg_lang(lang_code)
+        default_name = {"kk": "Пайдаланушы", "ru": "Пользователь", "en": "User"}[resolved_lang]
         user = User(
             id=tg_uid,
             telegram_id=tg_uid,
             auth_source="telegram",
             username=username or "",
-            first_name=first_name or "Пользователь",
-            lang="kk" if (lang_code or "").lower().startswith("kk") else "ru",
+            first_name=first_name or default_name,
+            lang=resolved_lang,
             gender="f",
             age=22,
             daily_rhythm="standard",
@@ -224,7 +245,7 @@ async def _upsert_telegram_user(
         user.is_demo = False
         if username:
             user.username = username
-        if first_name and user.first_name in ("", "Гость", "Пользователь"):
+        if first_name and user.first_name in ("", "Гость", "Қонақ", "Пользователь", "Пайдаланушы", "User"):
             user.first_name = first_name
         await db.commit()
         await db.refresh(user)
@@ -260,31 +281,40 @@ async def healthcheck(request: Request):
 
 
 @app.get("/api/auth/config")
-async def get_auth_config():
+async def get_auth_config(lang: str = "kk"):
+    lk = normalize_lang(lang)
     bot_username = await _get_bot_username()
     return {
         "has_bot_token": bool(settings.effective_bot_token),
         "bot_username": bot_username,
         "telegram_widget_enabled": bool(bot_username and settings.effective_bot_token),
-        "rhythm_options": list(DAILY_RHYTHMS.values()),
+        "default_lang": "kk",
+        "supported_langs": ["kk", "ru", "en"],
+        "rhythm_options": get_rhythm_options(lk),
         "age_range": {
             "min": AGE_MIN,
             "max": AGE_MAX,
-            "error_message": AGE_RANGE_ERROR_RU,
+            "error_message": get_age_range_error(lk),
         },
     }
 
 
 @app.post("/api/auth/register")
 async def register_local_profile(payload: RegisterProfileRequest, db: AsyncSession = Depends(get_db)):
+    effective_lang = normalize_lang(payload.language or payload.lang or "kk")
     clean_name = payload.first_name.strip()
     if not clean_name:
-        raise HTTPException(status_code=400, detail="Укажите имя для создания профиля.")
+        msg = {
+            "kk": "Профиль жасау үшін атыңызды енгізіңіз.",
+            "ru": "Укажите имя для создания профиля.",
+            "en": "Enter a name to create your profile.",
+        }[effective_lang]
+        raise HTTPException(status_code=400, detail=msg)
     if not is_valid_adult_age(payload.age):
-        raise HTTPException(status_code=422, detail=AGE_RANGE_ERROR_RU)
+        raise HTTPException(status_code=422, detail=get_age_range_error(effective_lang))
     try:
-        norm_h = normalize_height_cm(payload.height_cm)
-        norm_w = normalize_weight_kg(payload.weight_kg)
+        norm_h = normalize_height_cm(payload.height_cm, effective_lang)
+        norm_w = normalize_weight_kg(payload.weight_kg, effective_lang)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -298,7 +328,7 @@ async def register_local_profile(payload: RegisterProfileRequest, db: AsyncSessi
         auth_source="local",
         username="",
         first_name=clean_name,
-        lang=payload.lang,
+        lang=effective_lang,
         gender=payload.gender,
         age=payload.age,
         height_cm=norm_h,
@@ -323,9 +353,9 @@ async def auth_telegram(payload: TelegramAuthRequest, db: AsyncSession = Depends
     user = await _upsert_telegram_user(
         db=db,
         tg_uid=uid,
-        first_name=tg_user.get("first_name") or "Пользователь",
+        first_name=tg_user.get("first_name") or "",
         username=tg_user.get("username") or "",
-        lang_code=tg_user.get("language_code") or "ru",
+        lang_code=tg_user.get("language_code") or "kk",
     )
     token = create_session_token(user.id, is_demo=False)
     return {"token": token, "mode": "telegram", "user": _serialize_user(user)}
@@ -337,36 +367,55 @@ async def auth_telegram_widget(request: Request, db: AsyncSession = Depends(get_
     try:
         raw_body = await request.json()
     except Exception as exc:
-        raise HTTPException(status_code=400, detail="Ожидается JSON с данными Telegram Login.") from exc
+        raise HTTPException(status_code=400, detail="Expected JSON with Telegram Login data.") from exc
 
     tg_data = verify_telegram_login_widget(raw_body, settings.effective_bot_token)
     uid = int(tg_data["id"])
+    req_lang = raw_body.get("lang") or raw_body.get("language") or "kk"
     user = await _upsert_telegram_user(
         db=db,
         tg_uid=uid,
-        first_name=tg_data.get("first_name") or "Пользователь",
+        first_name=tg_data.get("first_name") or "",
         username=tg_data.get("username") or "",
-        lang_code="ru",
+        lang_code=str(req_lang),
     )
     token = create_session_token(user.id, is_demo=False)
     return {"token": token, "mode": "telegram_widget", "user": _serialize_user(user)}
 
 
 @app.post("/api/auth/demo")
-async def auth_demo(db: AsyncSession = Depends(get_db)):
-    demo_user = await ensure_demo_user(db, force_reset=False)
+async def auth_demo(
+    payload: DemoAuthRequest | None = None,
+    lang: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    req_lang = (payload.language or payload.lang) if payload else None
+    effective_lang = req_lang or lang
+    demo_user = await ensure_demo_user(db, force_reset=False, lang=effective_lang)
     token = create_session_token(demo_user.id, is_demo=True)
+    lk = normalize_lang(demo_user.lang)
+    notice = {
+        "kk": "Демо-режим мүмкіндіктермен танысу үшін синтетикалық деректерді пайдаланады.",
+        "ru": "Демо-режим использует синтетические данные для знакомства с функциями.",
+        "en": "Demo mode uses synthetic data to explore the app features.",
+    }[lk]
     return {
         "token": token,
         "mode": "demo",
-        "synthetic_notice": "Демо-режим использует синтетические данные для знакомства с функциями.",
+        "synthetic_notice": notice,
         "user": _serialize_user(demo_user),
     }
 
 
 @app.post("/api/auth/demo/reset")
-async def reset_demo(db: AsyncSession = Depends(get_db)):
-    demo_user = await ensure_demo_user(db, force_reset=True)
+async def reset_demo(
+    payload: DemoAuthRequest | None = None,
+    lang: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    req_lang = (payload.language or payload.lang) if payload else None
+    effective_lang = req_lang or lang
+    demo_user = await ensure_demo_user(db, force_reset=True, lang=effective_lang)
     token = create_session_token(demo_user.id, is_demo=True)
     return {"token": token, "mode": "demo", "reset": True, "user": _serialize_user(demo_user)}
 
@@ -393,6 +442,7 @@ async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depe
         or 0
     )
     bmi = compute_bmi(user.height_cm, user.weight_kg)
+    lk = normalize_lang(user.lang)
 
     return ProfileSummaryResponse(
         user_id=user.id,
@@ -400,13 +450,14 @@ async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depe
         auth_source=user.auth_source or ("demo" if user.is_demo else "local"),
         first_name=user.first_name,
         username=user.username,
-        lang=user.lang,
+        lang=lk,
+        language=lk,
         gender=user.gender,
         age=user.age,
         height_cm=user.height_cm,
         weight_kg=user.weight_kg,
         bmi=bmi,
-        bmi_note=compute_bmi_note(bmi, user.lang),
+        bmi_note=compute_bmi_note(bmi, lk),
         daily_rhythm=normalize_daily_rhythm(user.daily_rhythm),
         allergies=user.allergies or "",
         timezone=user.timezone,

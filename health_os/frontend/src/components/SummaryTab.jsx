@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useLang } from "../i18n.js";
 import { api } from "../lib/api.js";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact, hapticSelection } from "../lib/telegram.js";
@@ -14,19 +15,11 @@ import {
   SparkRuleIcon,
 } from "./Icons.jsx";
 
-const PERIOD_TABS = [
-  { key: "7", label: "7 дн" },
-  { key: "30", label: "30 дн" },
-  { key: "90", label: "90 дн" },
-  { key: "180", label: "Полгода" },
-  { key: "365", label: "Год" },
-  { key: "all", label: "Всё время" },
-];
+const PERIOD_KEYS = ["7", "30", "90", "180", "365", "all"];
 
-// Единая палитра 4 уровней напряжения (шкала, цифры, календарь, ритм недели)
 const STRESS_STYLE = {
   calm: {
-    label: "Спокойно",
+    labelKey: "modal.stress.calm",
     bg: "bg-green-600",
     dot: "bg-green-600",
     hex: "#16A34A",
@@ -34,7 +27,7 @@ const STRESS_STYLE = {
     text: "text-green-700 dark:text-green-400",
   },
   tension: {
-    label: "Умеренное напряжение",
+    labelKey: "modal.stress.tension",
     bg: "bg-yellow-400",
     dot: "bg-yellow-400",
     hex: "#EAB308",
@@ -42,7 +35,7 @@ const STRESS_STYLE = {
     text: "text-yellow-700 dark:text-yellow-300",
   },
   high_stress: {
-    label: "Высокий стресс",
+    labelKey: "modal.stress.high_stress",
     bg: "bg-orange-600",
     dot: "bg-orange-600",
     hex: "#EA580C",
@@ -50,7 +43,7 @@ const STRESS_STYLE = {
     text: "text-orange-700 dark:text-orange-400",
   },
   exhaustion: {
-    label: "Истощение",
+    labelKey: "modal.stress.exhaustion",
     bg: "bg-red-600",
     dot: "bg-red-600",
     hex: "#DC2626",
@@ -58,7 +51,7 @@ const STRESS_STYLE = {
     text: "text-red-700 dark:text-red-400",
   },
   recorded: {
-    label: "Без оценки стресса",
+    labelKey: "summary.stressNoRating",
     bg: "bg-app-strong",
     dot: "bg-app-strong",
     hex: "#9CA3AF",
@@ -66,7 +59,7 @@ const STRESS_STYLE = {
     text: "text-ink-muted",
   },
   empty: {
-    label: "Нет записи",
+    labelKey: "summary.noRecord",
     bg: "bg-app-line",
     dot: "bg-app-line",
     hex: "#CBD2C9",
@@ -75,27 +68,23 @@ const STRESS_STYLE = {
   },
 };
 
-// Единая палитра 3 клинических зон сна
 const SLEEP_ZONE_STYLE = {
   normal: {
-    label: "Норма (7+ ч)",
-    short: "7+ ч",
+    labelKey: "modal.sleepZoneNormal",
     bg: "bg-green-600",
     dot: "bg-green-600",
     hex: "#16A34A",
     text: "text-green-700 dark:text-green-400",
   },
   deficit: {
-    label: "Недосып (5–6,5 ч)",
-    short: "5–6,5 ч",
+    labelKey: "modal.sleepZoneDeficit",
     bg: "bg-yellow-400",
     dot: "bg-yellow-400",
     hex: "#EAB308",
     text: "text-yellow-700 dark:text-yellow-300",
   },
   critical: {
-    label: "Критический недосып (< 5 ч)",
-    short: "< 5 ч",
+    labelKey: "modal.sleepZoneCritical",
     bg: "bg-red-600",
     dot: "bg-red-600",
     hex: "#DC2626",
@@ -103,23 +92,20 @@ const SLEEP_ZONE_STYLE = {
   },
 };
 
-function formatRuNum(val) {
-  if (val === null || val === undefined) return "—";
-  return String(val).replace(".", ",");
-}
-
 function SleepZonesChartSvg({ sparkline }) {
+  const { t, formatDecimal } = useLang();
   if (!Array.isArray(sparkline) || sparkline.length === 0) return null;
 
   const w = 360;
   const h = 112;
-  const padLeft = 24;
+  const padLeft = 28;
   const padRight = 10;
   const padTop = 12;
   const padBottom = 20;
   const chartW = w - padLeft - padRight;
   const chartH = h - padTop - padBottom;
   const maxH = 10.0;
+  const hShort = t("common.hoursShort");
 
   const yForHours = (hrs) => {
     const clamped = Math.max(0, Math.min(maxH, Number(hrs) || 0));
@@ -138,9 +124,8 @@ function SleepZonesChartSvg({ sparkline }) {
         viewBox={`0 0 ${w} ${h}`}
         className="w-full h-[116px] overflow-visible"
         role="img"
-        aria-label="График длительности сна по дням в трёх зонах"
+        aria-label={t("summary.sleepSvgAria")}
       >
-        {/* Ориентир 7 ч (норма) */}
         <line
           x1={padLeft}
           y1={ref7Y}
@@ -158,10 +143,9 @@ function SleepZonesChartSvg({ sparkline }) {
           fill="var(--text-muted)"
           fontSize="8.5"
         >
-          7 ч
+          7 {hShort}
         </text>
 
-        {/* Ориентир 5 ч (граница критического недосыпа) */}
         <line
           x1={padLeft}
           y1={ref5Y}
@@ -179,10 +163,9 @@ function SleepZonesChartSvg({ sparkline }) {
           fill="var(--text-muted)"
           fontSize="8.5"
         >
-          5 ч
+          5 {hShort}
         </text>
 
-        {/* Базовая ось */}
         <line
           x1={padLeft}
           y1={padTop + chartH}
@@ -213,7 +196,7 @@ function SleepZonesChartSvg({ sparkline }) {
                 rx="3.5"
                 fill={zoneCfg.hex}
               >
-                <title>{`${pt.label} (${pt.weekday}): ${formatRuNum(pt.hours)} ч — ${zoneCfg.label}`}</title>
+                <title>{`${pt.label} (${pt.weekday}): ${formatDecimal(pt.hours)} ${hShort} — ${t(zoneCfg.labelKey)}`}</title>
               </rect>
               {count <= 10 && (
                 <text
@@ -223,7 +206,7 @@ function SleepZonesChartSvg({ sparkline }) {
                   fill="var(--text-secondary)"
                   fontSize="7.8"
                 >
-                  {formatRuNum(pt.hours)}
+                  {formatDecimal(pt.hours)}
                 </text>
               )}
               {showLabel && (
@@ -245,12 +228,16 @@ function SleepZonesChartSvg({ sparkline }) {
   );
 }
 
-export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
+export default function SummaryTab({ refreshKey = 0, showToast }) {
+  const { lang, t, formatDecimal } = useLang();
   const [periodKey, setPeriodKey] = useState("30");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+
+  const hShort = t("common.hoursShort");
+  const dShort = t("common.daysShort");
 
   const loadSummary = useCallback(
     async (targetPeriod) => {
@@ -278,10 +265,10 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
       await navigator.clipboard.writeText(data.copy_text);
       hapticImpact("light");
       setCopied(true);
-      showToast?.("Итоги периода скопированы");
+      showToast?.(t("summary.toastCopied"));
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Буфер обмена недоступен
+      // clipboard unavailable
     }
   }
 
@@ -341,7 +328,9 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
           <div className="space-y-0.5 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <ChartRiskIcon size={17} className="text-brand shrink-0" />
-              <h1 className="text-base font-semibold text-ink">Итоги</h1>
+              <h1 className="text-base font-semibold text-ink">
+                {t("summary.title")}
+              </h1>
               {data?.data_volume_label && (
                 <span className="static-pill px-2.5 py-0.5 text-[11px] border border-app-line text-ink-secondary tabular-nums">
                   {data.data_volume_label}
@@ -354,7 +343,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
             <button
               type="button"
               onClick={handleCopy}
-              aria-label="Скопировать итоги"
+              aria-label={t("summary.copyAria")}
               className={`tactile-btn inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs shrink-0 ${
                 copied
                   ? "bg-brand-soft border-brand-border text-brand"
@@ -362,22 +351,22 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
               }`}
             >
               {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
-              <span>{copied ? "Скопировано" : "Скопировать"}</span>
+              <span>{copied ? t("common.copied") : t("common.copy")}</span>
             </button>
           )}
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {PERIOD_TABS.map((tab) => {
-            const active = periodKey === tab.key;
+          {PERIOD_KEYS.map((key) => {
+            const active = periodKey === key;
             return (
               <button
-                key={tab.key}
+                key={key}
                 type="button"
                 disabled={loading}
                 onClick={() => {
                   hapticSelection();
-                  setPeriodKey(tab.key);
+                  setPeriodKey(key);
                 }}
                 className={`tactile-btn rounded-xl px-3 py-1.5 text-xs font-semibold border tabular-nums ${
                   active
@@ -385,7 +374,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                     : "bg-app-subtle text-ink-secondary border-app-line hover:border-app-strong"
                 }`}
               >
-                {tab.label}
+                {t(`summary.period.${key}`)}
               </button>
             );
           })}
@@ -400,46 +389,41 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
 
       {loading && !data ? (
         <div className="surface-card p-6 text-center text-xs text-ink-muted">
-          Загружаем статистику за период…
+          {t("summary.loading")}
         </div>
       ) : data && data.actual_data_days === 0 ? (
         <div className="surface-card p-5 space-y-2">
           <div className="text-sm font-semibold text-ink">
-            За выбранный период записей пока нет
+            {t("summary.emptyTitle")}
           </div>
           <p className="text-xs text-ink-secondary leading-relaxed">
-            Отмечайте сон, питание, движение и напряжение во вкладке «Главное» —
-            после первых записей здесь появятся графики и закономерности.
+            {t("summary.emptyText")}
           </p>
         </div>
       ) : (
         data && (
           <div className="space-y-4">
-            {/* ==============================================================
-                КАРТОЧКА 1: НАПРЯЖЕНИЕ И БАЛАНС ДНЕЙ (4 УРОВНЯ + КАЛЕНДАРЬ)
-               ============================================================== */}
+            {/* КАРТОЧКА 1: НАПРЯЖЕНИЕ И БАЛАНС ДНЕЙ */}
             <section className="surface-card p-4 sm:p-5 space-y-4">
               <div className="flex items-start justify-between gap-2 flex-wrap">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     <CalmSphereIcon size={16} className="text-brand shrink-0" />
                     <h2 className="text-sm font-semibold text-ink">
-                      Напряжение и баланс дней
+                      {t("summary.stressCardTitle")}
                     </h2>
                   </div>
                   <p className="text-xs text-ink-muted">
-                    Доля дней по 4 уровням напряжения и их распределение по датам
-                    в календаре.
+                    {t("summary.stressCardDesc")}
                   </p>
                 </div>
                 <span className="text-xs text-ink-muted tabular-nums">
-                  Оценено дней: {stressBalance.tracked_days}
+                  {t("summary.daysRated", { count: stressBalance.tracked_days })}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div className="lg:col-span-6 space-y-3">
-                  {/* Шкала 4 уровней */}
                   <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-app-elevated border border-app-line">
                     {stressLevels.map((lv) => {
                       if (!lv.pct || lv.pct <= 0) return null;
@@ -447,7 +431,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                       return (
                         <div
                           key={lv.code}
-                          title={`${lv.label}: ${lv.days} дн. (${lv.pct}%)`}
+                          title={`${lv.label}: ${lv.days} ${dShort} (${lv.pct}%)`}
                           className={`h-full transition-all duration-300 ${st.bg}`}
                           style={{ width: `${lv.pct}%` }}
                         />
@@ -455,7 +439,6 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                     })}
                   </div>
 
-                  {/* 4 карточки уровней */}
                   <div className="grid grid-cols-2 gap-2 tabular-nums">
                     {stressLevels.map((lv) => {
                       const st = STRESS_STYLE[lv.code] || STRESS_STYLE.calm;
@@ -473,7 +456,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                             </span>
                           </div>
                           <div className="text-sm font-bold text-ink">
-                            {lv.days} дн.{" "}
+                            {lv.days} {dShort}{" "}
                             <span className="text-xs font-medium text-ink-muted">
                               ({lv.pct}%)
                             </span>
@@ -483,11 +466,10 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                     })}
                   </div>
 
-                  {/* Причины напряжения */}
                   {stressTriggers.length > 0 && (
                     <div className="pt-2 border-t border-app-line space-y-2">
                       <div className="text-xs font-semibold text-ink">
-                        Частые факторы напряжения
+                        {t("summary.stressTriggersTitle")}
                       </div>
                       <div className="space-y-1.5">
                         {stressTriggers.slice(0, 4).map((tr) => (
@@ -497,7 +479,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                                 {tr.label}
                               </span>
                               <span className="font-semibold text-ink">
-                                {tr.count} дн. · {tr.pct}%
+                                {tr.count} {dShort} · {tr.pct}%
                               </span>
                             </div>
                             <div className="h-1.5 w-full rounded-full bg-app-elevated overflow-hidden">
@@ -513,14 +495,15 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                   )}
                 </div>
 
-                {/* Календарь наблюдений в тех же 4 цветах */}
                 <div className="lg:col-span-6 sub-panel p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-ink">
-                      Календарь наблюдений
+                      {t("summary.calendarTitle")}
                     </span>
                     <span className="text-[11px] text-ink-muted tabular-nums">
-                      последние {calendarDots.length} дн.
+                      {t("summary.calendarLastDays", {
+                        count: calendarDots.length,
+                      })}
                     </span>
                   </div>
 
@@ -533,7 +516,9 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                           key={dot.date}
                           title={`${dot.date} (${dot.weekday}) · ${dot.stress_label}${
                             dot.sleep_hours
-                              ? ` · сон ${formatRuNum(dot.sleep_hours)} ч`
+                              ? ` · ${t("rings.sleep").toLowerCase()} ${formatDecimal(
+                                  dot.sleep_hours
+                                )} ${hShort}`
                               : ""
                           }`}
                           className={`h-7 rounded-md border flex items-center justify-center text-[11px] font-semibold tabular-nums select-none ${st.cal}`}
@@ -554,7 +539,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                           <span
                             className={`w-2 h-2 rounded-full ${STRESS_STYLE[code].dot}`}
                           />
-                          <span>{STRESS_STYLE[code].label}</span>
+                          <span>{t(STRESS_STYLE[code].labelKey)}</span>
                         </span>
                       )
                     )}
@@ -563,28 +548,27 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
               </div>
             </section>
 
-            {/* ==============================================================
-                КАРТОЧКА 2: СОН (3 КЛИНИЧЕСКИЕ ЗОНЫ + 5 КНОПОК СНА)
-               ============================================================== */}
+            {/* КАРТОЧКА 2: СОН */}
             <section className="surface-card p-4 sm:p-5 space-y-3.5">
               <div className="flex items-start justify-between gap-2 flex-wrap">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     <MoonSphereIcon size={16} className="text-brand shrink-0" />
-                    <h2 className="text-sm font-semibold text-ink">Сон</h2>
+                    <h2 className="text-sm font-semibold text-ink">
+                      {t("summary.sleepCardTitle")}
+                    </h2>
                   </div>
                   <p className="text-xs text-ink-muted">
-                    Длительность сна по дням в трёх зонах: норма (7+ ч), недосып
-                    (5–6,5 ч) и критический недосып (&lt; 5 ч).
+                    {t("summary.sleepCardDesc")}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-3 text-xs tabular-nums flex-wrap">
                   <span className="text-ink-secondary">
-                    Средний:{" "}
+                    {t("summary.sleepAvg")}{" "}
                     <strong className="text-ink font-bold">
                       {sleep.avg_hours != null
-                        ? `${formatRuNum(sleep.avg_hours)} ч`
+                        ? `${formatDecimal(sleep.avg_hours)} ${hShort}`
                         : "—"}
                     </strong>
                   </span>
@@ -595,8 +579,10 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                         : "border-app-line text-ink-secondary"
                     }`}
                   >
-                    Критический недосып: {sleep.critical_nights ?? 0} (
-                    {sleep.critical_pct ?? 0}%)
+                    {t("summary.sleepCriticalPill", {
+                      count: sleep.critical_nights ?? 0,
+                      pct: sleep.critical_pct ?? 0,
+                    })}
                   </span>
                 </div>
               </div>
@@ -632,15 +618,15 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                     </div>
                   </div>
 
-                  {/* Частые сбои по 5 кнопкам сна */}
                   <div className="space-y-1.5">
                     <div className="text-xs font-semibold text-ink">
-                      Особенности сна по отметкам
+                      {t("summary.sleepFeaturesTitle")}
                     </div>
                     {sleepDisruptions.length === 0 ? (
                       <p className="text-xs text-ink-muted">
-                        Сбои сна не отмечались — «Всё было нормально» (
-                        {sleep.ok_chip_nights ?? 0} ноч.).
+                        {t("summary.sleepNoDisruptions", {
+                          count: sleep.ok_chip_nights ?? 0,
+                        })}
                       </p>
                     ) : (
                       <div className="flex flex-wrap gap-2 tabular-nums">
@@ -654,7 +640,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                         ))}
                         {(sleep.ok_chip_nights || 0) > 0 && (
                           <span className="static-pill px-2.5 py-1 text-xs border border-brand-border bg-brand-soft text-brand font-medium">
-                            Всё было нормально: {sleep.ok_chip_nights} (
+                            {t("modal.sleepChip.ok")}: {sleep.ok_chip_nights} (
                             {sleep.ok_chip_pct}%)
                           </span>
                         )}
@@ -664,16 +650,13 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                 </>
               ) : (
                 <p className="text-xs text-ink-muted">
-                  Записи о сне за этот период пока не внесены.
+                  {t("summary.sleepEmpty")}
                 </p>
               )}
             </section>
 
-            {/* ==============================================================
-                КАРТОЧКА 3 + КАРТОЧКА 4 В СЕТКЕ 2 КОЛОНКИ НА ПК
-               ============================================================== */}
+            {/* КАРТОЧКИ 3 И 4 */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* КАРТОЧКА 3: ПИТАНИЕ И ЖИДКОСТЬ */}
               <section className="surface-card p-4 sm:p-5 space-y-3.5">
                 <div className="flex items-start justify-between gap-2 flex-wrap">
                   <div className="space-y-0.5">
@@ -683,16 +666,17 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                         className="text-brand shrink-0"
                       />
                       <h2 className="text-sm font-semibold text-ink">
-                        Питание и жидкость
+                        {t("summary.nutritionCardTitle")}
                       </h2>
                     </div>
                     <p className="text-xs text-ink-muted">
-                      Сколько дней в рационе встречались ключевые категории и
-                      средний объём жидкости.
+                      {t("summary.nutritionCardDesc")}
                     </p>
                   </div>
                   <span className="static-pill px-2.5 py-0.5 text-[11px] font-semibold border border-brand-border bg-brand-soft text-brand tabular-nums">
-                    Жидкость: {hydration.avg_label || "—"}
+                    {t("summary.fluidPill", {
+                      val: hydration.avg_label || "—",
+                    })}
                   </span>
                 </div>
 
@@ -709,7 +693,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                         <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                           <span className="text-ink-secondary">{fl.label}</span>
                           <span className="font-semibold text-ink">
-                            {fl.days} дн. · {fl.pct}%
+                            {fl.days} {dShort} · {fl.pct}%
                           </span>
                         </div>
                         <div className="h-2 w-full rounded-full bg-app-elevated overflow-hidden">
@@ -725,16 +709,15 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                   })}
                 </div>
 
-                {/* Жидкость по уровням */}
                 {Array.isArray(hydration.levels) &&
                   hydration.days_tracked > 0 && (
                     <div className="pt-2.5 border-t border-app-line space-y-2">
                       <div className="flex items-center justify-between text-xs tabular-nums">
                         <span className="font-semibold text-ink">
-                          Жидкость по дням
+                          {t("summary.fluidByDays")}
                         </span>
                         <span className="text-[11px] text-ink-muted">
-                          {hydration.days_tracked} дн.
+                          {hydration.days_tracked} {dShort}
                         </span>
                       </div>
                       <div className="grid grid-cols-4 gap-1.5 tabular-nums">
@@ -761,7 +744,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                 {topMentions.length > 0 && (
                   <div className="pt-2 border-t border-app-line flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-ink-muted">
-                      Частые блюда:
+                      {t("summary.frequentDishes")}
                     </span>
                     {topMentions.map((m, idx) => (
                       <span
@@ -775,7 +758,6 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                 )}
               </section>
 
-              {/* КАРТОЧКА 4: ДВИЖЕНИЕ И ТРЕНИРОВКИ */}
               <section className="surface-card p-4 sm:p-5 space-y-3.5">
                 <div className="flex items-start justify-between gap-2 flex-wrap">
                   <div className="space-y-0.5">
@@ -785,16 +767,17 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                         className="text-brand shrink-0"
                       />
                       <h2 className="text-sm font-semibold text-ink">
-                        Движение и тренировки
+                        {t("summary.activityCardTitle")}
                       </h2>
                     </div>
                     <p className="text-xs text-ink-muted">
-                      Распределение дней по 4 уровням активности и число
-                      тренировок по интенсивности.
+                      {t("summary.activityCardDesc")}
                     </p>
                   </div>
                   <span className="static-pill px-2.5 py-0.5 text-[11px] font-semibold border border-app-line text-ink tabular-nums">
-                    Тренировок: {activity.workouts_total ?? 0}
+                    {t("summary.workoutsPill", {
+                      count: activity.workouts_total ?? 0,
+                    })}
                   </span>
                 </div>
 
@@ -811,7 +794,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                         <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                           <span className="text-ink-secondary">{lv.label}</span>
                           <span className="font-semibold text-ink">
-                            {lv.days} дн. · {lv.pct}%
+                            {lv.days} {dShort} · {lv.pct}%
                           </span>
                         </div>
                         <div className="h-2 w-full rounded-full bg-app-elevated overflow-hidden">
@@ -830,10 +813,12 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                 <div className="pt-2.5 border-t border-app-line space-y-2">
                   <div className="flex items-center justify-between text-xs tabular-nums">
                     <span className="font-semibold text-ink">
-                      Тренировки по интенсивности
+                      {t("summary.workoutsIntensity")}
                     </span>
                     <span className="text-[11px] text-ink-muted">
-                      всего {activity.workouts_total ?? 0}
+                      {t("summary.totalCount", {
+                        count: activity.workouts_total ?? 0,
+                      })}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-2 tabular-nums">
@@ -858,15 +843,14 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
               </section>
             </div>
 
-            {/* ==============================================================
-                КАРТОЧКА 5: РИТМ НЕДЕЛИ (Пн–Вс)
-               ============================================================== */}
+            {/* КАРТОЧКА 5: РИТМ НЕДЕЛИ */}
             <section className="surface-card p-4 sm:p-5 space-y-3.5">
               <div className="space-y-0.5">
-                <h2 className="text-sm font-semibold text-ink">Ритм недели</h2>
+                <h2 className="text-sm font-semibold text-ink">
+                  {t("summary.rhythmCardTitle")}
+                </h2>
                 <p className="text-xs text-ink-muted">
-                  Высота столбика — средние часы сна в этот день недели, цвет —
-                  преобладающий уровень напряжения.
+                  {t("summary.rhythmCardDesc")}
                 </p>
               </div>
 
@@ -889,17 +873,21 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                         className="flex flex-col items-center gap-1.5"
                         title={
                           wd.days_count > 0
-                            ? `${wd.weekday}: средний сон ${
-                                wd.avg_sleep != null
-                                  ? `${formatRuNum(wd.avg_sleep)} ч`
-                                  : "—"
-                              } · ${wd.dominant_stress_label} (${wd.days_count} дн.)`
-                            : `${wd.weekday}: нет записей`
+                            ? t("summary.rhythmTooltip", {
+                                day: wd.weekday,
+                                sleep:
+                                  wd.avg_sleep != null
+                                    ? `${formatDecimal(wd.avg_sleep)} ${hShort}`
+                                    : "—",
+                                stress: wd.dominant_stress_label,
+                                count: wd.days_count,
+                              })
+                            : t("summary.rhythmNoData", { day: wd.weekday })
                         }
                       >
                         <span className="text-[11px] font-medium text-ink-secondary tabular-nums">
                           {wd.avg_sleep != null
-                            ? `${formatRuNum(wd.avg_sleep)} ч`
+                            ? `${formatDecimal(wd.avg_sleep)} ${hShort}`
                             : "—"}
                         </span>
                         <div className="h-24 w-full max-w-[44px] rounded-lg bg-app-elevated flex items-end overflow-hidden p-1">
@@ -916,9 +904,8 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                   })}
                 </div>
 
-                {/* Чёткая легенда высоты и цвета */}
                 <div className="pt-2.5 border-t border-app-line flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
-                  <span>Высота = средний сон</span>
+                  <span>{t("summary.rhythmLegendHeight")}</span>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     {["calm", "tension", "high_stress", "exhaustion"].map(
                       (code) => (
@@ -929,7 +916,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                           <span
                             className={`w-2 h-2 rounded-full ${STRESS_STYLE[code].dot}`}
                           />
-                          <span>{STRESS_STYLE[code].label}</span>
+                          <span>{t(STRESS_STYLE[code].labelKey)}</span>
                         </span>
                       )
                     )}
@@ -944,9 +931,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
               )}
             </section>
 
-            {/* ==============================================================
-                ФИНАЛЬНЫЙ БЛОК (КРУПНЫЙ ВИЗУАЛЬНЫЙ АКЦЕНТ): «КЛЮЧЕВЫЕ МОМЕНТЫ»
-               ============================================================== */}
+            {/* ФИНАЛЬНЫЙ БЛОК: КЛЮЧЕВЫЕ МОМЕНТЫ */}
             <section className="rounded-2xl border-2 border-brand-border bg-brand-soft p-5 sm:p-6 space-y-3.5 shadow-sm">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-brand text-brand-on flex items-center justify-center shrink-0">
@@ -954,10 +939,10 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                 </div>
                 <div className="space-y-0.5">
                   <h2 className="text-base font-bold text-ink">
-                    Ключевые моменты
+                    {t("summary.highlightsTitle")}
                   </h2>
                   <p className="text-xs text-ink-secondary">
-                    Системные закономерности за выбранный период
+                    {t("summary.highlightsSubtitle")}
                   </p>
                 </div>
               </div>
@@ -991,7 +976,7 @@ export default function SummaryTab({ lang = "ru", refreshKey = 0, showToast }) {
                 </ul>
               ) : (
                 <div className="rounded-xl bg-app-card border border-app-line px-4 py-3 text-xs text-ink-secondary leading-relaxed">
-                  Системные закономерности появятся после 3–5 дней наблюдений.
+                  {t("summary.highlightsEmpty")}
                 </div>
               )}
 

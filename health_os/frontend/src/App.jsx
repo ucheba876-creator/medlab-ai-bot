@@ -17,6 +17,12 @@ import ProfileTab from "./components/ProfileTab.jsx";
 import SummaryTab from "./components/SummaryTab.jsx";
 import TelegramLoginWidget from "./components/TelegramLoginWidget.jsx";
 import {
+  getLangNativeName,
+  LanguageSwitcher,
+  normalizeLang,
+  useLang,
+} from "./i18n.js";
+import {
   api,
   getSavedProfiles,
   getStoredToken,
@@ -160,8 +166,6 @@ function ThemeIcon({ theme }) {
 
 const AGE_MIN = 18;
 const AGE_MAX = 50;
-const AGE_RANGE_NOTICE =
-  "Сейчас MedLab работает с возрастными нормами от 18 до 50 лет. Для других возрастов требуются отдельные медицинские референсы — поддержка аудитории 50+ запланирована в будущих обновлениях.";
 
 const HEIGHT_MIN = 120;
 const HEIGHT_MAX = 230;
@@ -195,28 +199,7 @@ function parseOptionalMetric(rawVal, min, max) {
   return { valid: true, num: Math.round(num * 10) / 10 };
 }
 
-function computeLiveBmi(rawHeight, rawWeight) {
-  const h = parseOptionalMetric(rawHeight, HEIGHT_MIN, HEIGHT_MAX);
-  const w = parseOptionalMetric(rawWeight, WEIGHT_MIN, WEIGHT_MAX);
-  if (!h.valid || !w.valid || h.num === null || w.num === null) return null;
-  const hm = h.num / 100;
-  const bmi = Math.round((w.num / (hm * hm)) * 10) / 10;
-  let note = "В пределах стандартного референсного диапазона (18,5–24,9 кг/м²)";
-  if (bmi < 18.5) {
-    note = "Ниже стандартного референсного диапазона (18,5–24,9 кг/м²)";
-  } else if (bmi >= 25.0) {
-    note = "Выше стандартного референсного диапазона (18,5–24,9 кг/м²)";
-  }
-  return { bmi, note };
-}
-
-const TABS = [
-  { id: "home", label: "Главное" },
-  { id: "labs", label: "Анализы" },
-  { id: "summary", label: "Итоги" },
-  { id: "coach", label: "Ассистент" },
-  { id: "profile", label: "Профиль" },
-];
+const TAB_IDS = ["home", "labs", "summary", "coach", "profile"];
 
 const TIMEZONE_OPTIONS = [
   "Asia/Almaty",
@@ -227,35 +210,37 @@ const TIMEZONE_OPTIONS = [
   "UTC",
 ];
 
-const DEFAULT_RHYTHMS = [
-  {
-    code: "gentle",
-    title: "Щадящий",
-    subtitle: "Восстановление и мягкий темп",
-    activity_target_minutes: 20,
-    activity_target_steps: 5000,
-    activity_target_steps_label: "5 000",
-    water_target_glasses: 5,
-  },
-  {
-    code: "standard",
-    title: "Стандартный",
-    subtitle: "Ровный ежедневный баланс",
-    activity_target_minutes: 30,
-    activity_target_steps: 7500,
-    activity_target_steps_label: "7 500",
-    water_target_glasses: 6,
-  },
-  {
-    code: "intensive",
-    title: "Интенсивный",
-    subtitle: "Регулярные тренировки и тонус",
-    activity_target_minutes: 45,
-    activity_target_steps: 10000,
-    activity_target_steps_label: "10 000+",
-    water_target_glasses: 8,
-  },
-];
+function buildDefaultRhythms(t) {
+  return [
+    {
+      code: "gentle",
+      title: t("rhythm.gentle.title"),
+      subtitle: t("rhythm.gentle.subtitle"),
+      activity_target_minutes: 20,
+      activity_target_steps: 5000,
+      activity_target_steps_label: "5 000",
+      water_target_glasses: 5,
+    },
+    {
+      code: "standard",
+      title: t("rhythm.standard.title"),
+      subtitle: t("rhythm.standard.subtitle"),
+      activity_target_minutes: 30,
+      activity_target_steps: 7500,
+      activity_target_steps_label: "7 500",
+      water_target_glasses: 6,
+    },
+    {
+      code: "intensive",
+      title: t("rhythm.intensive.title"),
+      subtitle: t("rhythm.intensive.subtitle"),
+      activity_target_minutes: 45,
+      activity_target_steps: 10000,
+      activity_target_steps_label: "10 000+",
+      water_target_glasses: 8,
+    },
+  ];
+}
 
 function formatStepsTarget(r) {
   if (!r) return "7 500";
@@ -284,8 +269,11 @@ function getLocalDateIsoForTz(tzName = "Asia/Almaty") {
 }
 
 function RhythmSelector({ value, options, onChange, disabled = false }) {
+  const { t } = useLang();
   const items =
-    Array.isArray(options) && options.length > 0 ? options : DEFAULT_RHYTHMS;
+    Array.isArray(options) && options.length > 0
+      ? options
+      : buildDefaultRhythms(t);
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
       {items.map((r) => {
@@ -307,7 +295,8 @@ function RhythmSelector({ value, options, onChange, disabled = false }) {
           >
             <div className="text-xs font-semibold text-ink">{r.title}</div>
             <div className="text-[10px] text-ink-muted mt-0.5 tabular-nums">
-              {r.activity_target_minutes} мин · {formatStepsTarget(r)} шаг.
+              {r.activity_target_minutes} {t("common.minShort")} ·{" "}
+              {formatStepsTarget(r)} {t("common.stepsShort")}
             </div>
           </button>
         );
@@ -317,6 +306,7 @@ function RhythmSelector({ value, options, onChange, disabled = false }) {
 }
 
 export default function App() {
+  const { lang, setLang, t, formatDecimal, formatBmiNote } = useLang();
   const [theme, setTheme] = useState(() => getInitialTheme());
   const [booting, setBooting] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -364,6 +354,20 @@ export default function App() {
     }, 3000);
   }, []);
 
+  const ageRangeNotice = t("auth.errAgeRange");
+
+  const computeLiveBmi = useCallback(
+    (rawHeight, rawWeight) => {
+      const h = parseOptionalMetric(rawHeight, HEIGHT_MIN, HEIGHT_MAX);
+      const w = parseOptionalMetric(rawWeight, WEIGHT_MIN, WEIGHT_MAX);
+      if (!h.valid || !w.valid || h.num === null || w.num === null) return null;
+      const hm = h.num / 100;
+      const bmi = Math.round((w.num / (hm * hm)) * 10) / 10;
+      return { bmi, note: formatBmiNote(bmi) };
+    },
+    [formatBmiNote]
+  );
+
   const loadAllUserData = useCallback(async () => {
     const [me, dash, orders, ml] = await Promise.all([
       api.getMe(),
@@ -375,11 +379,41 @@ export default function App() {
     setDashboard(dash);
     setOrdersData(orders);
     setMlData(ml);
+    if (me?.lang) {
+      setLang(normalizeLang(me.lang));
+    }
     const tok = getStoredToken();
     if (tok && me) {
       setSavedProfiles(upsertSavedProfile(me, tok));
     }
-  }, []);
+  }, [setLang]);
+
+  const handleChangeLanguage = useCallback(
+    async (nextLang) => {
+      const normalized = normalizeLang(nextLang);
+      hapticImpact("light");
+      setLang(normalized);
+      if (!getStoredToken()) {
+        api.getAuthConfig(normalized).then(setAuthConfig).catch(() => {});
+        return;
+      }
+      setBusy(true);
+      setError("");
+      try {
+        await api.updateProfile({ lang: normalized, language: normalized });
+        await loadAllUserData();
+        setSummaryRefreshKey((k) => k + 1);
+        showToast(
+          t("common.langSwitched", { lang: getLangNativeName(normalized) })
+        );
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [setLang, loadAllUserData, showToast, t]
+  );
 
   useEffect(() => {
     applyTheme(theme);
@@ -447,7 +481,7 @@ export default function App() {
       try {
         const [h, cfg] = await Promise.all([
           api.health().catch(() => null),
-          api.getAuthConfig().catch(() => null),
+          api.getAuthConfig(lang).catch(() => null),
         ]);
         if (!cancelled) {
           if (h) setHealth(h);
@@ -491,12 +525,12 @@ export default function App() {
     e?.preventDefault();
     const trimmed = regName.trim();
     if (!trimmed) {
-      setError("Введите ваше имя для создания профиля.");
+      setError(t("auth.errEmptyName"));
       return;
     }
     const ageCheck = parseAgeValidation(regAge);
     if (!ageCheck.valid) {
-      setError(AGE_RANGE_NOTICE);
+      setError(ageRangeNotice);
       hapticNotify("warning");
       return;
     }
@@ -504,7 +538,12 @@ export default function App() {
     const wCheck = parseOptionalMetric(regWeight, WEIGHT_MIN, WEIGHT_MAX);
     if (!hCheck.valid || !wCheck.valid) {
       setError(
-        `Укажите корректный рост (${HEIGHT_MIN}–${HEIGHT_MAX} см) и вес (${WEIGHT_MIN}–${WEIGHT_MAX} кг) или оставьте поля пустыми.`
+        t("auth.errMetrics", {
+          hMin: HEIGHT_MIN,
+          hMax: HEIGHT_MAX,
+          wMin: WEIGHT_MIN,
+          wMax: WEIGHT_MAX,
+        })
       );
       hapticNotify("warning");
       return;
@@ -521,6 +560,7 @@ export default function App() {
         height_cm: hCheck.num,
         weight_kg: wCheck.num,
         daily_rhythm: regRhythm,
+        lang,
       });
       setStoredToken(res.token);
       setSavedProfiles(upsertSavedProfile(res.user, res.token));
@@ -530,7 +570,7 @@ export default function App() {
       setRegWeight("");
       setShowNewProfileFormInTab(false);
       hapticNotify("success");
-      showToast(`Профиль «${res.user.first_name}» создан`);
+      showToast(t("auth.toastCreated", { name: res.user.first_name }));
     } catch (err) {
       setError(err.message);
       hapticNotify("error");
@@ -551,11 +591,11 @@ export default function App() {
       setConfirmDelete(false);
       setShowNewProfileFormInTab(false);
       hapticNotify("success");
-      showToast(`Активен профиль: ${item.first_name}`);
+      showToast(t("auth.toastSwitched", { name: item.first_name }));
     } catch {
       setSavedProfiles(removeSavedProfile(item.user_id));
       setStoredToken(prevToken);
-      setError("Сессия выбранного профиля истекла.");
+      setError(t("auth.errSessionExpired"));
     } finally {
       setBusy(false);
     }
@@ -566,12 +606,12 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const res = await api.loginTelegramWidget(tgUser);
+      const res = await api.loginTelegramWidget({ ...tgUser, lang });
       setStoredToken(res.token);
       setSavedProfiles(upsertSavedProfile(res.user, res.token));
       await loadAllUserData();
       hapticNotify("success");
-      showToast(`Вход через Telegram: ${res.user.first_name}`);
+      showToast(t("auth.toastTgLogin", { name: res.user.first_name }));
     } catch (err) {
       setError(err.message);
       hapticNotify("error");
@@ -585,7 +625,7 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const res = await api.loginDemo();
+      const res = await api.loginDemo(lang);
       setStoredToken(res.token);
       setSavedProfiles(upsertSavedProfile(res.user, res.token));
       await loadAllUserData();
@@ -603,11 +643,11 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const res = await api.resetDemo();
+      const res = await api.resetDemo(lang);
       setStoredToken(res.token);
       await loadAllUserData();
       hapticNotify("success");
-      showToast("Демо-данные восстановлены.");
+      showToast(t("auth.toastDemoReset"));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -646,7 +686,7 @@ export default function App() {
       const dash = await api.updateTimezone(tz);
       setDashboard(dash);
       setProfile((p) => (p ? { ...p, timezone: tz } : p));
-      showToast(`Часовой пояс обновлён: ${tz}`);
+      showToast(t("auth.toastTzUpdated", { tz }));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -673,12 +713,12 @@ export default function App() {
     e.preventDefault();
     const trimmed = editName.trim();
     if (!trimmed) {
-      setError("Имя профиля не может быть пустым.");
+      setError(t("auth.errProfileEmptyName"));
       return;
     }
     const ageCheck = parseAgeValidation(editAge);
     if (!ageCheck.valid) {
-      setError(AGE_RANGE_NOTICE);
+      setError(ageRangeNotice);
       hapticNotify("warning");
       return;
     }
@@ -686,7 +726,12 @@ export default function App() {
     const wCheck = parseOptionalMetric(editWeight, WEIGHT_MIN, WEIGHT_MAX);
     if (!hCheck.valid || !wCheck.valid) {
       setError(
-        `Укажите корректный рост (${HEIGHT_MIN}–${HEIGHT_MAX} см) и вес (${WEIGHT_MIN}–${WEIGHT_MAX} кг) или оставьте поля пустыми.`
+        t("auth.errMetrics", {
+          hMin: HEIGHT_MIN,
+          hMax: HEIGHT_MAX,
+          wMin: WEIGHT_MIN,
+          wMax: WEIGHT_MAX,
+        })
       );
       hapticNotify("warning");
       return;
@@ -701,11 +746,11 @@ export default function App() {
         weight_kg: wCheck.num,
         allergies: editAllergies.trim(),
       },
-      "Профиль сохранён"
+      t("auth.toastProfileSaved")
     );
   }
 
-  async function handleCheckinSave(fn, payload, sphereLabel) {
+  async function handleCheckinSave(fn, payload, sphereKey) {
     setBusy(true);
     setError("");
     try {
@@ -715,20 +760,21 @@ export default function App() {
       api.getMlRisks().then(setMlData).catch(() => {});
       api.getMe().then(setProfile).catch(() => {});
 
+      const sphereLabel = t(`rings.${sphereKey}`);
       const unrec = Array.isArray(res.unrecognized_items)
         ? res.unrecognized_items
         : [];
-      if (sphereLabel === "Питание") {
+      if (sphereKey === "nutrition") {
         setUnrecognizedNutritionItems(unrec);
         if (unrec.length > 0) {
-          showToast("Питание сохранено · есть нераспознанные названия");
+          showToast(t("auth.toastNutritionUnrec"));
         } else {
           setActiveSphere(null);
-          showToast(`${sphereLabel}: сохранено`);
+          showToast(t("auth.toastSavedSphere", { sphere: sphereLabel }));
         }
       } else {
         setActiveSphere(null);
-        showToast(`${sphereLabel}: сохранено`);
+        showToast(t("auth.toastSavedSphere", { sphere: sphereLabel }));
       }
     } catch (err) {
       setError(err.message);
@@ -761,14 +807,17 @@ export default function App() {
   const isInsideTelegramMiniApp = Boolean(getTelegramInitData());
   const tgVersion = getTelegramWebApp()?.version || null;
   const rhythmOptions =
-    dashboard?.rhythm_options || authConfig?.rhythm_options || DEFAULT_RHYTHMS;
+    dashboard?.rhythm_options ||
+    authConfig?.rhythm_options ||
+    buildDefaultRhythms(t);
+  const tabs = TAB_IDS.map((id) => ({ id, label: t(`nav.${id}`) }));
 
   if (booting) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-app-bg px-6">
         <div className="text-center space-y-3 flex flex-col items-center">
           <MascotRabbit variant="full" size={64} />
-          <p className="text-xs text-ink-muted">Загрузка MedLab…</p>
+          <p className="text-xs text-ink-muted">{t("common.loading")}</p>
         </div>
       </div>
     );
@@ -780,19 +829,28 @@ export default function App() {
     return (
       <div className="min-h-screen flex flex-col justify-between bg-app-bg px-4 sm:px-6 lg:px-8 py-6 max-w-md md:max-w-[1140px] mx-auto">
         <div className="space-y-6 mt-1 animate-fade-in">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <MedLabLogo size="md" />
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label="Переключить тему"
-              className="btn-secondary rounded-xl px-3 py-2 text-xs text-ink-secondary inline-flex items-center gap-1.5"
-            >
-              <ThemeIcon theme={theme} />
-              <span className="hidden sm:inline">
-                {theme === "dark" ? "Светлая тема" : "Тёмная тема"}
-              </span>
-            </button>
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher
+                value={lang}
+                onChange={handleChangeLanguage}
+                disabled={busy}
+              />
+              <button
+                type="button"
+                onClick={handleToggleTheme}
+                aria-label={t("common.toggleTheme")}
+                className="btn-secondary rounded-xl px-3 py-2 text-xs text-ink-secondary inline-flex items-center gap-1.5"
+              >
+                <ThemeIcon theme={theme} />
+                <span className="hidden sm:inline">
+                  {theme === "dark"
+                    ? t("common.themeLightFull")
+                    : t("common.themeDarkFull")}
+                </span>
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -806,7 +864,6 @@ export default function App() {
           )}
 
           <div className="md:grid md:grid-cols-12 md:gap-6 md:items-start space-y-5 md:space-y-0 pt-2">
-            {/* Левая колонка на ПК: описание сервиса, сохранённые профили и демо-вход */}
             <div className="md:col-span-5 space-y-4">
               <div className="relative pt-7">
                 <div className="absolute right-5 -top-1 z-10">
@@ -816,23 +873,20 @@ export default function App() {
                 <div className="surface-card p-5 sm:p-6 space-y-4">
                   <div className="space-y-2 pr-14">
                     <span className="static-pill px-2.5 py-0.5 text-[11px] font-medium border border-brand-border bg-brand-soft text-brand">
-                      Взрослые нормы 18–50 лет
+                      {t("auth.badge")}
                     </span>
                     <h1 className="text-xl font-bold tracking-tight text-ink leading-snug">
-                      Спокойный контроль здоровья каждый день
+                      {t("auth.heroTitle")}
                     </h1>
                     <p className="text-xs text-ink-secondary leading-relaxed">
-                      Дневник «Контекст дня», разбор 37 лабораторных
-                      показателей, итоги по периодам, оценка NHANES и
-                      ИИ-Ассистент.
+                      {t("auth.heroSubtitle")}
                     </p>
                   </div>
 
-                  {/* Сохранённые профили на устройстве */}
                   {savedProfiles.length > 0 && (
                     <div className="space-y-2 pt-2 border-t border-app-line">
                       <div className="text-xs font-semibold text-ink-secondary">
-                        Сохранённые профили на устройстве
+                        {t("auth.savedProfiles")}
                       </div>
                       <div className="space-y-1.5">
                         {savedProfiles.map((sp) => (
@@ -845,9 +899,11 @@ export default function App() {
                                 {sp.first_name}
                               </div>
                               <div className="text-[11px] text-ink-muted tabular-nums">
-                                {sp.gender === "m" ? "Муж." : "Жен."}, {sp.age}{" "}
-                                лет
-                                {sp.is_demo ? " · Демо" : ""}
+                                {sp.gender === "m"
+                                  ? t("common.genderMShort")
+                                  : t("common.genderFShort")}
+                                , {t("common.yearsOld", { age: sp.age })}
+                                {sp.is_demo ? ` · ${t("common.demo")}` : ""}
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
@@ -857,12 +913,12 @@ export default function App() {
                                 onClick={() => handleSwitchSavedProfile(sp)}
                                 className="btn-primary rounded-lg px-3 py-1.5 text-xs inline-flex items-center gap-1"
                               >
-                                <span>Войти</span>
+                                <span>{t("auth.signIn")}</span>
                                 <ChevronRightIcon size={12} />
                               </button>
                               <button
                                 type="button"
-                                aria-label="Убрать из списка"
+                                aria-label={t("auth.removeFromList")}
                                 onClick={() =>
                                   setSavedProfiles(
                                     removeSavedProfile(sp.user_id)
@@ -879,11 +935,9 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* Демо-вход */}
                   <div className="pt-3 border-t border-app-line flex items-center justify-between gap-3">
                     <span className="text-[11px] text-ink-muted leading-snug">
-                      Готовый пример с заполненными анализами и историей
-                      наблюдений
+                      {t("auth.demoHint")}
                     </span>
                     <button
                       type="button"
@@ -891,7 +945,7 @@ export default function App() {
                       disabled={busy}
                       className="btn-secondary shrink-0 rounded-xl px-3.5 py-2 text-xs inline-flex items-center gap-1 text-brand border-brand-border"
                     >
-                      <span>Демо-режим</span>
+                      <span>{t("auth.demoMode")}</span>
                       <ArrowRightIcon size={12} />
                     </button>
                   </div>
@@ -899,15 +953,14 @@ export default function App() {
               </div>
             </div>
 
-            {/* Правая колонка на ПК: форма создания личного профиля (18–50 лет + рост/вес) и вход через Telegram */}
             <div className="md:col-span-7">
               <div className="surface-card p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="text-sm font-semibold text-ink">
-                    Новый личный профиль
+                    {t("auth.newProfile")}
                   </div>
                   <span className="static-pill px-2 py-0.5 text-[11px] border border-app-line text-ink-muted tabular-nums">
-                    Возраст: {AGE_MIN}–{AGE_MAX} лет
+                    {t("auth.ageRangePill", { min: AGE_MIN, max: AGE_MAX })}
                   </span>
                 </div>
 
@@ -919,13 +972,13 @@ export default function App() {
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                     <div className="sm:col-span-6 space-y-1">
                       <label className="text-[11px] text-ink-muted block">
-                        Имя
+                        {t("auth.nameLabel")}
                       </label>
                       <input
                         type="text"
                         required
                         maxLength={64}
-                        placeholder="Ваше имя"
+                        placeholder={t("auth.namePlaceholder")}
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         className="input-field w-full px-3 py-2 text-xs"
@@ -933,20 +986,20 @@ export default function App() {
                     </div>
                     <div className="sm:col-span-3 space-y-1">
                       <label className="text-[11px] text-ink-muted block">
-                        Пол (референсы)
+                        {t("auth.genderLabel")}
                       </label>
                       <select
                         value={regGender}
                         onChange={(e) => setRegGender(e.target.value)}
                         className="input-field w-full px-2.5 py-2 text-xs"
                       >
-                        <option value="f">Женский</option>
-                        <option value="m">Мужской</option>
+                        <option value="f">{t("common.genderF")}</option>
+                        <option value="m">{t("common.genderM")}</option>
                       </select>
                     </div>
                     <div className="sm:col-span-3 space-y-1">
                       <label className="text-[11px] text-ink-muted block">
-                        Возраст (18–50)
+                        {t("auth.ageLabel")}
                       </label>
                       <input
                         type="number"
@@ -956,9 +1009,9 @@ export default function App() {
                         value={regAge}
                         onChange={(e) => {
                           setRegAge(e.target.value);
-                          if (error === AGE_RANGE_NOTICE) setError("");
+                          if (error === ageRangeNotice) setError("");
                         }}
-                        aria-label="Возраст"
+                        aria-label={t("auth.ageAria")}
                         placeholder="18–50"
                         className={`input-field w-full px-2.5 py-2 text-xs text-center tabular-nums ${
                           regAgeState.showRangeNotice
@@ -975,19 +1028,19 @@ export default function App() {
                         size={15}
                         className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
                       />
-                      <span>{AGE_RANGE_NOTICE}</span>
+                      <span>{ageRangeNotice}</span>
                     </div>
                   )}
 
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="space-y-1">
                       <label className="text-[11px] text-ink-muted block">
-                        Рост, см (необязательно)
+                        {t("auth.heightLabel")}
                       </label>
                       <input
                         type="number"
                         inputMode="decimal"
-                        placeholder="Напр. 168"
+                        placeholder={t("auth.heightPlaceholder")}
                         value={regHeight}
                         onChange={(e) => setRegHeight(e.target.value)}
                         className="input-field w-full px-3 py-2 text-xs tabular-nums"
@@ -995,12 +1048,12 @@ export default function App() {
                     </div>
                     <div className="space-y-1">
                       <label className="text-[11px] text-ink-muted block">
-                        Вес, кг (необязательно)
+                        {t("auth.weightLabel")}
                       </label>
                       <input
                         type="number"
                         inputMode="decimal"
-                        placeholder="Напр. 60"
+                        placeholder={t("auth.weightPlaceholder")}
                         value={regWeight}
                         onChange={(e) => setRegWeight(e.target.value)}
                         className="input-field w-full px-3 py-2 text-xs tabular-nums"
@@ -1010,9 +1063,9 @@ export default function App() {
 
                   {regLiveBmi && (
                     <div className="sub-panel px-3 py-2 text-[11px] text-ink-secondary tabular-nums">
-                      ИМТ:{" "}
+                      {t("common.bmiShort")}:{" "}
                       <strong className="font-semibold text-ink">
-                        {String(regLiveBmi.bmi).replace(".", ",")} кг/м²
+                        {formatDecimal(regLiveBmi.bmi)} {t("common.bmiUnit")}
                       </strong>{" "}
                       · {regLiveBmi.note}
                     </div>
@@ -1026,8 +1079,8 @@ export default function App() {
                     >
                       <span>
                         {showRegRhythm
-                          ? "Скрыть настройку ритма дня"
-                          : "Настроить ритм дня (необязательно · по умолчанию Стандартный)"}
+                          ? t("auth.hideRhythm")
+                          : t("auth.showRhythm")}
                       </span>
                       <ChevronRightIcon
                         size={11}
@@ -1051,7 +1104,7 @@ export default function App() {
                     disabled={busy || regAgeState.showRangeNotice}
                     className="btn-primary w-full rounded-xl py-3 px-4 text-sm disabled:opacity-50"
                   >
-                    {busy ? "Создание…" : "Создать свой профиль"}
+                    {busy ? t("auth.creatingBtn") : t("auth.createBtn")}
                   </button>
                 </form>
 
@@ -1071,25 +1124,27 @@ export default function App() {
 
         <footer className="pt-5 mt-6 border-t border-app-line space-y-2 text-[11px] text-ink-muted">
           <p className="text-center md:text-left leading-snug">
-            Образовательно-справочная информация, не является медицинским диагнозом. Обсудите результаты с врачом
+            {t("common.footerDisclaimer")}
           </p>
           <div className="flex items-center justify-between tabular-nums">
             <span>
-              База:{" "}
+              {t("auth.dbLabel")}{" "}
               <strong className="font-medium text-ink-secondary">
                 {health?.database === "neon_postgresql"
                   ? "Neon PostgreSQL"
                   : "SQLite"}
               </strong>
             </span>
-            <span>{tgVersion ? `Telegram v${tgVersion}` : "Веб / PWA"}</span>
+            <span>
+              {tgVersion ? `Telegram v${tgVersion}` : t("auth.webPwa")}
+            </span>
           </div>
         </footer>
       </div>
     );
   }
 
-  const activeTabMeta = TABS.find((t) => t.id === activeTab) || TABS[0];
+  const activeTabMeta = tabs.find((tb) => tb.id === activeTab) || tabs[0];
   const observationDays =
     dashboard?.observation_days ?? profile?.observation_days ?? 0;
 
@@ -1102,7 +1157,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Адаптивный каркас: мобильная колонка / широкий ПК-контейнер (~1200px) с боковой навигацией */}
       <div className="max-w-[1200px] mx-auto px-3.5 sm:px-5 pt-3.5 pb-24 md:px-6 lg:px-8 md:py-6 md:flex md:items-start md:gap-6">
         {/* Боковая панель для ноутбука и ПК */}
         <aside className="hidden md:flex md:flex-col md:w-56 lg:w-60 shrink-0 md:sticky md:top-6 space-y-4">
@@ -1110,7 +1164,7 @@ export default function App() {
             <MedLabLogo size="md" />
 
             <nav className="space-y-1">
-              {TABS.map((tab) => {
+              {tabs.map((tab) => {
                 const active = activeTab === tab.id;
                 return (
                   <button
@@ -1141,37 +1195,52 @@ export default function App() {
 
             <div className="pt-3 border-t border-app-line space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                <span className="text-ink-muted">Профиль</span>
+                <span className="text-ink-muted">{t("sidebar.profile")}</span>
                 <span className="font-semibold text-ink truncate max-w-[116px]">
                   {profile.first_name}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                <span className="text-ink-muted">Ритм дня</span>
+                <span className="text-ink-muted">{t("sidebar.rhythm")}</span>
                 <span className="font-medium text-brand">
-                  {dashboard.daily_rhythm?.title || "Стандартный"}
+                  {dashboard.daily_rhythm?.title || t("rhythm.standard.title")}
                 </span>
               </div>
               {profile.bmi !== null && profile.bmi !== undefined && (
                 <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                  <span className="text-ink-muted">ИМТ</span>
+                  <span className="text-ink-muted">{t("common.bmiShort")}</span>
                   <span className="font-semibold text-ink">
-                    {String(profile.bmi).replace(".", ",")} кг/м²
+                    {formatDecimal(profile.bmi)} {t("common.bmiUnit")}
                   </span>
                 </div>
               )}
               <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                <span className="text-ink-muted">Дни наблюдений</span>
+                <span className="text-ink-muted">
+                  {t("sidebar.observationDays")}
+                </span>
                 <span className="font-semibold text-ink">
                   {observationDays}
                 </span>
               </div>
             </div>
 
+            {/* Переключатель языка ҚАЗ · РУС · ENG на ПК */}
+            <div className="pt-3 border-t border-app-line space-y-1.5">
+              <div className="text-[11px] font-medium text-ink-muted">
+                {t("common.language")}
+              </div>
+              <LanguageSwitcher
+                value={lang}
+                disabled={busy}
+                fullWidth
+                onChange={handleChangeLanguage}
+              />
+            </div>
+
             {/* Переключатель темы на ПК */}
             <div className="pt-3 border-t border-app-line space-y-1.5">
               <div className="text-[11px] font-medium text-ink-muted">
-                Оформление
+                {t("common.theme")}
               </div>
               <div className="grid grid-cols-2 gap-1 rounded-xl bg-app-subtle border border-app-line p-1">
                 <button
@@ -1183,7 +1252,7 @@ export default function App() {
                       : "text-ink-muted hover:text-ink"
                   }`}
                 >
-                  Светлая
+                  {t("common.themeLight")}
                 </button>
                 <button
                   type="button"
@@ -1194,7 +1263,7 @@ export default function App() {
                       : "text-ink-muted hover:text-ink"
                   }`}
                 >
-                  Тёмная
+                  {t("common.themeDark")}
                 </button>
               </div>
             </div>
@@ -1203,18 +1272,21 @@ export default function App() {
 
         {/* Основная рабочая область */}
         <main className="flex-1 min-w-0 max-w-md mx-auto md:max-w-none w-full space-y-3.5">
-          {/* Мобильная шапка с логотипом +M и переключателем темы */}
+          {/* Мобильная шапка с логотипом, ҚАЗ·РУС·ENG и темой */}
           <header className="md:hidden flex items-center justify-between gap-2 px-0.5 pb-0.5">
             <MedLabLogo size="sm" />
 
             <div className="flex items-center gap-1.5">
-              <span className="rounded-full bg-app-card border border-app-line px-2.5 py-1 text-[11px] font-medium text-ink-secondary">
-                {activeTabMeta.label}
-              </span>
+              <LanguageSwitcher
+                value={lang}
+                compact
+                disabled={busy}
+                onChange={handleChangeLanguage}
+              />
               <button
                 type="button"
                 onClick={handleToggleTheme}
-                aria-label="Переключить тему"
+                aria-label={t("common.toggleTheme")}
                 className="tactile-btn rounded-full bg-app-card border border-app-line p-1.5 text-ink-secondary hover:text-ink"
               >
                 <ThemeIcon theme={theme} />
@@ -1227,7 +1299,7 @@ export default function App() {
               <span>{error}</span>
               <button
                 type="button"
-                aria-label="Закрыть"
+                aria-label={t("common.close")}
                 onClick={() => setError("")}
                 className="tactile-btn rounded-md p-1 text-rose-500 hover:text-rose-700"
               >
@@ -1246,7 +1318,6 @@ export default function App() {
             </div>
           )}
 
-          {/* ВКЛАДКА 1: ГЛАВНАЯ («Вывод / Фокус дня» + 4 карточки «Контекста дня» + Назначения + ML NHANES) */}
           {activeTab === "home" && (
             <div
               key="tab-home"
@@ -1294,7 +1365,6 @@ export default function App() {
             </div>
           )}
 
-          {/* ВКЛАДКА 2: АНАЛИЗЫ */}
           {activeTab === "labs" && (
             <div key="tab-labs" className="animate-fade-in">
               <LabsTab
@@ -1306,6 +1376,7 @@ export default function App() {
                     .then(setMlData)
                     .catch(() => {})
                 }
+                onChangeLanguage={handleChangeLanguage}
                 targetPanelRequest={labsTargetPanel}
                 onClearTargetPanel={() => setLabsTargetPanel(null)}
                 onProfileUpdated={loadAllUserData}
@@ -1318,18 +1389,15 @@ export default function App() {
             </div>
           )}
 
-          {/* ВКЛАДКА 3: ИТОГИ */}
           {activeTab === "summary" && (
             <div key="tab-summary">
               <SummaryTab
-                lang={profile.lang || "ru"}
                 refreshKey={summaryRefreshKey}
                 showToast={showToast}
               />
             </div>
           )}
 
-          {/* ВКЛАДКА 4: ИИ-АССИСТЕНТ MEDLAB */}
           {activeTab === "coach" && (
             <div key="tab-coach">
               <CoachTab
@@ -1339,7 +1407,6 @@ export default function App() {
             </div>
           )}
 
-          {/* ВКЛАДКА 5: ПРОФИЛЬ (личные данные, ИМТ, уведомления в Telegram и управление данными) */}
           {activeTab === "profile" && (
             <ProfileTab
               profile={profile}
@@ -1356,7 +1423,7 @@ export default function App() {
               TIMEZONE_OPTIONS={TIMEZONE_OPTIONS}
               AGE_MIN={AGE_MIN}
               AGE_MAX={AGE_MAX}
-              AGE_RANGE_NOTICE={AGE_RANGE_NOTICE}
+              AGE_RANGE_NOTICE={ageRangeNotice}
               HEIGHT_MIN={HEIGHT_MIN}
               HEIGHT_MAX={HEIGHT_MAX}
               WEIGHT_MIN={WEIGHT_MIN}
@@ -1390,6 +1457,7 @@ export default function App() {
               setError={setError}
               onProfileFormSubmit={handleProfileFormSubmit}
               onProfileUpdate={handleProfileUpdate}
+              onChangeLanguage={handleChangeLanguage}
               onSelectTheme={handleSelectTheme}
               onTimezoneChange={handleTimezoneChange}
               onRegisterProfile={handleRegisterProfile}
@@ -1403,16 +1471,14 @@ export default function App() {
             />
           )}
 
-          {/* Короткий футер сайта (без 103/112 — триаж остаётся только в чате Ассистента) */}
           {activeTab !== "coach" && (
             <footer className="pt-4 mt-2 border-t border-app-line text-[11px] text-ink-muted text-center md:text-left leading-snug">
-              Образовательно-справочная информация, не является медицинским диагнозом. Обсудите результаты с врачом
+              {t("common.footerDisclaimer")}
             </footer>
           )}
         </main>
       </div>
 
-      {/* Модалки «Контекста дня» по 4 сферам */}
       <CheckinModals
         sphere={activeSphere}
         todayCheckin={dashboard.today_checkin}
@@ -1423,20 +1489,19 @@ export default function App() {
           setActiveSphere(null);
           setUnrecognizedNutritionItems([]);
         }}
-        onSaveSleep={(p) => handleCheckinSave(api.checkinSleep, p, "Сон")}
-        onSaveStress={(p) => handleCheckinSave(api.checkinStress, p, "Стресс")}
+        onSaveSleep={(p) => handleCheckinSave(api.checkinSleep, p, "sleep")}
+        onSaveStress={(p) => handleCheckinSave(api.checkinStress, p, "stress")}
         onSaveNutrition={(p) =>
-          handleCheckinSave(api.checkinNutrition, p, "Питание")
+          handleCheckinSave(api.checkinNutrition, p, "nutrition")
         }
         onSaveActivity={(p) =>
-          handleCheckinSave(api.checkinActivity, p, "Движение")
+          handleCheckinSave(api.checkinActivity, p, "activity")
         }
       />
 
-      {/* Нижняя мобильная навигация — 5 вкладок (скрыта на md+) */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-app-card border-t border-app-line px-1.5 pt-1.5 safe-bottom-nav">
         <div className="max-w-md mx-auto grid grid-cols-5 gap-0.5 h-[54px]">
-          {TABS.map((tab) => {
+          {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
