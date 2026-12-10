@@ -7,7 +7,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.demo_seed import get_user_tz
 from app.models import DailyCheckin, LabResult, User
-from app.services.checkin_nlp_service import load_nlp_flags_dict
+from app.services.checkin_nlp_service import (
+    SLEEP_CHIP_CODES,
+    SLEEP_DISRUPTION_CODES,
+    load_nlp_flags_dict,
+    normalize_sleep_tags,
+)
 from app.services.clinical_markers import (
     LIFESTYLE_CODES,
     MARKERS,
@@ -161,10 +166,22 @@ ACTIVITY_INTENSITIES: dict[str, dict[str, Any]] = {
     "high": {"code": "high", "label": "Высокая", "legacy_minutes": 60},
 }
 
+SLEEP_CHIP_LABELS_RU = {
+    "ok": "Всё было нормально",
+    "hard_to_fall_asleep": "Долго засыпал",
+    "night_waking": "Просыпался ночью",
+    "late_bedtime": "Поздний отбой",
+    "noise_environment": "Мешала обстановка / шум",
+}
+
 SLEEP_FLAG_LABELS_RU = {
-    "insomnia": "долгое засыпание",
-    "night_wakings": "ночные пробуждения",
+    "hard_to_fall_asleep": "долго засыпал",
+    "night_waking": "просыпался ночью",
     "late_bedtime": "поздний отбой",
+    "noise_environment": "мешала обстановка / шум",
+    # Обратная совместимость со старыми записями БД
+    "insomnia": "долго засыпал",
+    "night_wakings": "просыпался ночью",
 }
 
 STRESS_CATEGORY_LABELS_RU = {
@@ -486,6 +503,35 @@ def parse_nutrition_entries(checkin: DailyCheckin | None) -> list[str]:
     return [txt[:200]]
 
 
+def resolve_sleep_tags(checkin: DailyCheckin | None, nlp_flags: dict[str, Any] | None = None) -> list[str]:
+    """Возвращает нормализованный список кодов 5 быстрых кнопок сна для дня."""
+    if not checkin:
+        return []
+    flags_dict = nlp_flags if isinstance(nlp_flags, dict) else load_nlp_flags_dict(getattr(checkin, "nlp_flags_json", "{}"))
+    sleep_obj = flags_dict.get("sleep") or {}
+    raw_tags = sleep_obj.get("tags")
+    if isinstance(raw_tags, list) and raw_tags:
+        tags, _ = normalize_sleep_tags(raw_tags)
+        if tags:
+            return tags
+    raw_flags = sleep_obj.get("flags")
+    if isinstance(raw_flags, list) and raw_flags:
+        tags, _ = normalize_sleep_tags(raw_flags)
+        if tags:
+            return tags
+    if checkin.sleep_hours is not None and float(checkin.sleep_hours) > 0:
+        sq = (getattr(checkin, "sleep_quality", "") or "").strip().lower()
+        if sq in {"normal", "refreshed", ""}:
+            return ["ok"]
+    return []
+
+
+def resolve_sleep_disruptions(checkin: DailyCheckin | None, nlp_flags: dict[str, Any] | None = None) -> list[str]:
+    """Возвращает только коды сбоев сна (без 'ok')."""
+    tags = resolve_sleep_tags(checkin, nlp_flags)
+    return [t for t in tags if t in SLEEP_DISRUPTION_CODES]
+
+
 def resolve_activity_intensity(checkin: DailyCheckin | None, nlp_flags: dict[str, Any] | None = None) -> str:
     """Возвращает интенсивность нагрузки: явную от пользователя или из NLP-флагов."""
     if checkin:
@@ -660,11 +706,11 @@ def build_daily_focus(
     act_code = resolve_activity_level(checkin)
     hydration_sufficient = hyd_code in {"2_3l", "3l_plus"}
 
-    sleep_flags = set((nlp_flags.get("sleep") or {}).get("flags") or [])
+    sleep_flags = set(resolve_sleep_disruptions(checkin, nlp_flags))
     nut_flags = set(nut_nlp.get("flags") or [])
     stress_cats = list((nlp_flags.get("stress") or {}).get("categories") or [])
 
-    has_sleep_disruption = bool(sleep_flags) or (getattr(checkin, "sleep_quality", "") == "groggy")
+    has_sleep_disruption = bool(sleep_flags)
     short_sleep = sh is not None and float(sh) < 6.5
     high_stress = st_code in {"high_stress", "exhaustion"}
 
@@ -745,15 +791,21 @@ def build_daily_focus(
             + " Предложи простой и доступный ужин из обычных продуктов для ровного самочувствия."
         )
     elif "fatty_fastfood" in nut_flags or "sweet" in nut_flags:
+        if "fatty_fastfood" in nut_flags and "sweet" in nut_flags:
+            food_lead = "В рационе сегодня были плотные и сладкие блюда"
+        elif "sweet" in nut_flags:
+            food_lead = "В рационе сегодня было сладкое"
+        else:
+            food_lead = "В рационе сегодня была плотная или жареная еда"
         if hydration_sufficient:
             focus_text = (
-                "В рационе сегодня были плотные или сладкие блюда — питьевой баланс уже достаточный, "
+                f"{food_lead} — питьевой баланс уже достаточный, "
                 "выровняйте день простым белково-овощным ужином"
                 + (f" (с учётом анализов: {lab_label})." if lifestyle_lab_focus else ".")
             )
         else:
             focus_text = (
-                "В рационе сегодня были плотные или сладкие блюда — выровняйте баланс простым белково-овощным ужином "
+                f"{food_lead} — выровняйте баланс простым белково-овощным ужином "
                 "и стаканом чистой воды"
                 + (f" (с учётом анализов: {lab_label})." if lifestyle_lab_focus else ".")
             )
@@ -902,6 +954,9 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
             meals_tags = []
 
     sleep_quality_code = (getattr(today_checkin, "sleep_quality", "") or "") if today_checkin else ""
+    sleep_tags = resolve_sleep_tags(today_checkin, today_nlp_flags)
+    sleep_tags_labels = [SLEEP_CHIP_LABELS_RU[t] for t in sleep_tags if t in SLEEP_CHIP_LABELS_RU]
+    unrecognized_nutrition_items = list((today_nlp_flags.get("nutrition") or {}).get("unrecognized_items") or [])
     stress_state_code = resolve_stress_state(today_checkin)
     hydration_code = resolve_hydration_level(today_checkin)
     activity_code = resolve_activity_level(today_checkin)
@@ -940,6 +995,8 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
             "sleep_hours": today_checkin.sleep_hours if today_checkin else None,
             "sleep_quality": sleep_quality_code,
             "sleep_quality_label": SLEEP_QUALITY_LABELS.get(sleep_quality_code, ""),
+            "sleep_tags": sleep_tags,
+            "sleep_tags_labels": sleep_tags_labels,
             "sleep_note": (getattr(today_checkin, "sleep_note", "") or "") if today_checkin else "",
             "stress_state": stress_state_code,
             "stress_state_label": STRESS_STATES[stress_state_code]["title"] if stress_state_code in STRESS_STATES else "",
@@ -953,6 +1010,7 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
             else "",
             "nutrition_entries": today_nutrition_entries,
             "nutrition_text": (getattr(today_checkin, "nutrition_text", "") or "") if today_checkin else "",
+            "unrecognized_nutrition_items": unrecognized_nutrition_items,
             "hydration_level": hydration_code,
             "hydration_label": HYDRATION_LEVELS[hydration_code]["label"] if hydration_code in HYDRATION_LEVELS else "",
             "meals_tags": meals_tags,

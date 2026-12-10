@@ -65,8 +65,9 @@ DEMO_HISTORY_DAYS = [
     {
         "days_ago": 15,
         "sleep_hours": 6.0,
-        "sleep_note": "Долго не могла уснуть из-за подготовки к семинару",
-        "sleep_flags": ["insomnia"],
+        "sleep_note": "",
+        "sleep_tags": ["hard_to_fall_asleep"],
+        "sleep_flags": ["hard_to_fall_asleep"],
         "stress_state": "high_stress",
         "stress_level": 4,
         "stress_note": "Учёба, сложный семинар и много заданий",
@@ -84,9 +85,10 @@ DEMO_HISTORY_DAYS = [
     },
     {
         "days_ago": 14,
-        "sleep_hours": 5.5,
-        "sleep_note": "Уснула после 2 ночи, просыпалась под утро",
-        "sleep_flags": ["late_bedtime", "night_wakings"],
+        "sleep_hours": 4.5,
+        "sleep_note": "",
+        "sleep_tags": ["late_bedtime", "night_waking"],
+        "sleep_flags": ["late_bedtime", "night_waking"],
         "stress_state": "high_stress",
         "stress_level": 4,
         "stress_note": "Дедлайны по курсовой и сильный недосып",
@@ -124,9 +126,10 @@ DEMO_HISTORY_DAYS = [
     },
     {
         "days_ago": 12,
-        "sleep_hours": 6.0,
-        "sleep_note": "Просыпалась ночью, тревожный сон",
-        "sleep_flags": ["night_wakings"],
+        "sleep_hours": 4.5,
+        "sleep_note": "",
+        "sleep_tags": ["night_waking", "noise_environment"],
+        "sleep_flags": ["night_waking", "noise_environment"],
         "stress_state": "exhaustion",
         "stress_level": 5,
         "stress_note": "Аврал по проекту, ссора и нехватка сна",
@@ -185,7 +188,8 @@ DEMO_HISTORY_DAYS = [
     {
         "days_ago": 9,
         "sleep_hours": 6.5,
-        "sleep_note": "Лёгла около 1:30 ночи",
+        "sleep_note": "",
+        "sleep_tags": ["late_bedtime"],
         "sleep_flags": ["late_bedtime"],
         "stress_state": "tension",
         "stress_level": 2,
@@ -245,8 +249,9 @@ DEMO_HISTORY_DAYS = [
     {
         "days_ago": 6,
         "sleep_hours": 5.5,
-        "sleep_note": "Не могла уснуть до 3 ночи перед защитой модуля",
-        "sleep_flags": ["insomnia", "late_bedtime"],
+        "sleep_note": "",
+        "sleep_tags": ["hard_to_fall_asleep", "late_bedtime"],
+        "sleep_flags": ["hard_to_fall_asleep", "late_bedtime"],
         "stress_state": "high_stress",
         "stress_level": 4,
         "stress_note": "Защита модуля в университете, дедлайн и недосып",
@@ -299,8 +304,8 @@ DEMO_HISTORY_DAYS = [
         "activity_level": "workout",
         "activity_minutes": 45,
         "activity_steps": 8800,
-        "activity_note": "Домашняя тренировка ОФП и растяжка",
-        "act_intensity": "moderate",
+        "activity_note": "Интервальная тренировка и растяжка",
+        "act_intensity": "high",
     },
     {
         "days_ago": 3,
@@ -325,8 +330,9 @@ DEMO_HISTORY_DAYS = [
     {
         "days_ago": 2,
         "sleep_hours": 6.0,
-        "sleep_note": "Просыпалась среди ночи, чуткий сон",
-        "sleep_flags": ["night_wakings"],
+        "sleep_note": "",
+        "sleep_tags": ["night_waking"],
+        "sleep_flags": ["night_waking"],
         "stress_state": "high_stress",
         "stress_level": 4,
         "stress_note": "Много задач по учёбе и усталость глаз",
@@ -395,6 +401,7 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
             and total_cnt >= 14
             and tsh_exists is not None
             and (getattr(latest_row, "nutrition_entries_json", "[]") or "[]") != "[]"
+            and '"tags"' in (getattr(latest_row, "nlp_flags_json", "{}") or "{}")
         )
         if has_wave3_data:
             return existing
@@ -422,13 +429,15 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
     for item in DEMO_HISTORY_DAYS:
         days_ago = int(item["days_ago"])
         d_str = (today - timedelta(days=days_ago)).isoformat()
+        sleep_tags = list(item.get("sleep_tags") or item["sleep_flags"] or ["ok"])
+        sleep_disruptions = [t for t in sleep_tags if t != "ok"]
         nlp_payload = {
-            "sleep": {"flags": item["sleep_flags"]},
+            "sleep": {"tags": sleep_tags, "flags": sleep_disruptions},
             "stress": {"categories": item["stress_cats"]},
-            "nutrition": {"flags": item["nut_flags"], "needs_clarification": False},
+            "nutrition": {"flags": item["nut_flags"], "unrecognized_items": [], "needs_clarification": False},
             "activity": {"intensity": item["act_intensity"]},
         }
-        sleep_q = "groggy" if item["sleep_flags"] else "normal"
+        sleep_q = "groggy" if sleep_disruptions else "normal"
         raw_meals = [part.strip() for part in item["nutrition_text"].split(",") if part.strip()]
         entries_list = raw_meals if raw_meals else ([item["nutrition_text"]] if item["nutrition_text"] else [])
 

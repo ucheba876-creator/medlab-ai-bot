@@ -11,8 +11,10 @@ import {
 
 function buildSleepDetail(checkin) {
   if (!checkin?.sleep_hours) return "Нажмите, чтобы отметить длительность";
-  const note = (checkin.sleep_note || "").trim();
-  if (note) return note;
+  const labels = Array.isArray(checkin.sleep_tags_labels)
+    ? checkin.sleep_tags_labels.filter(Boolean)
+    : [];
+  if (labels.length > 0) return labels.join(" · ");
   if (checkin.sleep_quality === "normal") return "Всё было нормально";
   return checkin.sleep_quality_label || "Записано";
 }
@@ -160,6 +162,14 @@ export default function HealthRings({
                 <div className="text-[11px] text-ink-muted leading-snug whitespace-normal break-words">
                   {cfg.detail(todayCheckin, nlpFlags)}
                 </div>
+                {cfg.key === "nutrition" &&
+                  Array.isArray(todayCheckin?.unrecognized_nutrition_items) &&
+                  todayCheckin.unrecognized_nutrition_items.length > 0 && (
+                    <div className="text-[10px] text-amber-800 dark:text-amber-300 leading-snug whitespace-normal break-words">
+                      Не распознано: «
+                      {todayCheckin.unrecognized_nutrition_items.join("», «")}»
+                    </div>
+                  )}
               </div>
             </button>
           );

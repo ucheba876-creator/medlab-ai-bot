@@ -11,11 +11,13 @@ from app.database import get_db
 from app.demo_seed import get_user_tz
 from app.models import DailyCheckin, User
 from app.services.checkin_nlp_service import (
+    SLEEP_CHIP_CODES,
     analyze_activity_text,
     analyze_nutrition_text,
-    analyze_sleep_text,
     analyze_stress_text,
+    load_nlp_flags_dict,
     merge_sphere_nlp_flags,
+    normalize_sleep_tags,
 )
 from app.services.health_logic import (
     ACTIVITY_INTENSITIES,
@@ -47,8 +49,11 @@ class SleepCheckinRequest(BaseModel):
     sleep_bedtime: str | None = None
     sleep_waketime: str | None = None
     sleep_hours: float | None = Field(default=None, ge=1.0, le=16.0)
+    sleep_tags: list[str] | None = Field(
+        default=None,
+        description="Коды 5 быстрых кнопок сна: ok | hard_to_fall_asleep | night_waking | late_bedtime | noise_environment",
+    )
     sleep_all_good: bool | None = Field(default=None, description="Быстрый выбор «Всё было нормально»")
-    sleep_note: str | None = Field(default=None, max_length=400, description="Свободный текст «Как спалось?»")
     sleep_quality: str | None = Field(default=None, max_length=24)
 
 
@@ -244,23 +249,40 @@ async def checkin_sleep(
             if computed is not None:
                 checkin.sleep_hours = computed
 
-    # Обработка заметки «Как спалось?» или быстрого выбора «Всё было нормально»
-    if payload.sleep_all_good:
+    # Обработка 5 быстрых кнопок сна (мультивыбор; 'ok' сбрасывает остальные)
+    if payload.sleep_tags is not None:
+        raw_tags = [str(t or "").strip().lower() for t in payload.sleep_tags if str(t or "").strip()]
+        invalid = [t for t in raw_tags if t not in SLEEP_CHIP_CODES and t not in {"insomnia", "night_wakings"}]
+        if invalid:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Некорректный код особенности сна: {', '.join(invalid)}",
+            )
+        tags, disruptions = normalize_sleep_tags(raw_tags)
+        if not tags:
+            tags = ["ok"]
+            disruptions = []
         checkin.sleep_note = ""
-        sleep_nlp = {"flags": []}
+        checkin.sleep_quality = "groggy" if disruptions else "normal"
+        sleep_nlp = {"tags": tags, "flags": disruptions}
+    elif payload.sleep_all_good:
+        checkin.sleep_note = ""
         checkin.sleep_quality = "normal"
-    elif payload.sleep_note is not None:
-        note_clean = payload.sleep_note.strip()
-        checkin.sleep_note = note_clean
-        sleep_nlp = await analyze_sleep_text(note_clean)
-        checkin.sleep_quality = "groggy" if sleep_nlp.get("flags") else "normal"
+        sleep_nlp = {"tags": ["ok"], "flags": []}
     else:
         if payload.sleep_quality is not None:
             sq = payload.sleep_quality.strip().lower()
             if sq not in VALID_SLEEP_QUALITIES:
                 raise HTTPException(status_code=400, detail="Некорректная оценка качества сна.")
             checkin.sleep_quality = sq
-        sleep_nlp = await analyze_sleep_text(checkin.sleep_note or "")
+        existing_sleep = (load_nlp_flags_dict(checkin.nlp_flags_json).get("sleep") or {})
+        existing_tags, existing_disruptions = normalize_sleep_tags(
+            existing_sleep.get("tags") or existing_sleep.get("flags") or []
+        )
+        if not existing_tags:
+            existing_tags = ["ok"]
+            existing_disruptions = []
+        sleep_nlp = {"tags": existing_tags, "flags": existing_disruptions}
 
     merged_flags = merge_sphere_nlp_flags(checkin.nlp_flags_json, "sleep", sleep_nlp)
     checkin.nlp_flags_json = json.dumps(merged_flags, ensure_ascii=False)
@@ -268,7 +290,9 @@ async def checkin_sleep(
 
     await db.commit()
     state = await build_dashboard_state(db, user)
-    return _format_checkin_response(state)
+    resp = _format_checkin_response(state)
+    resp["sleep_tags"] = sleep_nlp["tags"]
+    return resp
 
 
 @router.post("/checkins/stress")
@@ -367,6 +391,7 @@ async def checkin_nutrition(
 
     nutrition_nlp = await analyze_nutrition_text(nut_text)
     extracted_flags = list(nutrition_nlp.get("flags") or [])
+    unrecognized_items = list(nutrition_nlp.get("unrecognized_items") or [])
 
     # Синхронизируем с legacy meals_tags_json для ML-признаков NHANES и проверки ограничений врача
     mapped_tags: list[str] = []
@@ -397,7 +422,9 @@ async def checkin_nutrition(
 
     await db.commit()
     state = await build_dashboard_state(db, user)
-    return _format_checkin_response(state)
+    resp = _format_checkin_response(state)
+    resp["unrecognized_items"] = unrecognized_items
+    return resp
 
 
 @router.post("/checkins/activity")

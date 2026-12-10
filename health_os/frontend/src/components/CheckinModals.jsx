@@ -1,11 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { CloseIcon, PlusIcon } from "./Icons.jsx";
+import { CloseIcon, InfoIcon, PlusIcon } from "./Icons.jsx";
 import {
   hapticImpact,
   hapticNotify,
   hapticSelection,
 } from "../lib/telegram.js";
+
+const SLEEP_CHIP_OPTIONS = [
+  { code: "ok", label: "Всё было нормально" },
+  { code: "hard_to_fall_asleep", label: "Долго засыпал" },
+  { code: "night_waking", label: "Просыпался ночью" },
+  { code: "late_bedtime", label: "Поздний отбой" },
+  { code: "noise_environment", label: "Мешала обстановка / шум" },
+];
 
 const HYDRATION_OPTIONS = [
   { code: "under_1l", label: "До 1 л" },
@@ -38,6 +46,7 @@ export default function CheckinModals({
   sphere,
   todayCheckin,
   recentNutritionEntries = [],
+  unrecognizedNutritionItems = [],
   busy,
   onClose,
   onSaveSleep,
@@ -45,10 +54,9 @@ export default function CheckinModals({
   onSaveNutrition,
   onSaveActivity,
 }) {
-  // Сон: ползунок (шаг 0.5 ч) + «Всё было нормально» + текстовое поле без дублей
+  // Сон: ползунок длительности (шаг 0.5 ч) + 5 быстрых кнопок-чипов
   const [sleepHours, setSleepHours] = useState(7.5);
-  const [sleepAllGood, setSleepAllGood] = useState(true);
-  const [sleepNote, setSleepNote] = useState("");
+  const [sleepTags, setSleepTags] = useState(["ok"]);
 
   // Питание и жидкость: список приёмов пищи за сегодня + одна строка добавления + 4 уровня жидкости
   const [mealEntries, setMealEntries] = useState([]);
@@ -75,9 +83,10 @@ export default function CheckinModals({
         : 7.5;
     setSleepHours(initialSleep);
 
-    const existingSleepNote = (todayCheckin?.sleep_note || "").trim();
-    setSleepNote(existingSleepNote);
-    setSleepAllGood(!existingSleepNote);
+    const existingTags = Array.isArray(todayCheckin?.sleep_tags)
+      ? todayCheckin.sleep_tags.filter(Boolean)
+      : [];
+    setSleepTags(existingTags.length > 0 ? existingTags : ["ok"]);
 
     const existingEntries = Array.isArray(todayCheckin?.nutrition_entries)
       ? todayCheckin.nutrition_entries.filter(Boolean)
@@ -113,6 +122,22 @@ export default function CheckinModals({
 
   if (!sphere) return null;
 
+  function handleToggleSleepTag(code) {
+    hapticSelection();
+    if (code === "ok") {
+      setSleepTags(["ok"]);
+      return;
+    }
+    setSleepTags((prev) => {
+      const withoutOk = prev.filter((c) => c !== "ok");
+      if (withoutOk.includes(code)) {
+        const next = withoutOk.filter((c) => c !== code);
+        return next.length > 0 ? next : ["ok"];
+      }
+      return [...withoutOk, code];
+    });
+  }
+
   function handleAddMealEntry(rawText) {
     const clean = String(rawText ?? newMealInput).trim();
     if (!clean) return;
@@ -131,6 +156,21 @@ export default function CheckinModals({
   const historyItems = Array.isArray(recentNutritionEntries)
     ? recentNutritionEntries.slice(0, 5)
     : [];
+
+  const activeUnrecognized =
+    Array.isArray(unrecognizedNutritionItems) &&
+    unrecognizedNutritionItems.length > 0
+      ? unrecognizedNutritionItems
+      : Array.isArray(todayCheckin?.unrecognized_nutrition_items)
+      ? todayCheckin.unrecognized_nutrition_items
+      : [];
+
+  const sleepZoneHint =
+    sleepHours < 5
+      ? { label: "Критический недосып (< 5 ч)", cls: "text-red-600 dark:text-red-400" }
+      : sleepHours < 7
+      ? { label: "Недосып (5–6,5 ч)", cls: "text-amber-700 dark:text-amber-300" }
+      : { label: "Норма (7+ ч)", cls: "text-brand" };
 
   const modalNode = (
     <div
@@ -159,7 +199,7 @@ export default function CheckinModals({
           </button>
         </div>
 
-        {/* 1. СОН: заголовок «Как спалось?», один ползунок, кнопка «Всё было нормально» и поле ввода */}
+        {/* 1. СОН: ползунок длительности + 5 быстрых кнопок-чипов */}
         {sphere === "sleep" && (
           <div className="space-y-4">
             <div className="sub-panel p-4 space-y-3">
@@ -167,12 +207,14 @@ export default function CheckinModals({
                 <span className="text-xs font-medium text-ink-secondary">
                   Длительность сна
                 </span>
-                <span className="text-2xl font-bold text-brand tabular-nums">
-                  {String(sleepHours).replace(".", ",")}{" "}
-                  <span className="text-sm font-medium text-ink-secondary">
-                    ч
+                <div className="text-right">
+                  <span className="text-2xl font-bold text-brand tabular-nums">
+                    {String(sleepHours).replace(".", ",")}{" "}
+                    <span className="text-sm font-medium text-ink-secondary">
+                      ч
+                    </span>
                   </span>
-                </span>
+                </div>
               </div>
 
               <input
@@ -189,42 +231,42 @@ export default function CheckinModals({
                 className="w-full accent-[var(--brand)] cursor-pointer"
               />
 
-              <div className="flex justify-between text-[11px] text-ink-muted tabular-nums">
-                <span>3 ч</span>
-                <span>7–8,5 ч</span>
-                <span>12 ч</span>
+              <div className="flex items-center justify-between text-[11px] tabular-nums">
+                <span className="text-ink-muted">3 ч</span>
+                <span className={`font-medium ${sleepZoneHint.cls}`}>
+                  {sleepZoneHint.label}
+                </span>
+                <span className="text-ink-muted">12 ч</span>
               </div>
             </div>
 
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  hapticSelection();
-                  setSleepAllGood(true);
-                  setSleepNote("");
-                }}
-                className={`tactile-btn w-full rounded-xl px-3.5 py-2.5 text-xs font-semibold border ${
-                  sleepAllGood && !sleepNote.trim()
-                    ? "bg-brand-soft border-brand text-brand"
-                    : "bg-app-subtle border-app-line text-ink-secondary hover:border-app-strong"
-                }`}
-              >
-                Всё было нормально
-              </button>
-
-              <textarea
-                rows={2}
-                maxLength={400}
-                value={sleepNote}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSleepNote(val);
-                  setSleepAllGood(!val.trim());
-                }}
-                placeholder="Если были особенности: просыпался ночью, долго не мог уснуть, лёг после 2 ночи"
-                className="input-field w-full px-3 py-2 text-xs leading-relaxed resize-none"
-              />
+            <div className="space-y-2">
+              <span className="text-xs font-medium text-ink-secondary block">
+                Особенности сна (можно выбрать несколько)
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {SLEEP_CHIP_OPTIONS.map((opt) => {
+                  const active = sleepTags.includes(opt.code);
+                  const isOk = opt.code === "ok";
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleToggleSleepTag(opt.code)}
+                      className={`tactile-btn rounded-xl px-3 py-2 text-xs font-semibold border text-left ${
+                        active
+                          ? isOk
+                            ? "bg-brand-soft border-brand text-brand"
+                            : "bg-amber-500/15 border-amber-500 text-amber-800 dark:text-amber-300"
+                          : "bg-app-subtle border-app-line text-ink-secondary hover:border-app-strong"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <button
@@ -232,12 +274,9 @@ export default function CheckinModals({
               disabled={busy}
               onClick={() => {
                 hapticNotify("success");
-                const trimmed = sleepNote.trim();
-                const isAllGood = sleepAllGood || !trimmed;
                 onSaveSleep({
                   sleep_hours: Number(sleepHours),
-                  sleep_all_good: isAllGood,
-                  sleep_note: isAllGood ? "" : trimmed,
+                  sleep_tags: sleepTags.length > 0 ? sleepTags : ["ok"],
                 });
               }}
               className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
@@ -247,7 +286,7 @@ export default function CheckinModals({
           </div>
         )}
 
-        {/* 2. ПИТАНИЕ И ЖИДКОСТЬ: несколько приёмов пищи за день + одна строка добавления + мини-история */}
+        {/* 2. ПИТАНИЕ И ЖИДКОСТЬ: несколько приёмов пищи + уведомление о нераспознанных записях */}
         {sphere === "nutrition" && (
           <div className="space-y-4">
             {mealEntries.length > 0 && (
@@ -294,7 +333,7 @@ export default function CheckinModals({
                       handleAddMealEntry();
                     }
                   }}
-                  placeholder="Например: овсянка с бананом или куриный суп"
+                  placeholder="Например: овсянка с бананом или чечевичный суп"
                   className="input-field flex-1 min-w-0 px-3 py-2 text-xs"
                 />
                 <button
@@ -307,9 +346,19 @@ export default function CheckinModals({
                   <span>Добавить</span>
                 </button>
               </div>
-              <p className="text-[11px] text-ink-muted leading-snug">
-                Неопознанные названия блюд не учитываются в статистике
-              </p>
+
+              {activeUnrecognized.length > 0 && (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200 leading-snug flex items-start gap-2 animate-fade-in">
+                  <InfoIcon
+                    size={13}
+                    className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
+                  />
+                  <span className="whitespace-normal break-words">
+                    Не удалось распознать: «{activeUnrecognized.join("», «")}» —
+                    уточните название, иначе это не учтётся в статистике.
+                  </span>
+                </div>
+              )}
             </div>
 
             {historyItems.length > 0 && (
@@ -375,6 +424,10 @@ export default function CheckinModals({
                 const finalList = pending
                   ? [...mealEntries, pending.slice(0, 200)].slice(0, 15)
                   : mealEntries;
+                if (pending) {
+                  setMealEntries(finalList);
+                  setNewMealInput("");
+                }
                 onSaveNutrition({
                   nutrition_entries: finalList,
                   hydration_level: hydrationLevel,
@@ -387,7 +440,7 @@ export default function CheckinModals({
           </div>
         )}
 
-        {/* 3. ДВИЖЕНИЕ: 4 кнопки с понятными ориентирами + блок тренировки с 3 кнопками интенсивности */}
+        {/* 3. ДВИЖЕНИЕ: 4 кнопки с ориентирами + блок тренировки с 3 кнопками интенсивности */}
         {sphere === "activity" && (
           <div className="space-y-4">
             <div className="space-y-1.5">
@@ -523,7 +576,7 @@ export default function CheckinModals({
           </div>
         )}
 
-        {/* 4. СТРЕСС: 4 понятные кнопки + необязательное поле «Из-за чего?» без дубля примера */}
+        {/* 4. СТРЕСС: 4 кнопки + необязательная заметка */}
         {sphere === "stress" && (
           <div className="space-y-4">
             <div className="space-y-1.5">

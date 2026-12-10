@@ -14,6 +14,7 @@ import LabsTab from "./components/LabsTab.jsx";
 import MascotRabbit from "./components/MascotRabbit.jsx";
 import MedLabLogo from "./components/MedLabLogo.jsx";
 import MlRisksCard from "./components/MlRisksCard.jsx";
+import SummaryTab from "./components/SummaryTab.jsx";
 import TelegramLoginWidget from "./components/TelegramLoginWidget.jsx";
 import {
   api,
@@ -84,6 +85,25 @@ function TabIcon({ id }) {
         <path d="M9 3h6" />
         <path d="M10 3v5.4L5.2 17a2.5 2.5 0 0 0 2.2 3.7h9.2a2.5 2.5 0 0 0 2.2-3.7L14 8.4V3" />
         <path d="M7.5 14h9" />
+      </svg>
+    );
+  }
+  if (id === "summary") {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 19.5h16" />
+        <rect x="6" y="11" width="2.8" height="5.5" rx="0.8" />
+        <rect x="10.6" y="7.5" width="2.8" height="9" rx="0.8" />
+        <rect x="15.2" y="5" width="2.8" height="11.5" rx="0.8" />
       </svg>
     );
   }
@@ -191,9 +211,10 @@ function computeLiveBmi(rawHeight, rawWeight) {
 }
 
 const TABS = [
-  { id: "home", label: "Главная" },
-  { id: "coach", label: "Ассистент" },
+  { id: "home", label: "Главное" },
   { id: "labs", label: "Анализы" },
+  { id: "summary", label: "Итоги" },
+  { id: "coach", label: "Ассистент" },
   { id: "profile", label: "Профиль" },
 ];
 
@@ -312,6 +333,10 @@ export default function App() {
   const [labsTargetPanel, setLabsTargetPanel] = useState(null);
   const [coachInitialPrompt, setCoachInitialPrompt] = useState(null);
   const [activeSphere, setActiveSphere] = useState(null);
+  const [unrecognizedNutritionItems, setUnrecognizedNutritionItems] = useState(
+    []
+  );
+  const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Поля создания нового профиля (ритм дня при регистрации — необязателен, по умолчанию «Стандартный»)
@@ -686,10 +711,25 @@ export default function App() {
     try {
       const res = await fn(payload);
       setDashboard(res.dashboard);
+      setSummaryRefreshKey((k) => k + 1);
       api.getMlRisks().then(setMlData).catch(() => {});
       api.getMe().then(setProfile).catch(() => {});
-      setActiveSphere(null);
-      showToast(`${sphereLabel}: сохранено`);
+
+      const unrec = Array.isArray(res.unrecognized_items)
+        ? res.unrecognized_items
+        : [];
+      if (sphereLabel === "Питание") {
+        setUnrecognizedNutritionItems(unrec);
+        if (unrec.length > 0) {
+          showToast("Питание сохранено · есть нераспознанные названия");
+        } else {
+          setActiveSphere(null);
+          showToast(`${sphereLabel}: сохранено`);
+        }
+      } else {
+        setActiveSphere(null);
+        showToast(`${sphereLabel}: сохранено`);
+      }
     } catch (err) {
       setError(err.message);
       hapticNotify("error");
@@ -782,9 +822,9 @@ export default function App() {
                       Спокойный контроль здоровья каждый день
                     </h1>
                     <p className="text-xs text-ink-secondary leading-relaxed">
-                      Дневник «Контекст дня» без баллов и давления, разбор 37
-                      лабораторных показателей по клиническим источникам,
-                      статистика NHANES и ИИ-Ассистент.
+                      Дневник «Контекст дня», разбор 37 лабораторных
+                      показателей, итоги по периодам, оценка NHANES и
+                      ИИ-Ассистент.
                     </p>
                   </div>
 
@@ -1249,28 +1289,47 @@ export default function App() {
             </div>
           )}
 
-          {/* ВКЛАДКА 2: ИИ-АССИСТЕНТ MEDLAB */}
-          {activeTab === "coach" && (
-            <div key="tab-coach">
-              <CoachTab
-                initialPrompt={coachInitialPrompt}
-                onInitialPromptConsumed={() => setCoachInitialPrompt(null)}
-              />
-            </div>
-          )}
-
-          {/* ВКЛАДКА 3: АНАЛИЗЫ */}
+          {/* ВКЛАДКА 2: АНАЛИЗЫ */}
           {activeTab === "labs" && (
             <div key="tab-labs" className="animate-fade-in">
               <LabsTab
                 profile={profile}
+                mlData={mlData}
+                onRefreshMl={() =>
+                  api
+                    .getMlRisks()
+                    .then(setMlData)
+                    .catch(() => {})
+                }
                 targetPanelRequest={labsTargetPanel}
                 onClearTargetPanel={() => setLabsTargetPanel(null)}
                 onProfileUpdated={loadAllUserData}
                 onLabsSaved={() => {
                   loadAllUserData();
+                  setSummaryRefreshKey((k) => k + 1);
                 }}
                 showToast={showToast}
+              />
+            </div>
+          )}
+
+          {/* ВКЛАДКА 3: ИТОГИ */}
+          {activeTab === "summary" && (
+            <div key="tab-summary">
+              <SummaryTab
+                lang={profile.lang || "ru"}
+                refreshKey={summaryRefreshKey}
+                showToast={showToast}
+              />
+            </div>
+          )}
+
+          {/* ВКЛАДКА 4: ИИ-АССИСТЕНТ MEDLAB */}
+          {activeTab === "coach" && (
+            <div key="tab-coach">
+              <CoachTab
+                initialPrompt={coachInitialPrompt}
+                onInitialPromptConsumed={() => setCoachInitialPrompt(null)}
               />
             </div>
           )}
@@ -1828,9 +1887,11 @@ export default function App() {
         sphere={activeSphere}
         todayCheckin={dashboard.today_checkin}
         recentNutritionEntries={dashboard.recent_nutrition_entries}
+        unrecognizedNutritionItems={unrecognizedNutritionItems}
         busy={busy}
         onClose={() => {
           setActiveSphere(null);
+          setUnrecognizedNutritionItems([]);
         }}
         onSaveSleep={(p) => handleCheckinSave(api.checkinSleep, p, "Сон")}
         onSaveStress={(p) => handleCheckinSave(api.checkinStress, p, "Стресс")}
@@ -1842,9 +1903,9 @@ export default function App() {
         }
       />
 
-      {/* Нижняя мобильная навигация (скрыта на md+) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-app-card border-t border-app-line px-3 pt-1.5 safe-bottom-nav">
-        <div className="max-w-md mx-auto grid grid-cols-4 gap-1 h-[54px]">
+      {/* Нижняя мобильная навигация — 5 вкладок (скрыта на md+) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-app-card border-t border-app-line px-1.5 pt-1.5 safe-bottom-nav">
+        <div className="max-w-md mx-auto grid grid-cols-5 gap-0.5 h-[54px]">
           {TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -1855,14 +1916,14 @@ export default function App() {
                   hapticImpact("light");
                   setActiveTab(tab.id);
                 }}
-                className={`tactile-btn flex flex-col items-center justify-center rounded-xl py-1 border ${
+                className={`tactile-btn flex flex-col items-center justify-center rounded-xl py-1 px-0.5 border ${
                   active
                     ? "bg-brand-soft text-brand border-brand-border"
                     : "text-ink-muted hover:text-ink border-transparent"
                 }`}
               >
                 <TabIcon id={tab.id} />
-                <span className="text-[11px] font-medium mt-0.5">
+                <span className="text-[10px] font-medium mt-0.5 leading-none truncate max-w-full">
                   {tab.label}
                 </span>
               </button>

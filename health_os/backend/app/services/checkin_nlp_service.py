@@ -1,10 +1,16 @@
-"""Тихий фоновый NLP-разбор свободного текста чек-инов по 4 сферам дня (Спринт 4, Волна 2).
+"""Тихий фоновый NLP-разбор свободного текста чек-инов по сферам дня (Спринт 5, Шаг 1).
 
 Архитектура:
-1. Быстрый вызов Gemini Flash (строгий JSON, таймаут 3.5 сек) при наличии непустого текста и ключа.
-2. Жёсткая валидация схемы кодом (никаких выдуманных тегов или галлюцинаций состава блюд).
-3. Лёгкий детерминированный keyword-фолбэк при таймауте, сетевой ошибке или отсутствии ключа —
-   сохранение любого чек-ина гарантированно возвращает 200 OK и никогда не падает в 500.
+1. Умный разбор питания:
+   - Понимает опечатки в реальных блюдах (например, «чичевичный суп», «салатик», «авсянка», «тварог»)
+     за счёт расширенных словарей и лёгкого нечёткого сопоставления основ (без тяжёлых библиотек).
+   - Жёстко запрещает угадывать и ставить ложные флаги (sweet, fatty_fastfood, late_meal и т.д.)
+     на бессмысленный текст, случайные символы или непонятные названия без ясного состава.
+   - Возвращает точный список unrecognized_items: list[str] для отображения спокойного уведомления в UI.
+2. Быстрые кнопки сна (5 кодов без свободного текста):
+   - ok, hard_to_fall_asleep, night_waking, late_bedtime, noise_environment
+   - + безопасная нормализация старых флагов БД (insomnia, night_wakings).
+3. Лёгкий детерминированный фолбэк гарантирует 200 OK даже без сети/ключа Gemini.
 """
 
 from __future__ import annotations
@@ -21,7 +27,31 @@ from app.config import settings
 log = logging.getLogger("health_os.checkin_nlp")
 
 ALLOWED_NUTRITION_FLAGS = ("protein", "veggies", "sweet", "fatty_fastfood", "late_meal")
-ALLOWED_SLEEP_FLAGS = ("insomnia", "night_wakings", "late_bedtime")
+
+SLEEP_CHIP_CODES = (
+    "ok",
+    "hard_to_fall_asleep",
+    "night_waking",
+    "late_bedtime",
+    "noise_environment",
+)
+SLEEP_DISRUPTION_CODES = (
+    "hard_to_fall_asleep",
+    "night_waking",
+    "late_bedtime",
+    "noise_environment",
+)
+LEGACY_SLEEP_FLAG_MAP = {
+    "ok": "ok",
+    "insomnia": "hard_to_fall_asleep",
+    "hard_to_fall_asleep": "hard_to_fall_asleep",
+    "night_wakings": "night_waking",
+    "night_waking": "night_waking",
+    "late_bedtime": "late_bedtime",
+    "noise_environment": "noise_environment",
+}
+ALLOWED_SLEEP_FLAGS = SLEEP_DISRUPTION_CODES
+
 ALLOWED_ACTIVITY_INTENSITIES = ("light", "moderate", "high")
 ALLOWED_STRESS_CATEGORIES = (
     "study_work",
@@ -33,73 +63,179 @@ ALLOWED_STRESS_CATEGORIES = (
     "other",
 )
 
-# Слишком общие фразы о еде, из которых нельзя честно угадать состав без уточнения
+# Слишком общие фразы или брендовые комбо без ясного состава -> строго в unrecognized_items
 _VAGUE_NUTRITION_EXACT_RE = re.compile(
     r"^(?:поел[аи]?|покушал[аи]?|ел[аи]?|еда|обычн\w*\s*(?:еда)?|как\s+обычно|как\s+всегда|"
     r"нормально|норм|обычно|завтрак|обед|ужин|перекус|перекусил[аи]?|пообедал[аи]?|поужинал[аи]?|"
     r"позавтракал[аи]?|всякое|разное|ничего\s+особенного|чуть-чуть|немного|домашн\w*\s*еда|"
-    r"столов\w*|кафе|ресторан|доставка|хз|не\s+помню)[.!?\s]*$",
+    r"столов\w*|кафе|ресторан|доставка|хз|не\s+помню|что-?то|что\s+попало|вс[её]\s+подряд|"
+    r"с[эе]т\s+что\s+там|фирменн\w*\s+с[эе]т|комбо(?:\s+дня|\s+\d+)?|тест\w*|проверк\w*)[.!?\s]*$",
     re.IGNORECASE,
 )
 
-# Детерминированные словари питания (включая локальные блюда РК и СНГ)
+# Явные маркеры бессмысленного ввода / клавиатурного мусора
+_KEYBOARD_MASH_RE = re.compile(
+    r"фыва|йцук|ячсм|олдж|прол|вапр|qwer|asdf|zxcv|hjkl|uiop|абвг|ываф|фвап|блабл|тралял|крякоз|абырвал",
+    re.IGNORECASE,
+)
+_CYR_CONSONANTS_CLUSTER_RE = re.compile(r"[бвгджзйклмнпрстфхцчшщ]{5,}", re.IGNORECASE)
+_LAT_CONSONANTS_CLUSTER_RE = re.compile(r"[bcdfghjklmnpqrstvwxz]{5,}", re.IGNORECASE)
+_TRIPLE_CHAR_RE = re.compile(r"(.)\1{2,}", re.IGNORECASE)
+_ONLY_NON_ALPHA_RE = re.compile(r"^[^а-яёәғқңөұүһіa-z]+$", re.IGNORECASE)
+
+# Детерминированные словари питания (включая локальные блюда РК и СНГ + частые опечатки)
 _PROTEIN_RE = re.compile(
-    r"куриц\w*|курин\w*|индейк\w*|говядин\w*|мяс\w*|конин\w*|баранин\w*|казы|бешбармак\w*|"
-    r"рыб\w*|лосос\w*|форел\w*|горбуш\w*|скумбри\w*|тунец|тунц\w*|котлет\w*|тефтел\w*|гуляш\w*|"
-    r"яйц\w*|яичниц\w*|омлет\w*|глазунь\w*|пашот|шакшук\w*|творог\w*|творож\w*|сыр\w*|брынз\w*|"
-    r"сулугун\w*|моцарелл\w*|кефир\w*|айран\w*|йогурт\w*|чечевиц\w*|нут\w*|хумус\w*|фасол\w*|"
-    r"сорп\w*|шурпа|бульон\w*|плов\w*|мант\w*|лагман\w*|печен[ьи]\s+говяж|печ[её]нк\w*",
+    r"куриц\w*|курин\w*|курочк\w*|индейк\w*|индюш\w*|говядин\w*|говяж\w*|мяс\w*|конин\w*|баранин\w*|свинин\w*|"
+    r"казы|карта|бешбармак\w*|беш\b|рыб\w*|лосос\w*|форел\w*|горбуш\w*|скумбри\w*|тунец|тунц\w*|треск\w*|минта\w*|"
+    r"креветк\w*|кальмар\w*|миди\w*|котлет\w*|тефтел\w*|гуляш\w*|стейк\w*|шашлык\w*|отбивн\w*|фарш\w*|"
+    r"яйц\w*|яичк\w*|яичниц\w*|омлет\w*|глазунь\w*|пашот|шакшук\w*|творог\w*|тварог\w*|творож\w*|сырник\w*|"
+    r"сыр\w*|брынз\w*|сулугун\w*|моцарелл\w*|кефир\w*|айран\w*|шубат\w*|кумыс\w*|ряженк\w*|йогурт\w*|"
+    r"чечевиц\w*|чечевич\w*|чичевиц\w*|чичевич\w*|нут\w*|хумус\w*|фасол\w*|горох\w*|горохов\w*|тофу|протеин\w*|"
+    r"сорп\w*|шурпа|бульон\w*|плов\w*|мант\w*|лагман\w*|пельмен\w*|хинкал\w*|голубц\w*|печен[ьи]\w*|печ[её]нк\w*|уха|уху",
     re.IGNORECASE,
 )
 _VEGGIES_RE = re.compile(
-    r"салат\w*|овощ\w*|огур\w*|помидор\w*|томат\w*|черри|ачичук|капуст\w*|брокколи|морков\w*|"
-    r"перец|перц\w*|зелен\w*|шпинат\w*|руккол\w*|кабач\w*|баклажан\w*|свекл\w*|свёкл\w*|"
-    r"тыкв\w*|борщ\w*|овощн\w+\s+суп|авокадо|яблок\w*|груш\w*|ягод\w*|апельсин\w*|мандарин\w*|фрукт\w*",
+    r"салат\w*|солат\w*|овощ\w*|авощ\w*|огур\w*|агур\w*|помидор\w*|памедор\w*|памидор\w*|томат\w*|черри|ачичук|"
+    r"капуст\w*|копуст\w*|брокколи|броколи|морков\w*|марков\w*|перец|перц\w*|зелен\w*|укроп\w*|петрушк\w*|"
+    r"шпинат\w*|руккол\w*|рукол\w*|кабач\w*|баклажан\w*|свекл\w*|свёкл\w*|редис\w*|сельдере\w*|"
+    r"тыкв\w*|борщ\w*|винегрет\w*|рагу|овощн\w+\s+суп|авокадо|яблок\w*|груш\w*|ягод\w*|клубник\w*|малин\w*|"
+    r"черник\w*|виноград\w*|персик\w*|слив\w*|киви|апельсин\w*|мандарин\w*|фрукт\w*|сухофрукт\w*",
     re.IGNORECASE,
 )
 _SWEET_RE = re.compile(
-    r"сладк\w*|шоколад\w*|конфет\w*|торт\w*|пирожн\w*|печень\w*|вафл\w*|булоч\w*|круассан\w*|"
-    r"пончик\w*|морожен\w*|десерт\w*|батончик\w*|сникерс\w*|мармелад\w*|зефир\w*|пастил\w*|"
-    r"сгущ[её]нк\w*|варень\w*|джем\w*|сироп\w*|кола|колы|колу|фант\w*|спрайт\w*|газировк\w*|"
-    r"лимонад\w*|энергетик\w*|раф\b|бабл\s*ти|bubble\s*tea|чак-чак|баурсак\w*\s+со?\s+сгущ",
+    r"сладк\w*|шоколад\w*|шаколад\w*|конфет\w*|канфет\w*|торт\w*|пирожн\w*|печень\w*|печенюш\w*|вафл\w*|"
+    r"булоч\w*|круассан\w*|круасан\w*|пончик\w*|морожен\w*|десерт\w*|батончик\w*|сникерс\w*|мармелад\w*|"
+    r"зефир\w*|пастил\w*|халв\w*|пахлав\w*|эклер\w*|маффин\w*|кекс\w*|пряник\w*|суфле|тирамису|чизкейк\w*|"
+    r"сгущ[её]нк\w*|варень\w*|джем\w*|сироп\w*|кола|колы|колу|фант\w*|спрайт\w*|газировк\w*|пепси|"
+    r"лимонад\w*|энергетик\w*|раф\b|бабл\s*ти|bubble\s*tea|чак-чак|баурсак\w*\s+со?\s+сгущ|м[её]д\b",
     re.IGNORECASE,
 )
 _FATTY_FASTFOOD_RE = re.compile(
     r"фастфуд\w*|бургер\w*|гамбургер\w*|чизбургер\w*|бигмак\w*|kfc|кфс|макдак\w*|баскет\w*|"
-    r"наггетс\w*|картошк\w*\s+фри|\bфри\b|шаурм\w*|шаверм\w*|донер\w*|дёнер\w*|хот-?дог\w*|"
-    r"пицц\w*|самс\w*|чебурек\w*|беляш\w*|пирожк\w*\s+жарен|баурсак\w*|чипс\w*|сухарик\w*|"
-    r"колбас\w*|сосиск\w*|майонез\w*|жарен\w+\s+картош|доширак\w*|рам[её]н\w*\s+быстр|лапш\w+\s+быстр",
+    r"наггетс\w*|нагетс\w*|картошк\w*\s+фри|\bфри\b|шаурм\w*|шаверм\w*|донер\w*|дёнер\w*|хот-?дог\w*|"
+    r"пицц\w*|пиц\b|самс\w*|чебурек\w*|беляш\w*|пирожк\w*\s+жарен|баурсак\w*|чипс\w*|сухарик\w*|"
+    r"колбас\w*|сосиск\w*|майонез\w*|жарен\w+\s+картош|доширак\w*|рам[её]н\w*\s+быстр|лапш\w+\s+быстр|роллтон\w*",
     re.IGNORECASE,
 )
 _LATE_MEAL_RE = re.compile(
-    r"поздн\w+\s+ужин|поздно\s+(?:вечером|ночью|поел|поужинал)|ночью\s+(?:ел|поел|перекус)|"
+    r"поздн\w+\s+ужин|поздно\s+(?:вечером|ночью|поел\w*|поужинал\w*)|ночью\s+(?:ел\w*|поел\w*|перекус\w*)|"
     r"перед\s+сном|в\s+(?:23|00|01|02|час\s+ночи|два\s+ночи)|после\s+23|после\s+полуночи",
     re.IGNORECASE,
 )
-# Базовые узнаваемые продукты, которые не являются белком/овощами/сладким/фастфудом сами по себе (каши, гарниры, супы),
-# но подтверждают, что пользователь написал реальное блюдо, а не абстракцию
+# Базовые узнаваемые нейтральные продукты/блюда (без флагов, но однозначно еда)
 _KNOWN_PLAIN_FOOD_RE = re.compile(
-    r"гречк\w*|овсянк\w*|каш\w*|рис\w*|макарон\w*|паст\w*|спагетти|суп\w*|хлеб\w*|тост\w*|"
-    r"лаваш\w*|картоф\w*|картош\w*|пюре|банан\w*|орех\w*|миндал\w*|чай|кофе|компот\w*",
+    r"гречк\w*|гречнев\w*|овсянк\w*|авсянк\w*|овсян\w*|каш\w*|рис\w*|пшен\w*|перлов\w*|булгур\w*|киноа|кус-?кус\w*|"
+    r"макарон\w*|мокарон\w*|паст\w*|спагетти|спагети|лапш\w*|вермишел\w*|суп\w*|солянк\w*|рассольник\w*|окрошк\w*|"
+    r"харчо|хлеб\w*|тост\w*|лаваш\w*|леп[её]шк\w*|бутерброд\w*|сэндвич\w*|сендвич\w*|блин\w*|оладь\w*|вареник\w*|"
+    r"картоф\w*|картош\w*|пюре|банан\w*|орех\w*|миндал\w*|кешью|фундук\w*|семечк\w*|мюсл\w*|гранол\w*|"
+    r"ролл\w*|суши|запеканк\w*|хачапури|чай|ча[её]к|кофе|капучино|латте|американо|компот\w*|морс\w*|сок\b|смузи|вода|воды",
     re.IGNORECASE,
 )
 
-# Словари сна
-_INSOMNIA_RE = re.compile(
-    r"не\s+мог\w*\s+уснуть|не\s+мог\w*\s+заснуть|долго\s+засыпа\w*|долго\s+не\s+спал\w*|"
-    r"бессонниц\w*|ворочал\w*|крутил\w*|тревожн\w+\s+сон|плохо\s+засыпа\w*",
-    re.IGNORECASE,
-)
-_NIGHT_WAKINGS_RE = re.compile(
-    r"просыпал\w*|проснул\w*\s+ночью|прерывист\w+|вставал\w*\s+ночью|часто\s+просыпа\w*|"
-    r"кошмар\w*|поверхностн\w+\s+сон|чутк\w+\s+сон|разбили?\s+сон",
-    re.IGNORECASE,
-)
-_LATE_BEDTIME_RE = re.compile(
-    r"поздно\s+л[её]г\w*|поздно\s+легли|уснул\w*\s+(?:в|после|около|под)\s*(?:[12345]|час|два|три|четыре|утр)|"
-    r"до\s+[12345]\s*ночи|после\s+(?:полуночи|часу\s+ночи|2\s+ночи|3\s+ночи)|л[её]г\w*\s+в\s+[12345]",
-    re.IGNORECASE,
-)
+# Словарь канонических основ для нечёткого сопоставления опечаток (чистый Python, без зависимостей)
+_FUZZY_FOOD_STEMS: list[tuple[str, str]] = [
+    # protein
+    ("чечевич", "protein"),
+    ("чечевиц", "protein"),
+    ("куриц", "protein"),
+    ("курин", "protein"),
+    ("индейк", "protein"),
+    ("говядин", "protein"),
+    ("баранин", "protein"),
+    ("бешбармак", "protein"),
+    ("лосос", "protein"),
+    ("форел", "protein"),
+    ("скумбри", "protein"),
+    ("креветк", "protein"),
+    ("котлет", "protein"),
+    ("тефтел", "protein"),
+    ("яичниц", "protein"),
+    ("омлет", "protein"),
+    ("шакшук", "protein"),
+    ("творог", "protein"),
+    ("творож", "protein"),
+    ("сырник", "protein"),
+    ("йогурт", "protein"),
+    ("кефир", "protein"),
+    ("фасол", "protein"),
+    ("горохов", "protein"),
+    ("пельмен", "protein"),
+    ("лагман", "protein"),
+    ("шашлык", "protein"),
+    ("голубц", "protein"),
+    # veggies
+    ("салат", "veggies"),
+    ("овощн", "veggies"),
+    ("огурц", "veggies"),
+    ("помидор", "veggies"),
+    ("томат", "veggies"),
+    ("капуст", "veggies"),
+    ("брокколи", "veggies"),
+    ("морков", "veggies"),
+    ("шпинат", "veggies"),
+    ("кабачк", "veggies"),
+    ("баклажан", "veggies"),
+    ("винегрет", "veggies"),
+    ("авокадо", "veggies"),
+    ("яблок", "veggies"),
+    ("апельсин", "veggies"),
+    ("мандарин", "veggies"),
+    ("клубник", "veggies"),
+    # sweet
+    ("шоколад", "sweet"),
+    ("конфет", "sweet"),
+    ("пирожн", "sweet"),
+    ("печень", "sweet"),
+    ("круассан", "sweet"),
+    ("морожен", "sweet"),
+    ("десерт", "sweet"),
+    ("мармелад", "sweet"),
+    ("сгущенк", "sweet"),
+    ("варень", "sweet"),
+    ("газировк", "sweet"),
+    ("лимонад", "sweet"),
+    ("энергетик", "sweet"),
+    ("чизкейк", "sweet"),
+    # fatty_fastfood
+    ("фастфуд", "fatty_fastfood"),
+    ("бургер", "fatty_fastfood"),
+    ("гамбургер", "fatty_fastfood"),
+    ("чизбургер", "fatty_fastfood"),
+    ("наггетс", "fatty_fastfood"),
+    ("шаурм", "fatty_fastfood"),
+    ("шаверм", "fatty_fastfood"),
+    ("чебурек", "fatty_fastfood"),
+    ("баурсак", "fatty_fastfood"),
+    ("колбас", "fatty_fastfood"),
+    ("сосиск", "fatty_fastfood"),
+    ("майонез", "fatty_fastfood"),
+    ("доширак", "fatty_fastfood"),
+    # plain
+    ("гречк", "plain"),
+    ("гречнев", "plain"),
+    ("овсянк", "plain"),
+    ("овсян", "plain"),
+    ("перловк", "plain"),
+    ("булгур", "plain"),
+    ("макарон", "plain"),
+    ("спагетти", "plain"),
+    ("вермишел", "plain"),
+    ("рассольник", "plain"),
+    ("солянк", "plain"),
+    ("окрошк", "plain"),
+    ("бутерброд", "plain"),
+    ("сэндвич", "plain"),
+    ("вареник", "plain"),
+    ("картошк", "plain"),
+    ("картофел", "plain"),
+    ("банан", "plain"),
+    ("гранол", "plain"),
+    ("запеканк", "plain"),
+    ("хачапури", "plain"),
+    ("капучино", "plain"),
+    ("американо", "plain"),
+    ("компот", "plain"),
+]
 
 # Словари интенсивности движения
 _HIGH_INTENSITY_RE = re.compile(
@@ -166,6 +302,123 @@ _STRESS_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+def _levenshtein(a: str, b: str, max_dist: int = 2) -> int:
+    """Быстрый ограниченный расчёт расстояния Левенштейна (без сторонних пакетов)."""
+    if a == b:
+        return 0
+    la, lb = len(a), len(b)
+    if abs(la - lb) > max_dist:
+        return max_dist + 1
+    prev = list(range(lb + 1))
+    for i, ca in enumerate(a, 1):
+        curr = [i] + [0] * lb
+        row_min = i
+        for j, cb in enumerate(b, 1):
+            cost = 0 if ca == cb else 1
+            v = min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+            curr[j] = v
+            if v < row_min:
+                row_min = v
+        if row_min > max_dist:
+            return max_dist + 1
+        prev = curr
+    return prev[lb]
+
+
+def _phonetic_norm_ru(word: str) -> str:
+    """Мягкая фонетическая нормализация русских безударных гласных для ловли опечаток."""
+    w = word.lower().replace("ё", "е")
+    w = w.replace("а", "о").replace("и", "е").replace("я", "е")
+    return w
+
+
+def _fuzzy_match_clause(clause: str) -> tuple[list[str], bool]:
+    """Ищет реальные блюда с опечатками (например, «чичевичный суп», «авсянка», «тварог»)."""
+    tokens = re.findall(r"[а-яёa-z]+", clause.lower().replace("ё", "е"))
+    found_flags: list[str] = []
+    matched_any = False
+
+    for tok in tokens:
+        if len(tok) < 5:
+            continue
+        tok_phon = _phonetic_norm_ru(tok)
+        for stem, kind in _FUZZY_FOOD_STEMS:
+            sl = len(stem)
+            if len(tok) < sl - 1:
+                continue
+            # Берём префикс токена по длине основы (или полное слово)
+            candidate = tok[:sl] if len(tok) >= sl else tok
+            dist = _levenshtein(candidate, stem, max_dist=2)
+
+            is_hit = False
+            if dist == 0:
+                is_hit = True
+            elif dist == 1:
+                # Для коротких основ (5 букв) требуем совпадение после фонетической нормализации или первой буквы
+                if sl >= 6 or candidate[0] == stem[0] or _phonetic_norm_ru(candidate) == _phonetic_norm_ru(stem):
+                    is_hit = True
+            elif dist == 2 and sl >= 7:
+                # Дистанцию 2 допускаем только для длинных основ, если фонетическая форма почти совпадает
+                if _levenshtein(tok_phon[:sl], _phonetic_norm_ru(stem), max_dist=1) <= 1:
+                    is_hit = True
+
+            if is_hit:
+                matched_any = True
+                if kind in ALLOWED_NUTRITION_FLAGS and kind not in found_flags:
+                    found_flags.append(kind)
+                break
+
+    return found_flags, matched_any
+
+
+def _is_obvious_gibberish(clause: str) -> bool:
+    """Определяет заведомо бессмысленный текст, который нельзя отправлять в LLM на угадывание."""
+    cleaned = (clause or "").strip()
+    if not cleaned or len(cleaned) < 2:
+        return True
+    if _ONLY_NON_ALPHA_RE.match(cleaned):
+        return True
+    if _VAGUE_NUTRITION_EXACT_RE.match(cleaned):
+        return True
+    if _KEYBOARD_MASH_RE.search(cleaned):
+        return True
+    if _TRIPLE_CHAR_RE.search(cleaned):
+        return True
+    tokens = re.findall(r"[а-яёәғқңөұүһіa-z]+", cleaned.lower())
+    if not tokens:
+        return True
+    # Если все слова содержат невозможные скопления согласных или слишком короткие бессвязные обрывки
+    bad_tokens = 0
+    for tok in tokens:
+        if _CYR_CONSONANTS_CLUSTER_RE.search(tok) or _LAT_CONSONANTS_CLUSTER_RE.search(tok):
+            bad_tokens += 1
+        elif len(tok) >= 4 and not re.search(r"[аеёиоуыэюяәөұүіaeiouy]", tok):
+            bad_tokens += 1
+    if bad_tokens == len(tokens):
+        return True
+    return False
+
+
+def normalize_sleep_tags(raw_tags: list[str] | None) -> tuple[list[str], list[str]]:
+    """Нормализует коды 5 быстрых кнопок сна и возвращает (tags, disruption_flags).
+
+    Выбор 'ok' взаимоисключающий с 4 нарушениями; при наличии нарушений 'ok' не возвращается.
+    """
+    if not raw_tags:
+        return [], []
+    mapped: list[str] = []
+    for item in raw_tags:
+        code = LEGACY_SLEEP_FLAG_MAP.get(str(item or "").strip().lower())
+        if code and code not in mapped:
+            mapped.append(code)
+    disruptions = [c for c in mapped if c in SLEEP_DISRUPTION_CODES]
+    if disruptions:
+        return disruptions, disruptions
+    if "ok" in mapped:
+        return ["ok"], []
+    return [], []
+
+
 def load_nlp_flags_dict(raw_json: str | None) -> dict[str, Any]:
     """Безопасно читает словарь nlp_flags_json из записи DailyCheckin."""
     if not raw_json:
@@ -215,7 +468,7 @@ async def _call_gemini_nlp_json(system_instruction: str, user_text: str) -> dict
         "contents": [{"role": "user", "parts": [{"text": user_text[:500]}]}],
         "generationConfig": {
             "temperature": 0.0,
-            "maxOutputTokens": 180,
+            "maxOutputTokens": 240,
             "responseMimeType": "application/json",
         },
     }
@@ -241,151 +494,177 @@ async def _call_gemini_nlp_json(system_instruction: str, user_text: str) -> dict
     return None
 
 
-def fallback_nutrition_nlp(text: str) -> dict[str, Any]:
-    """Детерминированный разбор свободного текста питания без выдумывания состава.
-    Неопознанные названия блюд (вроде «сэт что там») спокойно игнорируются без флагов и без диалога уточнения.
-    """
+def _split_nutrition_clauses(text: str) -> list[str]:
     cleaned = (text or "").strip()
     if not cleaned:
-        return {"flags": [], "ignored_unrecognized": False, "needs_clarification": False}
+        return []
+    raw_parts = [c.strip() for c in re.split(r"[,;\n·]+", cleaned) if c.strip()]
+    return raw_parts or [cleaned]
 
-    clauses = [c.strip() for c in re.split(r"[,;\n·]+", cleaned) if c.strip()]
+
+def _classify_clause_deterministic(clause: str) -> tuple[list[str], bool]:
+    """Возвращает (flags, recognized) для одного фрагмента текста питания."""
+    if _is_obvious_gibberish(clause):
+        return [], False
+
+    clause_flags: list[str] = []
+    if _PROTEIN_RE.search(clause):
+        clause_flags.append("protein")
+    if _VEGGIES_RE.search(clause):
+        clause_flags.append("veggies")
+    if _SWEET_RE.search(clause):
+        clause_flags.append("sweet")
+    if _FATTY_FASTFOOD_RE.search(clause):
+        clause_flags.append("fatty_fastfood")
+    if _LATE_MEAL_RE.search(clause):
+        clause_flags.append("late_meal")
+
+    known_plain = bool(_KNOWN_PLAIN_FOOD_RE.search(clause))
+
+    # Нечёткий поиск опечаток (например, «чичевичный суп», «тварог», «авсянка»)
+    fuzzy_flags, fuzzy_matched = _fuzzy_match_clause(clause)
+    for fl in fuzzy_flags:
+        if fl not in clause_flags:
+            clause_flags.append(fl)
+
+    recognized = bool(clause_flags or known_plain or fuzzy_matched)
+    return clause_flags, recognized
+
+
+def fallback_nutrition_nlp(text: str) -> dict[str, Any]:
+    """Детерминированный разбор свободного текста питания:
+    - понимает опечатки в реальных блюдах;
+    - непонятные слова/выражения помещает в unrecognized_items и НЕ ставит для них флаги.
+    """
+    clauses = _split_nutrition_clauses(text)
     if not clauses:
-        clauses = [cleaned]
+        return {
+            "flags": [],
+            "unrecognized_items": [],
+            "ignored_unrecognized": False,
+            "needs_clarification": False,
+        }
 
     flags: list[str] = []
-    unrecognized_count = 0
+    unrecognized_items: list[str] = []
 
     for clause in clauses:
-        if _VAGUE_NUTRITION_EXACT_RE.match(clause):
-            unrecognized_count += 1
+        c_flags, recognized = _classify_clause_deterministic(clause)
+        if not recognized:
+            if clause not in unrecognized_items:
+                unrecognized_items.append(clause[:120])
             continue
-
-        clause_flags: list[str] = []
-        if _PROTEIN_RE.search(clause):
-            clause_flags.append("protein")
-        if _VEGGIES_RE.search(clause):
-            clause_flags.append("veggies")
-        if _SWEET_RE.search(clause):
-            clause_flags.append("sweet")
-        if _FATTY_FASTFOOD_RE.search(clause):
-            clause_flags.append("fatty_fastfood")
-        if _LATE_MEAL_RE.search(clause):
-            clause_flags.append("late_meal")
-
-        known_plain = bool(_KNOWN_PLAIN_FOOD_RE.search(clause))
-        if not clause_flags and not known_plain:
-            # Неопознанное блюдо — просто игнорируем, не выдумывая флаги
-            unrecognized_count += 1
-            continue
-
-        for fl in clause_flags:
+        for fl in c_flags:
             if fl not in flags:
                 flags.append(fl)
 
     return {
         "flags": flags,
-        "ignored_unrecognized": unrecognized_count > 0,
+        "unrecognized_items": unrecognized_items,
+        "ignored_unrecognized": len(unrecognized_items) > 0,
         "needs_clarification": False,
     }
 
 
 async def analyze_nutrition_text(text: str) -> dict[str, Any]:
-    """Возвращает строго {"flags": [...], "ignored_unrecognized": bool, "needs_clarification": False}."""
-    cleaned = (text or "").strip()
-    if not cleaned:
-        return {"flags": [], "ignored_unrecognized": False, "needs_clarification": False}
-
-    fb_res = fallback_nutrition_nlp(cleaned)
-    if _VAGUE_NUTRITION_EXACT_RE.match(cleaned):
-        return {"flags": [], "ignored_unrecognized": True, "needs_clarification": False}
-
-    sys_prompt = (
-        "Извлеки фактические флаги питания из текста пользователя. НИКОГДА не додумывай состав.\n"
-        "Допустимые флаги в массиве flags (только из этого списка):\n"
-        '- "protein": мясо, птица, рыба, яйца, творог, сыр, бобовые, плов/манты/бешбармак с мясом;\n'
-        '- "veggies": овощи, салаты, зелень, фрукты, ягоды;\n'
-        '- "sweet": сладости, выпечка, шоколад, десерты, сладкая газировка;\n'
-        '- "fatty_fastfood": фастфуд, бургеры, шаурма, донер, самса, фри, пицца, чипсы, жареное во фритюре;\n'
-        '- "late_meal": явно указана еда поздно вечером, ночью или перед сном.\n'
-        "ЖЁСТКОЕ ПРАВИЛО ПО НЕОПОЗНАННЫМ БЛЮДАМ:\n"
-        "- Если в тексте есть непонятное, выдуманное или брендовое название без ясного состава "
-        "(например, «сэт что там», «комбо дня», «обычная еда», «фирменный сет»), СТРОГО ЗАПРЕЩЕНО "
-        "выдумывать для него флаги или состав — просто игнорируй его и поставь ignored_unrecognized: true.\n"
-        "- НЕ называй реальные понятные блюда (овсянка, плов, куриный суп, салат, творог, гречка и т.п.) неопознанными.\n"
-        "- Если рядом с неизвестным названием есть реальное блюдо, верни флаги ТОЛЬКО для реального блюда.\n"
-        'Формат ответа — строго JSON: {"flags": [], "ignored_unrecognized": false}'
-    )
-
-    llm_res = await _call_gemini_nlp_json(sys_prompt, cleaned)
-    if isinstance(llm_res, dict):
-        raw_flags = llm_res.get("flags")
-        valid_flags: list[str] = []
-        if isinstance(raw_flags, list):
-            for item in raw_flags:
-                s = str(item).strip()
-                if s in ALLOWED_NUTRITION_FLAGS and s not in valid_flags:
-                    valid_flags.append(s)
-        ignored = bool(llm_res.get("ignored_unrecognized")) or (
-            len(valid_flags) == 0 and fb_res["ignored_unrecognized"]
-        )
-        # Если детерминированный разбор не нашёл ни одного известного продукта, запрещаем LLM фантазировать флаги
-        if not fb_res["flags"] and fb_res["ignored_unrecognized"] and not _KNOWN_PLAIN_FOOD_RE.search(cleaned):
-            if ignored:
-                valid_flags = []
+    """Умный разбор питания:
+    - возвращает {"flags": [...], "unrecognized_items": [...], "ignored_unrecognized": bool, "needs_clarification": False};
+    - опечатки в реальных блюдах распознаются;
+    - бессмысленный текст и непонятные выражения попадают в unrecognized_items и НИКОГДА не получают флаги.
+    """
+    clauses = _split_nutrition_clauses(text)
+    if not clauses:
         return {
-            "flags": valid_flags,
-            "ignored_unrecognized": ignored,
+            "flags": [],
+            "unrecognized_items": [],
+            "ignored_unrecognized": False,
             "needs_clarification": False,
         }
 
-    return fb_res
-
-
-def fallback_sleep_nlp(text: str) -> dict[str, Any]:
-    cleaned = (text or "").strip()
-    if not cleaned:
-        return {"flags": []}
-
     flags: list[str] = []
-    if _INSOMNIA_RE.search(cleaned):
-        flags.append("insomnia")
-    if _NIGHT_WAKINGS_RE.search(cleaned):
-        flags.append("night_wakings")
-    if _LATE_BEDTIME_RE.search(cleaned):
-        flags.append("late_bedtime")
-    return {"flags": flags}
+    hard_unrecognized: list[str] = []
+    ambiguous_clauses: list[str] = []
 
+    for clause in clauses:
+        c_flags, recognized = _classify_clause_deterministic(clause)
+        if recognized:
+            for fl in c_flags:
+                if fl not in flags:
+                    flags.append(fl)
+        elif _is_obvious_gibberish(clause):
+            if clause not in hard_unrecognized:
+                hard_unrecognized.append(clause[:120])
+        else:
+            ambiguous_clauses.append(clause[:120])
 
-async def analyze_sleep_text(text: str) -> dict[str, Any]:
-    """Возвращает строго {"flags": ["insomnia"|"night_wakings"|"late_bedtime"]}."""
-    cleaned = (text or "").strip()
-    if not cleaned:
-        return {"flags": []}
+    # Если все фрагменты уже точно разобраны локально (реальные блюда или явный мусор) — не тратим запрос к LLM
+    if not ambiguous_clauses:
+        return {
+            "flags": flags,
+            "unrecognized_items": hard_unrecognized,
+            "ignored_unrecognized": len(hard_unrecognized) > 0,
+            "needs_clarification": False,
+        }
 
+    # Для оставшихся неоднозначных названий (например, редкое реальное блюдо или опечатка вне словаря)
+    # спрашиваем Gemini со строгим запретом угадывать флаги по неизвестным словам.
     sys_prompt = (
-        "Извлеки флаги особенностей сна из заметки пользователя. Не додумывай.\n"
-        "Допустимые значения в массиве flags:\n"
-        '- "insomnia": долго не мог уснуть, бессонница, ворочался;\n'
-        '- "night_wakings": просыпался ночью, прерывистый сон, кошмары;\n'
-        '- "late_bedtime": лёг или уснул глубокой ночью / под утро.\n'
-        "Если написано, что спал спокойно и без проблем — верни пустой список.\n"
-        'Формат ответа — строго JSON: {"flags": []}'
+        "Ты разбираешь список записей о еде пользователя.\n"
+        "Твоя задача — отличить РЕАЛЬНЫЕ блюда (включая очевидные опечатки вроде «чичевичный суп» = чечевичный суп, «салатик» = салат) "
+        "от НЕПОНЯТНЫХ слов, бессмысленного текста, не-еды или выдуманных названий без состава.\n"
+        "Допустимые флаги в массиве flags (только из этого списка):\n"
+        '- "protein": мясо, птица, рыба, морепродукты, яйца, творог, сыр, бобовые, чечевица, нут;\n'
+        '- "veggies": овощи, салаты, зелень, фрукты, ягоды;\n'
+        '- "sweet": сладости, выпечка, шоколад, десерты, сладкие напитки;\n'
+        '- "fatty_fastfood": фастфуд, бургеры, шаурма, донер, самса, фри, пицца, чипсы, жареное во фритюре;\n'
+        '- "late_meal": явно указана еда поздно вечером, ночью или перед сном.\n'
+        "ЖЁСТКИЕ ПРАВИЛА:\n"
+        "1. Если элемент НЕ является однозначно понятной едой (бессмысленный набор букв, случайные слова, не-еда, неясный сет/комбо) — "
+        "ОБЯЗАТЕЛЬНО помести исходную строку в unrecognized_items и НЕ добавляй для неё НИ ОДНОГО флага.\n"
+        "2. ЗАПРЕЩЕНО угадывать sweet, fatty_fastfood, late_meal, protein или veggies по незнакомым словам.\n"
+        "3. В recognized_items перечисли только те реальные блюда, которые удалось однозначно опознать (если их нет — верни пустой массив и flags: []).\n"
+        'Формат ответа — строго JSON: {"recognized_items": [], "flags": [], "unrecognized_items": []}'
     )
-    llm_res = await _call_gemini_nlp_json(sys_prompt, cleaned)
-    if isinstance(llm_res, dict) and isinstance(llm_res.get("flags"), list):
-        valid_flags: list[str] = []
-        for item in llm_res["flags"]:
-            s = str(item).strip()
-            if s in ALLOWED_SLEEP_FLAGS and s not in valid_flags:
-                valid_flags.append(s)
-        # Дополняем явными паттернами на случай пропуска очевидного ключевого слова
-        for fb_flag in fallback_sleep_nlp(cleaned)["flags"]:
-            if fb_flag not in valid_flags:
-                valid_flags.append(fb_flag)
-        return {"flags": valid_flags}
 
-    return fallback_sleep_nlp(cleaned)
+    llm_res = await _call_gemini_nlp_json(sys_prompt, json.dumps(ambiguous_clauses, ensure_ascii=False))
+    unrecognized_out = list(hard_unrecognized)
+
+    if isinstance(llm_res, dict):
+        raw_rec = llm_res.get("recognized_items")
+        recognized_items = [str(x).strip() for x in raw_rec if str(x).strip()] if isinstance(raw_rec, list) else []
+
+        raw_unrec = llm_res.get("unrecognized_items")
+        llm_unrec = [str(x).strip()[:120] for x in raw_unrec if str(x).strip()] if isinstance(raw_unrec, list) else []
+
+        for item in llm_unrec:
+            if item not in unrecognized_out:
+                unrecognized_out.append(item)
+
+        # Анти-галлюцинация: флаги от LLM принимаем ТОЛЬКО если LLM явно подтвердила реальное распознанное блюдо
+        if recognized_items:
+            raw_flags = llm_res.get("flags")
+            if isinstance(raw_flags, list):
+                for fl in raw_flags:
+                    s = str(fl).strip()
+                    if s in ALLOWED_NUTRITION_FLAGS and s not in flags:
+                        flags.append(s)
+        else:
+            # LLM не опознала ни одного реального блюда — все ambiguous_clauses считаются неопознанными
+            for cl in ambiguous_clauses:
+                if cl not in unrecognized_out:
+                    unrecognized_out.append(cl)
+    else:
+        # Фолбэк без сети/ключа: неизвестные слова честно идут в unrecognized_items без флагов
+        for cl in ambiguous_clauses:
+            if cl not in unrecognized_out:
+                unrecognized_out.append(cl)
+
+    return {
+        "flags": flags,
+        "unrecognized_items": unrecognized_out,
+        "ignored_unrecognized": len(unrecognized_out) > 0,
+        "needs_clarification": False,
+    }
 
 
 def fallback_activity_nlp(text: str, activity_level: str = "") -> dict[str, Any]:

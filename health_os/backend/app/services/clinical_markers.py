@@ -270,6 +270,25 @@ def get_retest_weeks(code: str) -> int:
     return int(MARKERS.get(code, {}).get("retest_weeks", 4))
 
 
+def get_retest_why(code: str) -> str:
+    """Почему именно такой срок контрольной пересдачи (физиология обновления показателя)."""
+    meta = MARKERS.get(code) or {}
+    val = str(meta.get("retest_why_ru") or "").strip()
+    if val:
+        return val
+    weeks = get_retest_weeks(code)
+    return f"Физиологическое обновление этого показателя обычно занимает около {weeks} недель — раньше динамика часто не видна."
+
+
+def get_retest_purpose(code: str) -> str:
+    """Зачем пересдавать показатель (спокойно и с уважением к выбору пользователя)."""
+    meta = MARKERS.get(code) or {}
+    val = str(meta.get("retest_purpose_ru") or "").strip()
+    if val:
+        return val
+    return "Увидеть, дали ли эффект изменения, и не пропустить усиление отклонения."
+
+
 def compute_scale_position(code: str, g: str, v: float) -> dict[str, float]:
     """Вычисляет геометрию визуальной CSS-шкалы нормы (проценты 0..100 без сторонних библиотек)."""
     gk = normalize_gender(g)
