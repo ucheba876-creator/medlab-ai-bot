@@ -7,9 +7,14 @@ import MascotRabbit from "./MascotRabbit.jsx";
 
 const DEFAULT_QUICK_STARTERS = [
   {
-    label: "Питание и ферритин",
+    label: "БАДы по анализам",
     prompt:
-      "Как поддержать уровень ферритина и энергии простыми повседневными продуктами?",
+      "Какие базовые формы витамина D, магния или омега-3 обычно рассматривают по анализам и как они лучше усваиваются?",
+  },
+  {
+    label: "Алкоголь и сон",
+    prompt:
+      "Как бокал вина или пиво вечером влияют на сон и мои текущие показатели, и чем реально заменить этот ритуал?",
   },
   {
     label: "Мало спал и устал",
@@ -19,12 +24,7 @@ const DEFAULT_QUICK_STARTERS = [
   {
     label: "Простой ужин дома",
     prompt:
-      "Предложи 3 простых бюджетных ужина из обычных продуктов на 10–15 минут",
-  },
-  {
-    label: "Вопрос про БАДы",
-    prompt:
-      "Можно ли самостоятельно начать принимать витамин D или магний как БАД?",
+      "Напиши 2 простых бюджетных рецепта ужина из обычных продуктов на 10–15 минут",
   },
 ];
 
@@ -43,7 +43,6 @@ export default function CoachTab({
   const [showContextList, setShowContextList] = useState(false);
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState("");
-  const [openOptionByMsg, setOpenOptionByMsg] = useState({});
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const consumedPromptTsRef = useRef(null);
@@ -100,14 +99,6 @@ export default function CoachTab({
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, sending]);
 
-  function toggleOption(msgId, optId) {
-    hapticImpact("light");
-    setOpenOptionByMsg((prev) => ({
-      ...prev,
-      [msgId]: prev[msgId] === optId ? null : optId,
-    }));
-  }
-
   async function handleSend(text) {
     if (sending) return;
     const trimmed = (text || "").trim();
@@ -139,143 +130,24 @@ export default function CoachTab({
     try {
       await api.clearCoachHistory();
       setMessages([]);
-      setOpenOptionByMsg({});
     } catch (err) {
       setError(err.message);
     }
   }
 
-  function renderOptionCard(msgId, opt, idx) {
+  function renderPointCard(opt, idx) {
     const optKey = opt.id || `opt-${idx + 1}`;
-    const isOpen = openOptionByMsg[msgId] === optKey;
-    const hasRecipe =
-      opt.quick_recipe &&
-      Array.isArray(opt.quick_recipe.ingredients) &&
-      opt.quick_recipe.ingredients.length > 0;
-    const hasSteps = Array.isArray(opt.steps) && opt.steps.length > 0;
-    const expandable = hasRecipe || hasSteps;
-
-    const actionLabel = hasRecipe
-      ? isOpen
-        ? "Скрыть"
-        : "Рецепт"
-      : isOpen
-      ? "Скрыть"
-      : "Шаги";
-
     return (
       <div
         key={optKey}
-        className={`rounded-xl border transition-colors ${
-          isOpen
-            ? "bg-app-card border-brand"
-            : "bg-app-subtle border-app-line hover:border-brand/55"
-        }`}
+        className="rounded-xl border border-app-line bg-app-subtle px-3.5 py-2.5 space-y-1"
       >
-        <button
-          type="button"
-          aria-expanded={expandable ? isOpen : undefined}
-          onClick={() => expandable && toggleOption(msgId, optKey)}
-          className="tactile-btn w-full text-left px-3.5 py-2.5 flex items-start justify-between gap-2.5"
-        >
-          <div className="min-w-0 space-y-0.5">
-            <div className="text-xs font-semibold text-ink leading-snug whitespace-normal break-words">
-              {opt.title}
-            </div>
-            {opt.description && (
-              <div className="text-[11px] text-ink-secondary leading-snug whitespace-normal break-words">
-                {opt.description}
-              </div>
-            )}
-          </div>
-
-          {expandable && (
-            <span
-              className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
-                isOpen
-                  ? "bg-brand-soft border-brand-border text-brand"
-                  : "bg-app-card border-app-line text-brand"
-              }`}
-            >
-              <span>{actionLabel}</span>
-              <ChevronDownIcon
-                size={13}
-                className={`transition-transform duration-200 ${
-                  isOpen ? "rotate-180" : ""
-                }`}
-              />
-            </span>
-          )}
-        </button>
-
-        {expandable && (
-          <div
-            className={`grid transition-all duration-200 ease-out ${
-              isOpen
-                ? "grid-rows-[1fr] opacity-100"
-                : "grid-rows-[0fr] opacity-0"
-            }`}
-          >
-            <div className="overflow-hidden">
-              <div className="px-3.5 pb-3 pt-2 border-t border-app-line space-y-2.5 text-xs">
-                {hasRecipe ? (
-                  <>
-                    <div className="space-y-1">
-                      <div className="font-semibold text-brand">Продукты:</div>
-                      <ul className="space-y-0.5 text-ink-secondary">
-                        {opt.quick_recipe.ingredients.map((ing, i) => (
-                          <li key={i} className="flex items-start gap-1.5">
-                            <span className="text-brand">•</span>
-                            <span className="whitespace-normal break-words">
-                              {ing}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {Array.isArray(opt.quick_recipe.steps) &&
-                      opt.quick_recipe.steps.length > 0 && (
-                        <div className="space-y-1">
-                          <div className="font-semibold text-ink">
-                            Приготовление:
-                          </div>
-                          <ol className="space-y-1 text-ink-secondary">
-                            {opt.quick_recipe.steps.map((step, i) => (
-                              <li key={i} className="flex items-start gap-1.5">
-                                <span className="text-ink-muted font-semibold shrink-0 tabular-nums">
-                                  {i + 1}.
-                                </span>
-                                <span className="whitespace-normal break-words">
-                                  {step}
-                                </span>
-                              </li>
-                            ))}
-                          </ol>
-                        </div>
-                      )}
-                  </>
-                ) : (
-                  <div className="space-y-1">
-                    <div className="font-semibold text-brand">
-                      Порядок действий:
-                    </div>
-                    <ol className="space-y-1 text-ink-secondary">
-                      {opt.steps.map((step, i) => (
-                        <li key={i} className="flex items-start gap-1.5">
-                          <span className="text-ink-muted font-semibold shrink-0 tabular-nums">
-                            {i + 1}.
-                          </span>
-                          <span className="whitespace-normal break-words">
-                            {step}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-              </div>
-            </div>
+        <div className="text-xs font-semibold text-ink leading-snug whitespace-normal break-words">
+          {opt.title}
+        </div>
+        {opt.description && (
+          <div className="text-[11px] text-ink-secondary leading-relaxed whitespace-pre-line break-words">
+            {opt.description}
           </div>
         )}
       </div>
@@ -299,9 +171,7 @@ export default function CoachTab({
           id: `opt-${i + 1}`,
           title: cleanUiText(x.title || "", { preserveNewlines: false }),
           description: cleanUiText(x.description || x.detail || ""),
-          category: x.category || "nutrition",
-          quick_recipe: x.quick_recipe || null,
-          steps: x.steps || [],
+          category: x.category || "wellbeing",
         }))
       : [];
 
@@ -318,11 +188,11 @@ export default function CoachTab({
           </div>
 
           <div className="space-y-1">
-            <p className="text-xs font-semibold text-ink whitespace-normal break-words">
+            <p className="text-xs font-semibold text-ink whitespace-pre-line break-words">
               {s.understood}
             </p>
             {s.why_context && (
-              <p className="text-xs text-ink-secondary leading-relaxed whitespace-normal break-words">
+              <p className="text-xs text-ink-secondary leading-relaxed whitespace-pre-line break-words">
                 {s.why_context}
               </p>
             )}
@@ -382,12 +252,12 @@ export default function CoachTab({
           </span>
         </div>
 
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-ink leading-snug whitespace-normal break-words">
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-ink leading-relaxed whitespace-pre-line break-words">
             {s.understood}
           </p>
           {s.why_context && (
-            <p className="text-xs text-ink-secondary leading-relaxed whitespace-normal break-words">
+            <p className="text-xs text-ink-secondary leading-relaxed whitespace-pre-line break-words">
               {s.why_context}
             </p>
           )}
@@ -409,12 +279,12 @@ export default function CoachTab({
 
         {options.length > 0 && (
           <div className="space-y-2">
-            {options.map((opt, idx) => renderOptionCard(msg.id, opt, idx))}
+            {options.map((opt, idx) => renderPointCard(opt, idx))}
           </div>
         )}
 
         {s.follow_up && (
-          <p className="text-xs text-ink-secondary leading-snug whitespace-normal break-words">
+          <p className="text-[11px] text-ink-muted leading-relaxed whitespace-normal break-words pt-1 border-t border-app-line">
             {s.follow_up}
           </p>
         )}
@@ -433,7 +303,7 @@ export default function CoachTab({
                 ИИ-Ассистент MedLab
               </h2>
               <p className="text-xs text-ink-muted leading-snug">
-                Сон, питание, режим дня, простые рецепты и расшифровка терминов из анализов
+                Сон, питание, привычки, безопасные формы БАДов и расшифровка анализов
               </p>
             </div>
             <MascotRabbit variant="full" mood="calm" size={44} />
@@ -531,7 +401,7 @@ export default function CoachTab({
                     Задайте вопрос своими словами
                   </div>
                   <p className="text-xs text-ink-secondary leading-relaxed">
-                    Можно спросить про расшифровку анализов, восстановление после короткого сна, простые бюджетные рецепты или БАДы.
+                    Можно спросить про безопасные формы БАДов по анализам, влияние привычек на сон, восстановление или попросить простой рецепт ужина.
                   </p>
                 </div>
               </div>
@@ -577,7 +447,7 @@ export default function CoachTab({
               value={inputText}
               disabled={sending}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Сон, питание, анализы, рецепты или вопрос про БАДы…"
+              placeholder="Сон, питание, БАДы, привычки, анализы или рецепт…"
               className="flex-1 min-w-0 rounded-xl bg-app-card md:bg-app-subtle border border-app-line focus:border-brand focus:outline-none px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-muted"
             />
             <button

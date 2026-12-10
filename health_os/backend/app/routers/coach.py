@@ -40,24 +40,26 @@ def _normalize_stored_payload(payload: dict | None) -> dict | None:
         if isinstance(cleaned.get(field), str):
             cleaned[field] = _LEGACY_MODEL_RE.sub("MedLab", cleaned[field])
 
-    # Совместимость со старыми записями истории, где были только suggestions
-    if "options" not in cleaned or not isinstance(cleaned.get("options"), list):
-        legacy_sugg = cleaned.get("suggestions")
-        if isinstance(legacy_sugg, list):
-            cleaned["options"] = [
-                {
-                    "id": f"opt-{idx + 1}",
-                    "title": s.get("title", ""),
-                    "description": s.get("description") or s.get("detail") or "",
-                    "category": s.get("category", "nutrition"),
-                    "quick_recipe": s.get("quick_recipe"),
-                    "steps": s.get("steps") or [],
-                }
-                for idx, s in enumerate(legacy_sugg)
-                if isinstance(s, dict) and s.get("title")
-            ]
-        else:
-            cleaned["options"] = []
+    # Совместимость со старыми записями истории и полное вырезание сломанного шаблона quick_recipe
+    raw_opts = cleaned.get("options")
+    if not isinstance(raw_opts, list):
+        raw_opts = cleaned.get("suggestions") if isinstance(cleaned.get("suggestions"), list) else []
+
+    normalized_opts = []
+    for idx, item in enumerate(raw_opts):
+        if not isinstance(item, dict) or not item.get("title"):
+            continue
+        normalized_opts.append(
+            {
+                "id": item.get("id") or f"opt-{idx + 1}",
+                "title": _LEGACY_MODEL_RE.sub("MedLab", str(item.get("title") or "")),
+                "description": _LEGACY_MODEL_RE.sub(
+                    "MedLab", str(item.get("description") or item.get("detail") or "")
+                ),
+                "category": item.get("category", "wellbeing"),
+            }
+        )
+    cleaned["options"] = normalized_opts
 
     if not cleaned.get("is_emergency") and isinstance(cleaned.get("disclaimer"), str):
         # Убираем спам-футеры в конце сообщений (постоянная подпись вынесена под поле ввода)

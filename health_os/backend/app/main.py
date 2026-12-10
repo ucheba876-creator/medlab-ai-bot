@@ -24,7 +24,8 @@ from app.config import FRONTEND_DIST_DIR, settings
 from app.database import AsyncSessionLocal, engine, get_db, init_models
 from app.demo_seed import delete_all_user_data, ensure_demo_user
 from app.models import DailyCheckin, DoctorOrder, LabResult, User
-from app.routers import coach, dashboard, labs, ml_risks, orders, summary
+from app.routers import coach, dashboard, labs, ml_risks, notifications, orders, summary
+from app.services.notification_service import notification_scheduler_loop
 from app.services.health_logic import (
     AGE_MAX,
     AGE_MIN,
@@ -90,9 +91,15 @@ async def lifespan(_: FastAPI):
     if MODEL_ARTIFACT_PATH.exists():
         load_ml_bundle()
         log.info("Loaded NHANES ML models into memory (RSS=%.2f MB)", get_process_rss_mb())
+    notif_task = asyncio.create_task(notification_scheduler_loop())
     try:
         yield
     finally:
+        notif_task.cancel()
+        try:
+            await notif_task
+        except asyncio.CancelledError:
+            pass
         await engine.dispose()
 
 
@@ -145,6 +152,10 @@ class ProfileSummaryResponse(BaseModel):
     allergies: str = ""
     timezone: str
     is_demo: bool
+    notify_orders: bool = True
+    notify_retest: bool = True
+    notify_evening_checkin: bool = False
+    evening_checkin_time: str = "20:30"
     observation_days: int
     checkin_days_total: int
     active_orders_count: int
@@ -170,6 +181,10 @@ def _serialize_user(user: User) -> dict:
         "allergies": user.allergies or "",
         "timezone": user.timezone,
         "is_demo": user.is_demo,
+        "notify_orders": bool(getattr(user, "notify_orders", True)),
+        "notify_retest": bool(getattr(user, "notify_retest", True)),
+        "notify_evening_checkin": bool(getattr(user, "notify_evening_checkin", False)),
+        "evening_checkin_time": getattr(user, "evening_checkin_time", "20:30") or "20:30",
     }
 
 
@@ -396,6 +411,10 @@ async def get_me(user: User = Depends(get_current_user), db: AsyncSession = Depe
         allergies=user.allergies or "",
         timezone=user.timezone,
         is_demo=user.is_demo,
+        notify_orders=bool(getattr(user, "notify_orders", True)),
+        notify_retest=bool(getattr(user, "notify_retest", True)),
+        notify_evening_checkin=bool(getattr(user, "notify_evening_checkin", False)),
+        evening_checkin_time=getattr(user, "evening_checkin_time", "20:30") or "20:30",
         observation_days=int(obs_days),
         checkin_days_total=int(obs_days),
         active_orders_count=int(orders_cnt),
@@ -415,6 +434,7 @@ app.include_router(ml_risks.router)
 app.include_router(coach.router)
 app.include_router(labs.router)
 app.include_router(summary.router)
+app.include_router(notifications.router)
 
 
 # Раздача собранного React SPA (Mini App + браузерная версия) из одного Render-сервиса

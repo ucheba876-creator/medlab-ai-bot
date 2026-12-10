@@ -121,25 +121,7 @@ function normalizeCoachMessage(msg) {
       id: opt.id || `opt-${idx + 1}`,
       title: cleanUiText(opt.title || "", { preserveNewlines: false }),
       description: cleanUiText(opt.description || opt.detail || ""),
-      category: opt.category || "nutrition",
-      quick_recipe:
-        opt.quick_recipe && typeof opt.quick_recipe === "object"
-          ? {
-              ingredients: Array.isArray(opt.quick_recipe.ingredients)
-                ? opt.quick_recipe.ingredients.map((x) =>
-                    cleanUiText(x, { preserveNewlines: false })
-                  )
-                : [],
-              steps: Array.isArray(opt.quick_recipe.steps)
-                ? opt.quick_recipe.steps.map((x) =>
-                    cleanUiText(x, { preserveNewlines: false })
-                  )
-                : [],
-            }
-          : null,
-      steps: Array.isArray(opt.steps)
-        ? opt.steps.map((x) => cleanUiText(x, { preserveNewlines: false }))
-        : [],
+      category: opt.category || "wellbeing",
     }));
     copy.structured = s;
   }
@@ -246,17 +228,32 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  // Назначения врача
+  // Назначения врача и напоминания
   getOrders: () => request("/api/orders"),
   createOrder: (payload) =>
     request("/api/orders", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateOrder: (orderId, payload) =>
+    request(`/api/orders/${orderId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   markOrderDone: (orderId) =>
     request(`/api/orders/${orderId}/done`, { method: "POST" }),
   deleteOrder: (orderId) =>
     request(`/api/orders/${orderId}`, { method: "DELETE" }),
+
+  // Telegram-уведомления
+  getNotificationSettings: () => request("/api/notifications/settings"),
+  updateNotificationSettings: (payload) =>
+    request("/api/notifications/settings", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  sendTestNotification: () =>
+    request("/api/notifications/test", { method: "POST" }),
 
   // ML-модель NHANES
   getMlRisks: () => request("/api/ml/risks"),

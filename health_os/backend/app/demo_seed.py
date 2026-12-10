@@ -11,6 +11,7 @@ from app.models import (
     DoctorOrder,
     FocusSession,
     LabResult,
+    NotificationLog,
     RetestOverride,
     User,
     XPEvent,
@@ -35,6 +36,7 @@ async def delete_all_user_data(db: AsyncSession, user_id: int) -> None:
     await db.execute(delete(LabResult).where(LabResult.user_id == user_id))
     await db.execute(delete(RetestOverride).where(RetestOverride.user_id == user_id))
     await db.execute(delete(CoachMessage).where(CoachMessage.user_id == user_id))
+    await db.execute(delete(NotificationLog).where(NotificationLog.user_id == user_id))
     await db.execute(delete(User).where(User.id == user_id))
     await db.commit()
 
@@ -478,13 +480,17 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
                 user_id=DEMO_USER_ID,
                 kind="restriction",
                 title="Ограничить добавленный сахар и сладкие напитки вечером",
+                remind_time="09:00",
+                remind_telegram=False,
                 active=True,
             ),
             DoctorOrder(
                 user_id=DEMO_USER_ID,
                 kind="regular",
-                title="Разминка для грудного отдела спины (10 мин)",
+                title="Разминка грудного отдела 10 мин",
                 interval_days=2,
+                remind_time="19:30",
+                remind_telegram=True,
                 last_done_at=datetime.now(timezone.utc) - timedelta(days=2, hours=4),
                 active=True,
             ),

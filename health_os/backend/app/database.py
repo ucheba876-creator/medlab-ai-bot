@@ -35,7 +35,7 @@ AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_co
 
 
 async def _ensure_schema_columns(conn) -> None:
-    """Мягкая идемпотентная миграция колонок Спринта 3–4 на живой БД Neon PostgreSQL / SQLite."""
+    """Мягкая идемпотентная миграция колонок Спринтов 3–5 на живой БД Neon PostgreSQL / SQLite."""
     if settings.is_postgres:
         statements = [
             "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS telegram_id BIGINT",
@@ -43,6 +43,14 @@ async def _ensure_schema_columns(conn) -> None:
             "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS daily_rhythm VARCHAR(24) DEFAULT 'standard' NOT NULL",
             "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS height_cm DOUBLE PRECISION",
             "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS weight_kg DOUBLE PRECISION",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS notify_orders BOOLEAN DEFAULT TRUE NOT NULL",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS notify_retest BOOLEAN DEFAULT TRUE NOT NULL",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS notify_evening_checkin BOOLEAN DEFAULT FALSE NOT NULL",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS evening_checkin_time VARCHAR(5) DEFAULT '20:30' NOT NULL",
+            "ALTER TABLE ho_users ADD COLUMN IF NOT EXISTS last_evening_notified_date VARCHAR(10)",
+            "ALTER TABLE ho_doctor_orders ADD COLUMN IF NOT EXISTS remind_time VARCHAR(5) DEFAULT '09:00' NOT NULL",
+            "ALTER TABLE ho_doctor_orders ADD COLUMN IF NOT EXISTS remind_telegram BOOLEAN DEFAULT TRUE NOT NULL",
+            "ALTER TABLE ho_doctor_orders ADD COLUMN IF NOT EXISTS last_sent_at TIMESTAMPTZ",
             "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS sleep_quality VARCHAR(24) DEFAULT '' NOT NULL",
             "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS sleep_note TEXT DEFAULT '' NOT NULL",
             "ALTER TABLE ho_daily_checkins ADD COLUMN IF NOT EXISTS stress_state VARCHAR(24) DEFAULT '' NOT NULL",
@@ -79,6 +87,31 @@ async def _ensure_schema_columns(conn) -> None:
             await conn.execute(text("ALTER TABLE ho_users ADD COLUMN height_cm FLOAT"))
         if "weight_kg" not in user_cols:
             await conn.execute(text("ALTER TABLE ho_users ADD COLUMN weight_kg FLOAT"))
+        if "notify_orders" not in user_cols:
+            await conn.execute(text("ALTER TABLE ho_users ADD COLUMN notify_orders BOOLEAN DEFAULT 1 NOT NULL"))
+        if "notify_retest" not in user_cols:
+            await conn.execute(text("ALTER TABLE ho_users ADD COLUMN notify_retest BOOLEAN DEFAULT 1 NOT NULL"))
+        if "notify_evening_checkin" not in user_cols:
+            await conn.execute(text("ALTER TABLE ho_users ADD COLUMN notify_evening_checkin BOOLEAN DEFAULT 0 NOT NULL"))
+        if "evening_checkin_time" not in user_cols:
+            await conn.execute(
+                text("ALTER TABLE ho_users ADD COLUMN evening_checkin_time VARCHAR(5) DEFAULT '20:30' NOT NULL")
+            )
+        if "last_evening_notified_date" not in user_cols:
+            await conn.execute(text("ALTER TABLE ho_users ADD COLUMN last_evening_notified_date VARCHAR(10)"))
+
+        order_cols_res = await conn.execute(text("PRAGMA table_info(ho_doctor_orders)"))
+        order_cols = {row[1] for row in order_cols_res.fetchall()}
+        if "remind_time" not in order_cols:
+            await conn.execute(
+                text("ALTER TABLE ho_doctor_orders ADD COLUMN remind_time VARCHAR(5) DEFAULT '09:00' NOT NULL")
+            )
+        if "remind_telegram" not in order_cols:
+            await conn.execute(
+                text("ALTER TABLE ho_doctor_orders ADD COLUMN remind_telegram BOOLEAN DEFAULT 1 NOT NULL")
+            )
+        if "last_sent_at" not in order_cols:
+            await conn.execute(text("ALTER TABLE ho_doctor_orders ADD COLUMN last_sent_at DATETIME"))
 
         chk_cols_res = await conn.execute(text("PRAGMA table_info(ho_daily_checkins)"))
         chk_cols = {row[1] for row in chk_cols_res.fetchall()}

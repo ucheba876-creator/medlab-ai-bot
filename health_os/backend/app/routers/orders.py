@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -12,11 +13,45 @@ from app.services.health_logic import local_today
 
 router = APIRouter(prefix="/api/orders", tags=["doctor orders"])
 
+TIME_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def _normalize_remind_time(raw: str | None) -> str:
+    cleaned = (raw or "09:00").strip()
+    if not TIME_HHMM_RE.match(cleaned):
+        raise HTTPException(
+            status_code=422,
+            detail="Укажите время напоминания в формате ЧЧ:ММ (например, 09:00 или 20:30).",
+        )
+    return cleaned
+
 
 class CreateOrderRequest(BaseModel):
     kind: str = Field(..., pattern="^(restriction|regular)$")
     title: str = Field(..., min_length=2, max_length=255)
     interval_days: int | None = Field(default=None, ge=1, le=90)
+    remind_time: str | None = Field(default="09:00", max_length=5)
+    remind_telegram: bool = Field(default=True)
+
+
+class UpdateOrderRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=255)
+    interval_days: int | None = Field(default=None, ge=1, le=90)
+    remind_time: str | None = Field(default=None, max_length=5)
+    remind_telegram: bool | None = None
+
+
+def _interval_label(interval_days: int | None) -> str:
+    if not interval_days:
+        return ""
+    n = int(interval_days)
+    if n == 1:
+        return "Каждый день"
+    if n == 2:
+        return "Через день"
+    if n == 7:
+        return "Раз в неделю"
+    return f"Каждые {n} дн."
 
 
 def _serialize_order(order: DoctorOrder, now_utc: datetime) -> dict:
@@ -38,6 +73,10 @@ def _serialize_order(order: DoctorOrder, now_utc: datetime) -> dict:
         "kind": order.kind,
         "title": order.title,
         "interval_days": order.interval_days,
+        "interval_label": _interval_label(order.interval_days) if order.kind == "regular" else "",
+        "remind_time": (order.remind_time or "09:00") if order.kind == "regular" else None,
+        "remind_telegram": bool(order.remind_telegram) if order.kind == "regular" else False,
+        "last_sent_at": order.last_sent_at.isoformat() if order.last_sent_at else None,
         "last_done_at": order.last_done_at.isoformat() if order.last_done_at else None,
         "days_since_done": days_since_done,
         "is_due": is_due,
@@ -58,6 +97,8 @@ async def list_orders(user: User = Depends(get_current_user), db: AsyncSession =
     items = [_serialize_order(o, now_utc) for o in rows]
     return {
         "disclaimer": "Назначения вносятся самим пользователем со слов врача. Приложение не ставит диагнозов и не назначает лечение.",
+        "restriction_hint": "Учитывается ИИ-Ассистентом в рекомендациях по питанию и режиму",
+        "reminder_privacy_hint": "Личная напоминалка — список назначений не передаётся в промпт ИИ-Ассистента",
         "restrictions": [i for i in items if i["kind"] == "restriction"],
         "regular": [i for i in items if i["kind"] == "regular"],
         "items": items,
@@ -71,16 +112,50 @@ async def create_order(
     db: AsyncSession = Depends(get_db),
 ):
     if payload.kind == "regular" and not payload.interval_days:
-        raise HTTPException(status_code=400, detail="Для регулярного назначения укажите interval_days (>= 1).")
+        raise HTTPException(status_code=400, detail="Для напоминания укажите периодичность (interval_days >= 1).")
 
+    r_time = _normalize_remind_time(payload.remind_time) if payload.kind == "regular" else "09:00"
     order = DoctorOrder(
         user_id=user.id,
         kind=payload.kind,
         title=payload.title.strip(),
         interval_days=payload.interval_days if payload.kind == "regular" else None,
+        remind_time=r_time,
+        remind_telegram=bool(payload.remind_telegram) if payload.kind == "regular" else False,
+        last_sent_at=None,
         active=True,
     )
     db.add(order)
+    await db.commit()
+    await db.refresh(order)
+    return _serialize_order(order, datetime.now(timezone.utc))
+
+
+@router.patch("/{order_id}")
+async def update_order(
+    order_id: int,
+    payload: UpdateOrderRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    order = await db.get(DoctorOrder, order_id)
+    if not order or order.user_id != user.id or not order.active:
+        raise HTTPException(status_code=404, detail="Назначение не найдено.")
+
+    if payload.title is not None:
+        cleaned = payload.title.strip()
+        if len(cleaned) < 2:
+            raise HTTPException(status_code=400, detail="Название должно содержать минимум 2 символа.")
+        order.title = cleaned
+
+    if order.kind == "regular":
+        if payload.interval_days is not None:
+            order.interval_days = int(payload.interval_days)
+        if payload.remind_time is not None:
+            order.remind_time = _normalize_remind_time(payload.remind_time)
+        if payload.remind_telegram is not None:
+            order.remind_telegram = bool(payload.remind_telegram)
+
     await db.commit()
     await db.refresh(order)
     return _serialize_order(order, datetime.now(timezone.utc))
@@ -96,12 +171,11 @@ async def mark_order_done(
     if not order or order.user_id != user.id or not order.active:
         raise HTTPException(status_code=404, detail="Назначение не найдено.")
     if order.kind != "regular":
-        raise HTTPException(status_code=400, detail="Отметка выполнения доступна только для регулярных действий.")
+        raise HTTPException(status_code=400, detail="Отметка выполнения доступна только для регулярных напоминаний.")
 
     now_utc = datetime.now(timezone.utc)
     order.last_done_at = now_utc
     today_str = local_today(user.timezone).isoformat()
-    # Нейтральный журнал выполнения (для сводки соблюдения назначений в памятке врачу), без очков: xp=0
     already_logged = await db.scalar(
         select(XPEvent.id).where(
             XPEvent.user_id == user.id,

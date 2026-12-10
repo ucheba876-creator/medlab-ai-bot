@@ -38,6 +38,11 @@ class User(Base):
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Almaty")
     allergies: Mapped[str] = mapped_column(Text, default="")
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    notify_orders: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_retest: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_evening_checkin: Mapped[bool] = mapped_column(Boolean, default=False)
+    evening_checkin_time: Mapped[str] = mapped_column(String(5), default="20:30")
+    last_evening_notified_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
     last_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -103,6 +108,9 @@ class DoctorOrder(Base):
     kind: Mapped[str] = mapped_column(String(16))  # restriction | regular
     title: Mapped[str] = mapped_column(String(255))
     interval_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    remind_time: Mapped[str] = mapped_column(String(5), default="09:00")
+    remind_telegram: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -172,3 +180,19 @@ class CoachMessage(Base):
     payload_json: Mapped[str] = mapped_column(Text, default="{}")
     action_done: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NotificationLog(Base):
+    """Журнал отправленных Telegram-уведомлений для дедупликации при перезапуске Render."""
+
+    __tablename__ = "ho_notification_logs"
+    __table_args__ = (
+        UniqueConstraint("user_id", "dedupe_key", name="uq_ho_notif_user_dedupe"),
+        Index("ix_ho_notif_user_sent", "user_id", "sent_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("ho_users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(32))  # order | retest_3d | retest_0d | evening_checkin | test
+    dedupe_key: Mapped[str] = mapped_column(String(128))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
