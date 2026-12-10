@@ -13,3 +13,6 @@ __pycache__/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+
+# Скриншоты визуального аудита (для отчёта/презентации)
+audit_screens/

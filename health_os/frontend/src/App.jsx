@@ -332,6 +332,30 @@ export default function App() {
   const [editWeight, setEditWeight] = useState("");
   const [editAllergies, setEditAllergies] = useState("");
 
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((curr) => (curr === msg ? "" : curr));
+    }, 3000);
+  }, []);
+
+  const loadAllUserData = useCallback(async () => {
+    const [me, dash, orders, ml] = await Promise.all([
+      api.getMe(),
+      api.getDashboard(),
+      api.getOrders(),
+      api.getMlRisks().catch(() => null),
+    ]);
+    setProfile(me);
+    setDashboard(dash);
+    setOrdersData(orders);
+    setMlData(ml);
+    const tok = getStoredToken();
+    if (tok && me) {
+      setSavedProfiles(upsertSavedProfile(me, tok));
+    }
+  }, []);
+
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
@@ -390,30 +414,6 @@ export default function App() {
   function handleToggleTheme() {
     handleSelectTheme(theme === "dark" ? "light" : "dark");
   }
-
-  const showToast = useCallback((msg) => {
-    setToast(msg);
-    setTimeout(() => {
-      setToast((curr) => (curr === msg ? "" : curr));
-    }, 3000);
-  }, []);
-
-  const loadAllUserData = useCallback(async () => {
-    const [me, dash, orders, ml] = await Promise.all([
-      api.getMe(),
-      api.getDashboard(),
-      api.getOrders(),
-      api.getMlRisks().catch(() => null),
-    ]);
-    setProfile(me);
-    setDashboard(dash);
-    setOrdersData(orders);
-    setMlData(ml);
-    const tok = getStoredToken();
-    if (tok && me) {
-      setSavedProfiles(upsertSavedProfile(me, tok));
-    }
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -1251,7 +1251,7 @@ export default function App() {
 
           {/* ВКЛАДКА 2: ИИ-АССИСТЕНТ MEDLAB */}
           {activeTab === "coach" && (
-            <div key="tab-coach" className="animate-fade-in">
+            <div key="tab-coach">
               <CoachTab
                 initialPrompt={coachInitialPrompt}
                 onInitialPromptConsumed={() => setCoachInitialPrompt(null)}
@@ -1843,7 +1843,7 @@ export default function App() {
       />
 
       {/* Нижняя мобильная навигация (скрыта на md+) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-app-card/95 backdrop-blur-md border-t border-app-line px-3 pt-1.5 safe-bottom-nav">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-app-card border-t border-app-line px-3 pt-1.5 safe-bottom-nav">
         <div className="max-w-md mx-auto grid grid-cols-4 gap-1 h-[54px]">
           {TABS.map((tab) => {
             const active = activeTab === tab.id;

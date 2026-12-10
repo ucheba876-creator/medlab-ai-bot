@@ -221,12 +221,12 @@ function ReferenceScaleBar({ scale, norms, statusCode, range, unit, isKk }) {
 
   return (
     <div className="space-y-1 pt-1">
-      <div className="relative h-2 w-full rounded-full bg-app-subtle border border-app-line/90">
+      <div className="relative h-2 w-full rounded-full bg-app-subtle border border-app-line">
         <div
-          className={`absolute top-0 bottom-0 bg-brand/20 dark:bg-brand/25 ${
+          className={`absolute top-0 bottom-0 bg-brand-soft ${
             isUpperOnly
-              ? "rounded-l-full border-r border-brand/45"
-              : "border-x border-brand/45"
+              ? "rounded-l-full border-r border-brand-border"
+              : "border-x border-brand-border"
           }`}
           style={{
             left: `${geom.norm_left_pct}%`,

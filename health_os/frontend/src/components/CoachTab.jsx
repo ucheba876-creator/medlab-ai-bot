@@ -568,7 +568,7 @@ export default function CoachTab({
             e.preventDefault();
             handleSend(inputText);
           }}
-          className="fixed left-0 right-0 z-20 coach-mobile-composer bg-app-bg/95 backdrop-blur-md border-t border-app-line px-3 py-2.5 md:static md:mt-2 md:rounded-2xl md:border md:bg-app-card md:p-3 md:shadow-sm space-y-1.5"
+          className="fixed left-0 right-0 z-20 coach-mobile-composer bg-app-bg border-t border-app-line px-3 py-2.5 md:static md:mt-2 md:rounded-2xl md:border md:bg-app-card md:p-3 md:shadow-sm space-y-1.5"
         >
           <div className="max-w-md mx-auto md:max-w-none flex items-center gap-2">
             <input

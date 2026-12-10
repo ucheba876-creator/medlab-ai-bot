@@ -416,10 +416,10 @@ export default function PeriodSummaryCard({
                         {calendarDots.map((dot) => {
                           const dotClass =
                             dot.state === "calm"
-                              ? "bg-brand/85 text-brand-on border-brand/40"
+                              ? "bg-brand text-brand-on border-brand"
                               : dot.state === "loaded"
-                              ? "bg-amber-500/80 text-white border-amber-500/40"
-                              : "bg-app-card text-ink-muted/60 border-app-line";
+                              ? "bg-amber-500/85 text-white border-amber-500/50"
+                              : "bg-app-card text-ink-muted border-app-line";
                           return (
                             <div
                               key={dot.date}
@@ -562,10 +562,10 @@ export default function PeriodSummaryCard({
                                 <div
                                   className={`w-full rounded-sm transition-all ${
                                     wd.days_count === 0
-                                      ? "bg-app-line/60"
+                                      ? "bg-app-line"
                                       : isLoadedDay
-                                      ? "bg-amber-500/80"
-                                      : "bg-brand/80"
+                                      ? "bg-amber-500/85"
+                                      : "bg-brand"
                                   }`}
                                   style={{ height: `${heightPct}%` }}
                                 />
