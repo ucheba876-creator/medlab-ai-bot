@@ -74,7 +74,7 @@ export default function DoctorOrdersCard({ ordersData, onRefresh }) {
             <h2 className="text-sm font-semibold text-ink">Назначения врача</h2>
           </div>
           <p className="text-xs text-ink-muted">
-            Учитываются в советах коуча и практиках
+            Учитываются в ответах ИИ-Ассистента
           </p>
         </div>
         <button

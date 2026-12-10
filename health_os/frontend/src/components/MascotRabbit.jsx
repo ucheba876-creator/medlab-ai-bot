@@ -8,13 +8,14 @@ const SIZE_PX = {
 };
 
 /**
- * Спокойный минималистичный символ бренда MedLab — белый кролик без геймификации,
- * всплывающих реакций и костюмов.
- * Для высокого контраста на светлой теме использует чёткий шалфейно-графитовый контур
- * и мягкую тонированную подложку в режиме variant="full".
+ * Сдержанный минималистичный символ бренда MedLab — белый кролик с плавными
+ * 2D CSS/SVG микроанимациями (дыхание, лёгкое движение ушей, моргание) и
+ * аккуратной визуальной синхронизацией со статусом дня (calm | tired | energetic).
+ * Строго без детской мишуры и без появления во вкладке «Анализы».
  */
 export default function MascotRabbit({
   variant = "full",
+  mood = "calm", // "calm" | "tired" | "energetic"
   size = "md",
   backdrop = true,
   className = "",
@@ -23,16 +24,24 @@ export default function MascotRabbit({
   const isPeek = variant === "peek";
   const heightPx = isPeek ? Math.round(px * 0.82) : px;
 
-  const strokeColor = "#7C9383";
-  const innerEarColor = "#2E6F40";
+  const safeMood =
+    mood === "tired" || mood === "energetic" ? mood : "calm";
+
+  const strokeColor = safeMood === "tired" ? "#848F88" : "#738D7B";
+  const innerEarColor = safeMood === "tired" ? "#6C7D72" : "#2E6F40";
+
+  const backdropTone =
+    safeMood === "tired"
+      ? "bg-app-subtle border-app-line"
+      : safeMood === "energetic"
+      ? "bg-brand-soft border-brand/45"
+      : "bg-brand-soft/85 border-brand-border/80";
 
   return (
     <div
       aria-hidden="true"
-      className={`mascot-enter mascot-state-idle relative inline-flex items-center justify-center select-none shrink-0 ${
-        !isPeek && backdrop
-          ? "rounded-2xl bg-brand-soft/85 border border-brand-border/80 p-1.5"
-          : ""
+      className={`mascot-enter mascot-state-${safeMood} relative inline-flex items-center justify-center select-none shrink-0 ${
+        !isPeek && backdrop ? `rounded-2xl border p-1.5 ${backdropTone}` : ""
       } ${className}`}
       style={{
         width: !isPeek && backdrop ? px + 10 : px,
@@ -41,7 +50,13 @@ export default function MascotRabbit({
     >
       {isPeek && (
         <span
-          className="pointer-events-none absolute inset-x-1.5 top-1 bottom-2 rounded-full bg-brand-soft/75 border border-brand-border/55 -z-10"
+          className={`pointer-events-none absolute inset-x-1.5 top-1 bottom-2 rounded-full border -z-10 transition-colors duration-300 ${
+            safeMood === "tired"
+              ? "bg-app-subtle/90 border-app-line"
+              : safeMood === "energetic"
+              ? "bg-brand-soft/95 border-brand/35"
+              : "bg-brand-soft/75 border-brand-border/55"
+          }`}
           aria-hidden="true"
         />
       )}
@@ -85,7 +100,7 @@ export default function MascotRabbit({
               height="28"
               rx="3.75"
               fill={innerEarColor}
-              fillOpacity="0.16"
+              fillOpacity={safeMood === "energetic" ? "0.22" : "0.15"}
             />
           </g>
 
@@ -108,7 +123,7 @@ export default function MascotRabbit({
               height="28"
               rx="3.75"
               fill={innerEarColor}
-              fillOpacity="0.16"
+              fillOpacity={safeMood === "energetic" ? "0.22" : "0.15"}
             />
           </g>
 
@@ -163,23 +178,83 @@ export default function MascotRabbit({
             strokeWidth="2.2"
           />
 
-          {/* Спокойные глаза */}
+          {/* Глаза, синхронизированные со статусом дня */}
           <g className="mascot-eyes-open">
-            <circle cx="46.5" cy="59.5" r="3.3" fill="#1C1F1D" />
-            <circle cx="47.7" cy="58.2" r="1.05" fill="#FFFFFF" />
+            {safeMood === "tired" ? (
+              <>
+                <circle cx="46.5" cy="60.4" r="3" fill="#2A302C" />
+                <path
+                  d="M42.4 58.6C44.2 59.8 48.8 59.8 50.6 58.6"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M42.6 58.9C44.4 59.9 48.6 59.9 50.4 58.9"
+                  stroke="#4E5751"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
 
-            <circle cx="73.5" cy="59.5" r="3.3" fill="#1C1F1D" />
-            <circle cx="74.7" cy="58.2" r="1.05" fill="#FFFFFF" />
+                <circle cx="73.5" cy="60.4" r="3" fill="#2A302C" />
+                <path
+                  d="M69.4 58.6C71.2 59.8 75.8 59.8 77.6 58.6"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M69.6 58.9C71.4 59.9 75.6 59.9 77.4 58.9"
+                  stroke="#4E5751"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </>
+            ) : (
+              <>
+                <circle
+                  cx="46.5"
+                  cy="59.3"
+                  r={safeMood === "energetic" ? "3.5" : "3.3"}
+                  fill="#1C1F1D"
+                />
+                <circle cx="47.7" cy="58" r="1.1" fill="#FFFFFF" />
+
+                <circle
+                  cx="73.5"
+                  cy="59.3"
+                  r={safeMood === "energetic" ? "3.5" : "3.3"}
+                  fill="#1C1F1D"
+                />
+                <circle cx="74.7" cy="58" r="1.1" fill="#FFFFFF" />
+              </>
+            )}
           </g>
 
-          {/* Носик и нейтральная спокойная линия мордочки */}
+          {/* Носик и сдержанная линия мордочки */}
           <ellipse cx="60" cy="64.2" rx="2.5" ry="1.7" fill={innerEarColor} />
-          <path
-            d="M57.2 68.5C58.4 69.5 61.6 69.5 62.8 68.5"
-            stroke="#4E5751"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
+          {safeMood === "tired" ? (
+            <path
+              d="M57.6 69.2H62.4"
+              stroke="#5A635D"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+            />
+          ) : safeMood === "energetic" ? (
+            <path
+              d="M56.5 68.2C58.1 70 61.9 70 63.5 68.2"
+              stroke="#2E6F40"
+              strokeWidth="1.85"
+              strokeLinecap="round"
+            />
+          ) : (
+            <path
+              d="M57.2 68.5C58.4 69.5 61.6 69.5 62.8 68.5"
+              stroke="#4E5751"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+            />
+          )}
 
           {/* Лапки на кромке карточки в режиме peek */}
           {isPeek && (

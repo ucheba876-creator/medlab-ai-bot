@@ -242,42 +242,63 @@ async def _call_gemini_nlp_json(system_instruction: str, user_text: str) -> dict
 
 
 def fallback_nutrition_nlp(text: str) -> dict[str, Any]:
-    """Детерминированный разбор свободного текста питания без выдумывания состава."""
+    """Детерминированный разбор свободного текста питания без выдумывания состава.
+    Неопознанные названия блюд (вроде «сэт что там») спокойно игнорируются без флагов и без диалога уточнения.
+    """
     cleaned = (text or "").strip()
     if not cleaned:
-        return {"flags": [], "needs_clarification": False}
+        return {"flags": [], "ignored_unrecognized": False, "needs_clarification": False}
 
-    if _VAGUE_NUTRITION_EXACT_RE.match(cleaned):
-        return {"flags": [], "needs_clarification": True}
+    clauses = [c.strip() for c in re.split(r"[,;\n·]+", cleaned) if c.strip()]
+    if not clauses:
+        clauses = [cleaned]
 
     flags: list[str] = []
-    if _PROTEIN_RE.search(cleaned):
-        flags.append("protein")
-    if _VEGGIES_RE.search(cleaned):
-        flags.append("veggies")
-    if _SWEET_RE.search(cleaned):
-        flags.append("sweet")
-    if _FATTY_FASTFOOD_RE.search(cleaned):
-        flags.append("fatty_fastfood")
-    if _LATE_MEAL_RE.search(cleaned):
-        flags.append("late_meal")
+    unrecognized_count = 0
 
-    known_plain = bool(_KNOWN_PLAIN_FOOD_RE.search(cleaned))
-    # Если не нашлось ни одного знакомого продукта/блюда — честно просим уточнить состав
-    needs_clarification = len(flags) == 0 and not known_plain
+    for clause in clauses:
+        if _VAGUE_NUTRITION_EXACT_RE.match(clause):
+            unrecognized_count += 1
+            continue
+
+        clause_flags: list[str] = []
+        if _PROTEIN_RE.search(clause):
+            clause_flags.append("protein")
+        if _VEGGIES_RE.search(clause):
+            clause_flags.append("veggies")
+        if _SWEET_RE.search(clause):
+            clause_flags.append("sweet")
+        if _FATTY_FASTFOOD_RE.search(clause):
+            clause_flags.append("fatty_fastfood")
+        if _LATE_MEAL_RE.search(clause):
+            clause_flags.append("late_meal")
+
+        known_plain = bool(_KNOWN_PLAIN_FOOD_RE.search(clause))
+        if not clause_flags and not known_plain:
+            # Неопознанное блюдо — просто игнорируем, не выдумывая флаги
+            unrecognized_count += 1
+            continue
+
+        for fl in clause_flags:
+            if fl not in flags:
+                flags.append(fl)
+
     return {
         "flags": flags,
-        "needs_clarification": needs_clarification,
+        "ignored_unrecognized": unrecognized_count > 0,
+        "needs_clarification": False,
     }
 
 
 async def analyze_nutrition_text(text: str) -> dict[str, Any]:
-    """Возвращает строго {"flags": [...], "needs_clarification": bool}."""
+    """Возвращает строго {"flags": [...], "ignored_unrecognized": bool, "needs_clarification": False}."""
     cleaned = (text or "").strip()
     if not cleaned:
-        return {"flags": [], "needs_clarification": False}
+        return {"flags": [], "ignored_unrecognized": False, "needs_clarification": False}
+
+    fb_res = fallback_nutrition_nlp(cleaned)
     if _VAGUE_NUTRITION_EXACT_RE.match(cleaned):
-        return {"flags": [], "needs_clarification": True}
+        return {"flags": [], "ignored_unrecognized": True, "needs_clarification": False}
 
     sys_prompt = (
         "Извлеки фактические флаги питания из текста пользователя. НИКОГДА не додумывай состав.\n"
@@ -287,9 +308,13 @@ async def analyze_nutrition_text(text: str) -> dict[str, Any]:
         '- "sweet": сладости, выпечка, шоколад, десерты, сладкая газировка;\n'
         '- "fatty_fastfood": фастфуд, бургеры, шаурма, донер, самса, фри, пицца, чипсы, жареное во фритюре;\n'
         '- "late_meal": явно указана еда поздно вечером, ночью или перед сном.\n'
-        "Если текст слишком абстрактный («поел как обычно», «обед в кафе») или название блюда непонятно "
-        "и нельзя достоверно определить состав — верни flags: [] и needs_clarification: true.\n"
-        'Формат ответа — строго JSON: {"flags": [], "needs_clarification": false}'
+        "ЖЁСТКОЕ ПРАВИЛО ПО НЕОПОЗНАННЫМ БЛЮДАМ:\n"
+        "- Если в тексте есть непонятное, выдуманное или брендовое название без ясного состава "
+        "(например, «сэт что там», «комбо дня», «обычная еда», «фирменный сет»), СТРОГО ЗАПРЕЩЕНО "
+        "выдумывать для него флаги или состав — просто игнорируй его и поставь ignored_unrecognized: true.\n"
+        "- НЕ называй реальные понятные блюда (овсянка, плов, куриный суп, салат, творог, гречка и т.п.) неопознанными.\n"
+        "- Если рядом с неизвестным названием есть реальное блюдо, верни флаги ТОЛЬКО для реального блюда.\n"
+        'Формат ответа — строго JSON: {"flags": [], "ignored_unrecognized": false}'
     )
 
     llm_res = await _call_gemini_nlp_json(sys_prompt, cleaned)
@@ -301,15 +326,20 @@ async def analyze_nutrition_text(text: str) -> dict[str, Any]:
                 s = str(item).strip()
                 if s in ALLOWED_NUTRITION_FLAGS and s not in valid_flags:
                     valid_flags.append(s)
-        needs_clar = bool(llm_res.get("needs_clarification"))
-        if needs_clar:
-            valid_flags = []
+        ignored = bool(llm_res.get("ignored_unrecognized")) or (
+            len(valid_flags) == 0 and fb_res["ignored_unrecognized"]
+        )
+        # Если детерминированный разбор не нашёл ни одного известного продукта, запрещаем LLM фантазировать флаги
+        if not fb_res["flags"] and fb_res["ignored_unrecognized"] and not _KNOWN_PLAIN_FOOD_RE.search(cleaned):
+            if ignored:
+                valid_flags = []
         return {
             "flags": valid_flags,
-            "needs_clarification": needs_clar,
+            "ignored_unrecognized": ignored,
+            "needs_clarification": False,
         }
 
-    return fallback_nutrition_nlp(cleaned)
+    return fb_res
 
 
 def fallback_sleep_nlp(text: str) -> dict[str, Any]:
@@ -383,8 +413,18 @@ def fallback_activity_nlp(text: str, activity_level: str = "") -> dict[str, Any]
     return {"intensity": default_map.get(activity_level)}
 
 
-async def analyze_activity_text(text: str, activity_level: str = "") -> dict[str, Any]:
-    """Возвращает строго {"intensity": "light"|"moderate"|"high"|null}."""
+async def analyze_activity_text(
+    text: str,
+    activity_level: str = "",
+    explicit_intensity: str | None = None,
+) -> dict[str, Any]:
+    """Возвращает строго {"intensity": "light"|"moderate"|"high"|null}.
+    Если пользователь явно указал интенсивность тренировки, она имеет абсолютный приоритет.
+    """
+    exp = (explicit_intensity or "").strip().lower()
+    if exp in ALLOWED_ACTIVITY_INTENSITIES:
+        return {"intensity": exp}
+
     cleaned = (text or "").strip()
     if not cleaned:
         return fallback_activity_nlp("", activity_level)

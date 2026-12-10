@@ -32,7 +32,7 @@ export default function TelegramLoginWidget({
 
   onAuthRef.current = onAuth;
 
-  const cleanUsername = (botUsername || "").trim().replace(/^@/, "");
+  const cleanUsername = (botUsername || "").trim().replace(/^@+/, "");
   const isLocal = isLocalHostname();
   const shouldMountWidget =
     Boolean(cleanUsername) && !disabled && (!isLocal || forceShowOnLocal);
@@ -67,6 +67,13 @@ export default function TelegramLoginWidget({
 
     return () => {
       holder.innerHTML = "";
+      try {
+        if (window[callbackName]) {
+          delete window[callbackName];
+        }
+      } catch {
+        window[callbackName] = undefined;
+      }
     };
   }, [cleanUsername, shouldMountWidget]);
 

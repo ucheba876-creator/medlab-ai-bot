@@ -5,7 +5,16 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import CoachMessage, DailyCheckin, DoctorOrder, FocusSession, LabResult, User, XPEvent
+from app.models import (
+    CoachMessage,
+    DailyCheckin,
+    DoctorOrder,
+    FocusSession,
+    LabResult,
+    RetestOverride,
+    User,
+    XPEvent,
+)
 
 DEMO_USER_ID = 999001
 
@@ -24,6 +33,7 @@ async def delete_all_user_data(db: AsyncSession, user_id: int) -> None:
     await db.execute(delete(DoctorOrder).where(DoctorOrder.user_id == user_id))
     await db.execute(delete(FocusSession).where(FocusSession.user_id == user_id))
     await db.execute(delete(LabResult).where(LabResult.user_id == user_id))
+    await db.execute(delete(RetestOverride).where(RetestOverride.user_id == user_id))
     await db.execute(delete(CoachMessage).where(CoachMessage.user_id == user_id))
     await db.execute(delete(User).where(User.id == user_id))
     await db.commit()
@@ -376,13 +386,17 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
             await db.scalar(select(func.count(DailyCheckin.id)).where(DailyCheckin.user_id == DEMO_USER_ID)) or 0
         )
         yesterday_iso = (today - timedelta(days=1)).isoformat()
-        has_wave2_data = bool(
+        tsh_exists = await db.scalar(
+            select(LabResult.id).where(LabResult.user_id == DEMO_USER_ID, LabResult.marker_code == "TSH").limit(1)
+        )
+        has_wave3_data = bool(
             latest_row
             and latest_row.date >= yesterday_iso
             and total_cnt >= 14
-            and (getattr(latest_row, "nutrition_text", "") or getattr(latest_row, "stress_state", ""))
+            and tsh_exists is not None
+            and (getattr(latest_row, "nutrition_entries_json", "[]") or "[]") != "[]"
         )
-        if has_wave2_data:
+        if has_wave3_data:
             return existing
         await delete_all_user_data(db, DEMO_USER_ID)
 
@@ -415,6 +429,8 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
             "activity": {"intensity": item["act_intensity"]},
         }
         sleep_q = "groggy" if item["sleep_flags"] else "normal"
+        raw_meals = [part.strip() for part in item["nutrition_text"].split(",") if part.strip()]
+        entries_list = raw_meals if raw_meals else ([item["nutrition_text"]] if item["nutrition_text"] else [])
 
         db.add(
             DailyCheckin(
@@ -430,11 +446,13 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
                 stress_reason=item["stress_note"][:128],
                 stress_note=item["stress_note"],
                 meals_tags_json=json.dumps(item["meals_tags"], ensure_ascii=False),
+                nutrition_entries_json=json.dumps(entries_list, ensure_ascii=False),
                 nutrition_text=item["nutrition_text"],
                 hydration_level=item["hydration_level"],
                 water_glasses=int(item["water_glasses"]),
                 activity_done=True,
                 activity_level=item["activity_level"],
+                activity_intensity=str(item["act_intensity"] or ""),
                 activity_minutes=int(item["activity_minutes"]),
                 activity_steps=int(item["activity_steps"]),
                 activity_title=(item["activity_note"] or "Движение за день")[:128],
@@ -480,6 +498,13 @@ async def ensure_demo_user(db: AsyncSession, force_reset: bool = False) -> User:
         (curr_date, "GLU", 5.2, "ммоль/л"),
         (prev_date, "CHOL", 5.4, "ммоль/л"),
         (curr_date, "CHOL", 4.9, "ммоль/л"),
+        # Клинические маркеры для демонстрации изоляции clinical_only в Retest Tracker и «Базовом чекапе»
+        (prev_date, "TSH", 4.9, "мкМЕ/мл"),
+        (curr_date, "TSH", 4.4, "мкМЕ/мл"),
+        (curr_date, "ALT", 22.0, "Ед/л"),
+        (curr_date, "AST", 21.0, "Ед/л"),
+        (curr_date, "CREAT", 64.0, "мкмоль/л"),
+        (curr_date, "PLT", 248.0, "×10⁹/л"),
     ]
     for taken_at, code, val, unit in synthetic_labs:
         db.add(

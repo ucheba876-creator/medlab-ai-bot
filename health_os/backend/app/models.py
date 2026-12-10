@@ -62,11 +62,13 @@ class DailyCheckin(Base):
     stress_reason: Mapped[str] = mapped_column(String(128), default="")
     stress_note: Mapped[str] = mapped_column(Text, default="")
     meals_tags_json: Mapped[str] = mapped_column(Text, default="[]")  # JSON-список меток питания
+    nutrition_entries_json: Mapped[str] = mapped_column(Text, default="[]")  # JSON-список приёмов пищи за день
     nutrition_text: Mapped[str] = mapped_column(Text, default="")
     hydration_level: Mapped[str] = mapped_column(String(24), default="")  # under_1l | 1_2l | 2_3l | 3l_plus | ""
     water_glasses: Mapped[int] = mapped_column(Integer, default=0)
     activity_done: Mapped[bool] = mapped_column(Boolean, default=False)
     activity_level: Mapped[str] = mapped_column(String(24), default="")  # minimal | short_walk | active_day | workout | ""
+    activity_intensity: Mapped[str] = mapped_column(String(16), default="")  # light | moderate | high | ""
     activity_minutes: Mapped[int] = mapped_column(Integer, default=0)
     activity_steps: Mapped[int] = mapped_column(Integer, default=0)
     activity_title: Mapped[str] = mapped_column(String(128), default="")
@@ -139,8 +141,25 @@ class LabResult(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class RetestOverride(Base):
+    """Ручная дата контрольной пересдачи, назначенная врачом (перезаписывает справочный retest_weeks)."""
+
+    __tablename__ = "ho_retest_overrides"
+    __table_args__ = (
+        UniqueConstraint("user_id", "marker_code", name="uq_ho_retest_user_marker"),
+        Index("ix_ho_retest_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("ho_users.id", ondelete="CASCADE"))
+    marker_code: Mapped[str] = mapped_column(String(32))  # код маркера или "ALL"
+    doctor_retest_date: Mapped[str] = mapped_column(String(10))  # YYYY-MM-DD
+    note: Mapped[str] = mapped_column(String(255), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class CoachMessage(Base):
-    """История диалога с ИИ-коучем (MAIN_PROJECT.md §4)."""
+    """История диалога с ИИ-Ассистентом MedLab."""
 
     __tablename__ = "ho_coach_messages"
     __table_args__ = (Index("ix_ho_coach_msg_user_created", "user_id", "created_at"),)

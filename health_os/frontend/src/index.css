@@ -278,32 +278,151 @@ html.dark {
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-1.2px);
+    transform: translateY(-1.4px);
+  }
+}
+
+@keyframes mascot-breathe-slow {
+  0%, 100% {
+    transform: translateY(0.4px);
+  }
+  50% {
+    transform: translateY(-0.7px);
   }
 }
 
 @keyframes mascot-blink {
-  0%, 94%, 100% {
+  0%, 92%, 100% {
     transform: scaleY(1);
   }
-  97% {
-    transform: scaleY(0.12);
+  96% {
+    transform: scaleY(0.1);
   }
 }
 
-.mascot-state-idle .mascot-body-group {
-  animation: mascot-breathe 4.2s ease-in-out infinite;
+@keyframes mascot-ear-left-calm {
+  0%, 76%, 100% {
+    transform: rotate(0deg);
+  }
+  84% {
+    transform: rotate(-3.2deg);
+  }
+  92% {
+    transform: rotate(1deg);
+  }
 }
 
+@keyframes mascot-ear-right-calm {
+  0%, 80%, 100% {
+    transform: rotate(0deg);
+  }
+  88% {
+    transform: rotate(2.8deg);
+  }
+  95% {
+    transform: rotate(-0.8deg);
+  }
+}
+
+@keyframes mascot-ear-left-energetic {
+  0%, 60%, 100% {
+    transform: rotate(-1.5deg);
+  }
+  72% {
+    transform: rotate(-5.5deg);
+  }
+  84% {
+    transform: rotate(1.5deg);
+  }
+}
+
+@keyframes mascot-ear-right-energetic {
+  0%, 65%, 100% {
+    transform: rotate(1.5deg);
+  }
+  77% {
+    transform: rotate(5.2deg);
+  }
+  88% {
+    transform: rotate(-1.2deg);
+  }
+}
+
+.mascot-state-calm .mascot-body-group,
+.mascot-state-idle .mascot-body-group {
+  animation: mascot-breathe 4.4s ease-in-out infinite;
+}
+
+.mascot-state-calm .mascot-ear-left,
+.mascot-state-idle .mascot-ear-left {
+  animation: mascot-ear-left-calm 6.8s ease-in-out infinite;
+}
+
+.mascot-state-calm .mascot-ear-right,
+.mascot-state-idle .mascot-ear-right {
+  animation: mascot-ear-right-calm 7.4s ease-in-out infinite;
+}
+
+.mascot-state-calm .mascot-eyes-open,
 .mascot-state-idle .mascot-eyes-open {
   transform-box: fill-box;
   transform-origin: 50% 55%;
-  animation: mascot-blink 5.5s ease-in-out infinite;
+  animation: mascot-blink 5.6s ease-in-out infinite;
+}
+
+.mascot-state-energetic .mascot-body-group {
+  animation: mascot-breathe 3.4s ease-in-out infinite;
+}
+
+.mascot-state-energetic .mascot-ear-left {
+  animation: mascot-ear-left-energetic 4.6s ease-in-out infinite;
+}
+
+.mascot-state-energetic .mascot-ear-right {
+  animation: mascot-ear-right-energetic 5.0s ease-in-out infinite;
+}
+
+.mascot-state-energetic .mascot-eyes-open {
+  transform-box: fill-box;
+  transform-origin: 50% 55%;
+  animation: mascot-blink 4.8s ease-in-out infinite;
+}
+
+.mascot-state-tired .mascot-body-group {
+  animation: mascot-breathe-slow 5.8s ease-in-out infinite;
+}
+
+.mascot-state-tired .mascot-ear-left {
+  transform: rotate(-9deg) translateY(1.2px);
+  transition: transform 0.4s ease;
+}
+
+.mascot-state-tired .mascot-ear-right {
+  transform: rotate(9deg) translateY(1.2px);
+  transition: transform 0.4s ease;
+}
+
+.mascot-state-tired .mascot-eyes-open {
+  transform-box: fill-box;
+  transform-origin: 50% 55%;
+  animation: mascot-blink 7.2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mascot-state-calm .mascot-body-group,
+  .mascot-state-calm .mascot-ear-left,
+  .mascot-state-calm .mascot-ear-right,
+  .mascot-state-calm .mascot-eyes-open,
   .mascot-state-idle .mascot-body-group,
-  .mascot-state-idle .mascot-eyes-open {
+  .mascot-state-idle .mascot-ear-left,
+  .mascot-state-idle .mascot-ear-right,
+  .mascot-state-idle .mascot-eyes-open,
+  .mascot-state-energetic .mascot-body-group,
+  .mascot-state-energetic .mascot-ear-left,
+  .mascot-state-energetic .mascot-ear-right,
+  .mascot-state-energetic .mascot-eyes-open,
+  .mascot-state-tired .mascot-body-group,
+  .mascot-state-tired .mascot-eyes-open {
     animation: none;
   }
 }

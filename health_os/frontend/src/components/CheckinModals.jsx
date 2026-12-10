@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { InfoIcon } from "./Icons.jsx";
+import { CloseIcon, PlusIcon } from "./Icons.jsx";
 import {
   hapticImpact,
   hapticNotify,
@@ -15,10 +15,16 @@ const HYDRATION_OPTIONS = [
 ];
 
 const ACTIVITY_OPTIONS = [
-  { code: "minimal", label: "Минимум движения" },
-  { code: "short_walk", label: "Короткая прогулка" },
-  { code: "active_day", label: "Активный день" },
-  { code: "workout", label: "Тренировка" },
+  { code: "minimal", label: "Минимум движения", guide: "в основном сидя" },
+  { code: "short_walk", label: "Короткая прогулка", guide: "15–25 мин пешком" },
+  { code: "active_day", label: "Активный день", guide: "много ходьбы, 7 000+" },
+  { code: "workout", label: "Тренировка", guide: "спорт, зал, бег" },
+];
+
+const INTENSITY_OPTIONS = [
+  { code: "light", label: "Лёгкая" },
+  { code: "moderate", label: "Средняя" },
+  { code: "high", label: "Высокая" },
 ];
 
 const STRESS_OPTIONS = [
@@ -32,7 +38,6 @@ export default function CheckinModals({
   sphere,
   todayCheckin,
   recentNutritionEntries = [],
-  clarificationNotice = false,
   busy,
   onClose,
   onSaveSleep,
@@ -40,17 +45,19 @@ export default function CheckinModals({
   onSaveNutrition,
   onSaveActivity,
 }) {
-  // Сон: один ползунок (шаг 0.5 ч) + «Всё было нормально» ИЛИ текстовое поле «Как спалось?»
+  // Сон: ползунок (шаг 0.5 ч) + «Всё было нормально» + текстовое поле без дублей
   const [sleepHours, setSleepHours] = useState(7.5);
-  const [sleepMode, setSleepMode] = useState("all_good"); // "all_good" | "note"
+  const [sleepAllGood, setSleepAllGood] = useState(true);
   const [sleepNote, setSleepNote] = useState("");
 
-  // Питание и жидкость
-  const [nutritionText, setNutritionText] = useState("");
+  // Питание и жидкость: список приёмов пищи за сегодня + одна строка добавления + 4 уровня жидкости
+  const [mealEntries, setMealEntries] = useState([]);
+  const [newMealInput, setNewMealInput] = useState("");
   const [hydrationLevel, setHydrationLevel] = useState("1_2l");
 
-  // Движение
+  // Движение и тренировки
   const [activityLevel, setActivityLevel] = useState("short_walk");
+  const [activityIntensity, setActivityIntensity] = useState("moderate");
   const [activityNote, setActivityNote] = useState("");
   const [activitySteps, setActivitySteps] = useState("");
 
@@ -69,18 +76,20 @@ export default function CheckinModals({
     setSleepHours(initialSleep);
 
     const existingSleepNote = (todayCheckin?.sleep_note || "").trim();
-    if (existingSleepNote) {
-      setSleepMode("note");
-      setSleepNote(existingSleepNote);
-    } else {
-      setSleepMode("all_good");
-      setSleepNote("");
-    }
+    setSleepNote(existingSleepNote);
+    setSleepAllGood(!existingSleepNote);
 
-    setNutritionText(todayCheckin?.nutrition_text || "");
+    const existingEntries = Array.isArray(todayCheckin?.nutrition_entries)
+      ? todayCheckin.nutrition_entries.filter(Boolean)
+      : todayCheckin?.nutrition_text
+      ? [todayCheckin.nutrition_text]
+      : [];
+    setMealEntries(existingEntries);
+    setNewMealInput("");
     setHydrationLevel(todayCheckin?.hydration_level || "1_2l");
 
     setActivityLevel(todayCheckin?.activity_level || "short_walk");
+    setActivityIntensity(todayCheckin?.activity_intensity || "moderate");
     const rawActNote = (todayCheckin?.activity_note || "").trim();
     const isAutoTitle =
       rawActNote === todayCheckin?.activity_level_label ||
@@ -104,23 +113,24 @@ export default function CheckinModals({
 
   if (!sphere) return null;
 
-  function insertRecentMeal(entry) {
+  function handleAddMealEntry(rawText) {
+    const clean = String(rawText ?? newMealInput).trim();
+    if (!clean) return;
     hapticSelection();
-    setNutritionText((prev) => {
-      const cleanPrev = prev.trim();
-      if (!cleanPrev) return entry;
-      if (cleanPrev.toLowerCase().includes(entry.toLowerCase())) return cleanPrev;
-      return `${cleanPrev}, ${entry}`.slice(0, 600);
-    });
+    setMealEntries((prev) => [...prev, clean.slice(0, 200)].slice(0, 15));
+    if (rawText === undefined) {
+      setNewMealInput("");
+    }
+  }
+
+  function handleRemoveMealEntry(idx) {
+    hapticImpact("light");
+    setMealEntries((prev) => prev.filter((_, i) => i !== idx));
   }
 
   const historyItems = Array.isArray(recentNutritionEntries)
     ? recentNutritionEntries.slice(0, 5)
     : [];
-
-  const showNutritionClarify =
-    clarificationNotice ||
-    Boolean(todayCheckin?.nlp_flags?.nutrition?.needs_clarification);
 
   const modalNode = (
     <div
@@ -135,7 +145,7 @@ export default function CheckinModals({
       >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-base font-semibold text-ink">
-            {sphere === "sleep" && "Сон"}
+            {sphere === "sleep" && "Как спалось?"}
             {sphere === "nutrition" && "Питание и жидкость"}
             {sphere === "activity" && "Движение"}
             {sphere === "stress" && "Стресс"}
@@ -149,7 +159,7 @@ export default function CheckinModals({
           </button>
         </div>
 
-        {/* 1. СОН: один чистый ползунок (шаг 0.5 ч) + «Всё было нормально» ИЛИ текстовое поле «Как спалось?» */}
+        {/* 1. СОН: заголовок «Как спалось?», один ползунок, кнопка «Всё было нормально» и поле ввода */}
         {sphere === "sleep" && (
           <div className="space-y-4">
             <div className="sub-panel p-4 space-y-3">
@@ -187,52 +197,34 @@ export default function CheckinModals({
             </div>
 
             <div className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticSelection();
-                    setSleepMode("all_good");
-                  }}
-                  className={`tactile-btn rounded-xl px-3 py-2.5 text-xs font-semibold border ${
-                    sleepMode === "all_good"
-                      ? "bg-brand-soft border-brand text-brand"
-                      : "bg-app-subtle border-app-line text-ink-secondary"
-                  }`}
-                >
-                  Всё было нормально
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticSelection();
-                    setSleepMode("note");
-                  }}
-                  className={`tactile-btn rounded-xl px-3 py-2.5 text-xs font-semibold border ${
-                    sleepMode === "note"
-                      ? "bg-brand-soft border-brand text-brand"
-                      : "bg-app-subtle border-app-line text-ink-secondary"
-                  }`}
-                >
-                  Как спалось?
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticSelection();
+                  setSleepAllGood(true);
+                  setSleepNote("");
+                }}
+                className={`tactile-btn w-full rounded-xl px-3.5 py-2.5 text-xs font-semibold border ${
+                  sleepAllGood && !sleepNote.trim()
+                    ? "bg-brand-soft border-brand text-brand"
+                    : "bg-app-subtle border-app-line text-ink-secondary hover:border-app-strong"
+                }`}
+              >
+                Всё было нормально
+              </button>
 
-              {sleepMode === "note" && (
-                <div className="space-y-1.5 animate-fade-in">
-                  <textarea
-                    rows={2}
-                    maxLength={400}
-                    value={sleepNote}
-                    onChange={(e) => setSleepNote(e.target.value)}
-                    placeholder="Например: просыпался ночью, не мог уснуть до 3 ночи"
-                    className="input-field w-full px-3 py-2 text-xs leading-relaxed resize-none"
-                  />
-                  <p className="text-[11px] text-ink-muted">
-                    Примеры: «просыпался ночью», «не мог уснуть до 3 ночи».
-                  </p>
-                </div>
-              )}
+              <textarea
+                rows={2}
+                maxLength={400}
+                value={sleepNote}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSleepNote(val);
+                  setSleepAllGood(!val.trim());
+                }}
+                placeholder="Если были особенности: просыпался ночью, долго не мог уснуть, лёг после 2 ночи"
+                className="input-field w-full px-3 py-2 text-xs leading-relaxed resize-none"
+              />
             </div>
 
             <button
@@ -240,12 +232,12 @@ export default function CheckinModals({
               disabled={busy}
               onClick={() => {
                 hapticNotify("success");
-                const isAllGood =
-                  sleepMode === "all_good" || !sleepNote.trim();
+                const trimmed = sleepNote.trim();
+                const isAllGood = sleepAllGood || !trimmed;
                 onSaveSleep({
                   sleep_hours: Number(sleepHours),
                   sleep_all_good: isAllGood,
-                  sleep_note: isAllGood ? "" : sleepNote.trim(),
+                  sleep_note: isAllGood ? "" : trimmed,
                 });
               }}
               className="btn-primary w-full rounded-xl py-3 text-sm disabled:opacity-60"
@@ -255,60 +247,85 @@ export default function CheckinModals({
           </div>
         )}
 
-        {/* 2. ПИТАНИЕ И ЖИДКОСТЬ: свободный текст + мини-история 3–5 записей + 4 кнопки жидкости */}
+        {/* 2. ПИТАНИЕ И ЖИДКОСТЬ: несколько приёмов пищи за день + одна строка добавления + мини-история */}
         {sphere === "nutrition" && (
           <div className="space-y-4">
-            {showNutritionClarify && (
-              <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-900 dark:text-amber-200 leading-relaxed flex items-start gap-2 animate-fade-in">
-                <InfoIcon
-                  size={15}
-                  className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-300"
-                />
-                <div className="space-y-1">
-                  <p>
-                    Уточните, пожалуйста, что это за блюдо или какие основные
-                    продукты были внутри — система не додумывает состав
-                    автоматически.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="text-[11px] font-semibold underline"
-                  >
-                    Оставить запись без уточнения
-                  </button>
+            {mealEntries.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                  <span>Записано за сегодня ({mealEntries.length}):</span>
+                </div>
+                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                  {mealEntries.map((entry, idx) => (
+                    <div
+                      key={`${idx}-${entry.slice(0, 12)}`}
+                      className="sub-panel px-3 py-2 flex items-center justify-between gap-2 text-xs text-ink"
+                    >
+                      <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">
+                        {entry}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Удалить запись"
+                        onClick={() => handleRemoveMealEntry(idx)}
+                        className="tactile-btn rounded-lg p-1 text-ink-muted hover:text-rose-500 shrink-0"
+                      >
+                        <CloseIcon size={12} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-ink-secondary block">
-                Что ели сегодня (свободным текстом, без калорий)
+                Добавить приём пищи
               </label>
-              <textarea
-                rows={3}
-                maxLength={600}
-                value={nutritionText}
-                onChange={(e) => setNutritionText(e.target.value)}
-                placeholder="Например: овсянка с бананом, куриный суп, салат из огурцов и томатов"
-                className="input-field w-full px-3 py-2.5 text-xs leading-relaxed resize-none"
-              />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={newMealInput}
+                  onChange={(e) => setNewMealInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddMealEntry();
+                    }
+                  }}
+                  placeholder="Например: овсянка с бананом или куриный суп"
+                  className="input-field flex-1 min-w-0 px-3 py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={!newMealInput.trim()}
+                  onClick={() => handleAddMealEntry()}
+                  className="btn-secondary inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs text-brand disabled:opacity-40 shrink-0"
+                >
+                  <PlusIcon size={13} />
+                  <span>Добавить</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-ink-muted leading-snug">
+                Неопознанные названия блюд не учитываются в статистике
+              </p>
             </div>
 
             {historyItems.length > 0 && (
               <div className="space-y-1.5">
                 <span className="text-[11px] text-ink-muted block">
-                  Недавние записи (вставка в 1 нажатие):
+                  Недавние записи (добавить в 1 нажатие):
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {historyItems.map((entry, idx) => (
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => insertRecentMeal(entry)}
+                      onClick={() => handleAddMealEntry(entry)}
                       className="tactile-btn rounded-xl bg-app-subtle hover:bg-brand-soft border border-app-line hover:border-brand-border px-2.5 py-1.5 text-[11px] text-ink-secondary hover:text-brand text-left max-w-full"
                     >
-                      <span className="line-clamp-1 break-all">{entry}</span>
+                      <span className="line-clamp-1 break-all">+ {entry}</span>
                     </button>
                   ))}
                 </div>
@@ -354,8 +371,12 @@ export default function CheckinModals({
               disabled={busy}
               onClick={() => {
                 hapticNotify("success");
+                const pending = newMealInput.trim();
+                const finalList = pending
+                  ? [...mealEntries, pending.slice(0, 200)].slice(0, 15)
+                  : mealEntries;
                 onSaveNutrition({
-                  nutrition_text: nutritionText.trim(),
+                  nutrition_entries: finalList,
                   hydration_level: hydrationLevel,
                 });
               }}
@@ -366,7 +387,7 @@ export default function CheckinModals({
           </div>
         )}
 
-        {/* 3. ДВИЖЕНИЕ: 4 честные кнопки + необязательное описание нагрузки + мелкое поле шагов */}
+        {/* 3. ДВИЖЕНИЕ: 4 кнопки с понятными ориентирами + блок тренировки с 3 кнопками интенсивности */}
         {sphere === "activity" && (
           <div className="space-y-4">
             <div className="space-y-1.5">
@@ -384,32 +405,83 @@ export default function CheckinModals({
                         hapticSelection();
                         setActivityLevel(opt.code);
                       }}
-                      className={`tactile-btn rounded-xl p-3 text-left text-xs font-semibold border ${
+                      className={`tactile-btn rounded-xl p-3 text-left border space-y-0.5 ${
                         active
                           ? "bg-brand-soft border-brand text-brand"
                           : "bg-app-subtle border-app-line text-ink-secondary hover:border-app-strong"
                       }`}
                     >
-                      {opt.label}
+                      <div className="text-xs font-semibold text-ink leading-snug">
+                        {opt.label}
+                      </div>
+                      <div className="text-[10px] text-ink-muted leading-snug">
+                        {opt.guide}
+                      </div>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs text-ink-muted block">
-                Описание нагрузки (необязательно)
-              </label>
-              <input
-                type="text"
-                maxLength={400}
-                value={activityNote}
-                onChange={(e) => setActivityNote(e.target.value)}
-                placeholder="Например: прогулка в парке, разминка для спины, бассейн"
-                className="input-field w-full px-3 py-2 text-xs"
-              />
-            </div>
+            {activityLevel === "workout" ? (
+              <div className="sub-panel p-3.5 space-y-3 animate-fade-in">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-ink block">
+                    Что делали на тренировке?
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={400}
+                    value={activityNote}
+                    onChange={(e) => setActivityNote(e.target.value)}
+                    placeholder="Например: футбол, силовая в зале, пробежка, бассейн"
+                    className="input-field w-full px-3 py-2 text-xs bg-app-card"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-medium text-ink-secondary block">
+                    Интенсивность нагрузки
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {INTENSITY_OPTIONS.map((item) => {
+                      const active = activityIntensity === item.code;
+                      return (
+                        <button
+                          key={item.code}
+                          type="button"
+                          onClick={() => {
+                            hapticSelection();
+                            setActivityIntensity(item.code);
+                          }}
+                          className={`tactile-btn rounded-xl py-2 px-2 text-xs font-semibold border ${
+                            active
+                              ? "bg-brand text-brand-on border-brand"
+                              : "bg-app-card text-ink-secondary border-app-line hover:border-app-strong"
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <label className="text-xs text-ink-muted block">
+                  Заметка (необязательно)
+                </label>
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={activityNote}
+                  onChange={(e) => setActivityNote(e.target.value)}
+                  placeholder="Например: прогулка в парке, разминка для спины"
+                  className="input-field w-full px-3 py-2 text-xs"
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-3 pt-1 border-t border-app-line">
               <label className="text-[11px] text-ink-muted">
@@ -419,9 +491,9 @@ export default function CheckinModals({
                 type="number"
                 inputMode="numeric"
                 min={0}
-                max={60000}
+                max={100000}
                 step={500}
-                placeholder="Напр. 6500"
+                placeholder="Напр. 8500"
                 value={activitySteps}
                 onChange={(e) => setActivitySteps(e.target.value)}
                 className="input-field w-28 px-2.5 py-1.5 text-xs text-right tabular-nums"
@@ -434,10 +506,12 @@ export default function CheckinModals({
               onClick={() => {
                 hapticNotify("success");
                 const parsedSteps = activitySteps.trim()
-                  ? Math.max(0, Math.min(60000, Number(activitySteps) || 0))
+                  ? Math.max(0, Math.min(100000, Number(activitySteps) || 0))
                   : 0;
                 onSaveActivity({
                   activity_level: activityLevel,
+                  activity_intensity:
+                    activityLevel === "workout" ? activityIntensity : "",
                   activity_note: activityNote.trim(),
                   activity_steps: parsedSteps,
                 });
@@ -449,7 +523,7 @@ export default function CheckinModals({
           </div>
         )}
 
-        {/* 4. СТРЕСС: 4 понятные кнопки + необязательное поле «Из-за чего?» */}
+        {/* 4. СТРЕСС: 4 понятные кнопки + необязательное поле «Из-за чего?» без дубля примера */}
         {sphere === "stress" && (
           <div className="space-y-4">
             <div className="space-y-1.5">
@@ -489,12 +563,9 @@ export default function CheckinModals({
                 maxLength={400}
                 value={stressNote}
                 onChange={(e) => setStressNote(e.target.value)}
-                placeholder="Например: учёба, работа, ссоры, недосып"
+                placeholder="Например: учёба, работа, дедлайн, ссоры, недосып"
                 className="input-field w-full px-3 py-2 text-xs leading-relaxed resize-none"
               />
-              <p className="text-[11px] text-ink-muted">
-                Примеры: «учёба, работа, ссоры, недосып».
-              </p>
             </div>
 
             <button

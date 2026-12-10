@@ -17,14 +17,16 @@ function buildSleepDetail(checkin) {
   return checkin.sleep_quality_label || "Записано";
 }
 
-function buildNutritionDetail(checkin, nlpFlags) {
-  const needsClar = Boolean(nlpFlags?.nutrition?.needs_clarification);
-  const txt = (checkin?.nutrition_text || "").trim();
-  if (needsClar) {
-    return "Уточните состав блюда";
-  }
+function buildNutritionDetail(checkin) {
+  const entries = Array.isArray(checkin?.nutrition_entries)
+    ? checkin.nutrition_entries.filter(Boolean)
+    : [];
+  const txt =
+    entries.length > 0
+      ? entries.join(" · ")
+      : (checkin?.nutrition_text || "").trim();
   if (txt) {
-    return txt.length > 52 ? `${txt.slice(0, 52)}…` : txt;
+    return txt.length > 54 ? `${txt.slice(0, 54)}…` : txt;
   }
   if (checkin?.hydration_label) {
     return "Жидкость отмечена · рацион не записан";
@@ -73,7 +75,7 @@ const CONTEXT_CARDS = [
     label: "Питание",
     Icon: NutritionSphereIcon,
     accent: "var(--ring-nutrition)",
-    detail: (c, nlp) => buildNutritionDetail(c, nlp),
+    detail: (c) => buildNutritionDetail(c),
   },
   {
     key: "activity",

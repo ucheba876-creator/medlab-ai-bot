@@ -4,7 +4,6 @@ import { hapticImpact } from "../lib/telegram.js";
 import {
   ArrowRightIcon,
   ChevronRightIcon,
-  InfoIcon,
   SlidersIcon,
 } from "./Icons.jsx";
 import MascotRabbit from "./MascotRabbit.jsx";
@@ -21,17 +20,42 @@ function formatObservationDays(days) {
   return `${n} ${word}`;
 }
 
+function resolveMascotMood(dashboard) {
+  const tc = dashboard?.today_checkin;
+  if (!tc) return "calm";
+  const sh = tc.sleep_hours;
+  const st = tc.stress_state;
+  const sleepFlags = dashboard?.nlp_flags?.sleep?.flags || [];
+  if (
+    (typeof sh === "number" && sh > 0 && sh < 6.5) ||
+    tc.sleep_quality === "groggy" ||
+    sleepFlags.length > 0 ||
+    st === "high_stress" ||
+    st === "exhaustion"
+  ) {
+    return "tired";
+  }
+  const filled = Number(dashboard?.filled_spheres_today || 0);
+  if (
+    filled >= 3 ||
+    (typeof sh === "number" && sh >= 7 && Boolean(tc.activity_level))
+  ) {
+    return "energetic";
+  }
+  return "calm";
+}
+
 export default function DisciplineBanner({
   profile,
   dashboard,
   onOpenLabsPanel,
   onOpenProfile,
   onAskCoach,
-  onClarifyNutrition,
 }) {
   const rhythmTitle = dashboard?.daily_rhythm?.title || "Стандартный";
   const observationDays = dashboard?.observation_days ?? profile?.observation_days ?? 0;
   const bmi = profile?.bmi ?? dashboard?.anthropometry?.bmi ?? null;
+  const mascotMood = resolveMascotMood(dashboard);
 
   const dailyFocus = dashboard?.daily_focus || {};
   const focusText = cleanUiText(
@@ -44,10 +68,6 @@ export default function DisciplineBanner({
   const coachPrompt = cleanUiText(dailyFocus.coach_prompt || "", {
     preserveNewlines: false,
   });
-  const needsClarification = Boolean(
-    dailyFocus.needs_nutrition_clarification ||
-      dashboard?.nlp_flags?.nutrition?.needs_clarification
-  );
 
   return (
     <section className="surface-card p-4 sm:p-5 space-y-4">
@@ -97,7 +117,7 @@ export default function DisciplineBanner({
       {/* Блок «Вывод / Фокус дня» с мгновенным пересчётом по отметкам и анализам */}
       <div className="relative pt-6">
         <div className="absolute right-3.5 -top-1.5 z-10">
-          <MascotRabbit variant="peek" size={52} />
+          <MascotRabbit variant="peek" mood={mascotMood} size={52} />
         </div>
 
         <div className="sub-panel px-3.5 py-3.5 text-xs text-ink-secondary leading-relaxed space-y-3">
@@ -115,30 +135,6 @@ export default function DisciplineBanner({
               </div>
             )}
           </div>
-
-          {needsClarification && (
-            <div className="rounded-xl bg-app-card border border-app-line px-3 py-2.5 flex items-start justify-between gap-2.5 flex-wrap">
-              <div className="flex items-start gap-2 min-w-0 flex-1">
-                <InfoIcon size={14} className="shrink-0 mt-0.5 text-brand" />
-                <span className="text-[11px] text-ink-secondary leading-snug whitespace-normal break-words">
-                  Запись о питании получилась общей — уточните, что это за блюдо
-                  или какие продукты внутри, чтобы мы не додумывали состав.
-                </span>
-              </div>
-              {onClarifyNutrition && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    hapticImpact("light");
-                    onClarifyNutrition();
-                  }}
-                  className="btn-secondary rounded-lg px-2.5 py-1 text-[11px] text-brand shrink-0"
-                >
-                  Уточнить блюдо
-                </button>
-              )}
-            </div>
-          )}
 
           <div className="pt-2 border-t border-app-line/75 flex items-center justify-between gap-2 flex-wrap">
             {onAskCoach && (

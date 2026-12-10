@@ -18,6 +18,7 @@ from app.services.checkin_nlp_service import (
     merge_sphere_nlp_flags,
 )
 from app.services.health_logic import (
+    ACTIVITY_INTENSITIES,
     ACTIVITY_LEVELS,
     ACTIVITY_LIBRARY,
     AGE_RANGE_ERROR_RU,
@@ -33,6 +34,7 @@ from app.services.health_logic import (
     normalize_daily_rhythm,
     normalize_height_cm,
     normalize_weight_kg,
+    parse_nutrition_entries,
 )
 
 router = APIRouter(prefix="/api", tags=["dashboard & checkins"])
@@ -62,7 +64,10 @@ class StressCheckinRequest(BaseModel):
 
 
 class NutritionCheckinRequest(BaseModel):
-    nutrition_text: str = Field(default="", max_length=600)
+    nutrition_entries: list[str] | None = Field(default=None, description="Полный список приёмов пищи за сегодня")
+    add_entry: str | None = Field(default=None, max_length=240, description="Добавить один новый приём пищи за сегодня")
+    remove_entry_index: int | None = Field(default=None, ge=0, le=50)
+    nutrition_text: str | None = Field(default=None, max_length=600)
     hydration_level: str | None = Field(
         default=None,
         max_length=24,
@@ -78,8 +83,13 @@ class ActivityCheckinRequest(BaseModel):
         max_length=24,
         description="'minimal' | 'short_walk' | 'active_day' | 'workout'",
     )
+    activity_intensity: str | None = Field(
+        default=None,
+        max_length=16,
+        description="'light' | 'moderate' | 'high' | ''",
+    )
     activity_note: str | None = Field(default=None, max_length=400)
-    activity_steps: int | None = Field(default=None, ge=0, le=60000)
+    activity_steps: int | None = Field(default=None, ge=0, le=100000)
     # Обратная совместимость со старыми вызовами
     activity_code: str | None = None
     activity_title: str = Field(default="", max_length=128)
@@ -312,12 +322,32 @@ async def checkin_nutrition(
 ):
     checkin, _ = await _get_or_create_today_checkin(db, user)
 
-    nut_text = (payload.nutrition_text or "").strip()
     hyd_code = (payload.hydration_level or "").strip().lower()
     if hyd_code and hyd_code not in HYDRATION_LEVELS:
         raise HTTPException(status_code=400, detail="Некорректный уровень объёма жидкости.")
 
+    # Поддержка нескольких приёмов пищи за один день + обратная совместимость с nutrition_text
+    current_entries = parse_nutrition_entries(checkin)
+    if payload.nutrition_entries is not None:
+        current_entries = [str(x).strip()[:200] for x in payload.nutrition_entries if str(x).strip()][:15]
+        if payload.add_entry and payload.add_entry.strip():
+            current_entries.append(payload.add_entry.strip()[:200])
+    elif payload.add_entry is not None:
+        added = payload.add_entry.strip()[:200]
+        if added:
+            current_entries.append(added)
+        current_entries = current_entries[:15]
+    elif payload.remove_entry_index is not None:
+        if 0 <= payload.remove_entry_index < len(current_entries):
+            current_entries.pop(payload.remove_entry_index)
+    elif payload.nutrition_text is not None:
+        raw_txt = payload.nutrition_text.strip()
+        current_entries = [raw_txt[:200]] if raw_txt else []
+
+    nut_text = "; ".join(current_entries)[:600]
+    checkin.nutrition_entries_json = json.dumps(current_entries, ensure_ascii=False)
     checkin.nutrition_text = nut_text
+
     if payload.hydration_level is not None:
         checkin.hydration_level = hyd_code
         checkin.water_glasses = HYDRATION_LEVELS[hyd_code]["legacy_glasses"] if hyd_code else 0
@@ -356,7 +386,7 @@ async def checkin_nutrition(
         tg = flag_to_tag.get(fl)
         if tg and tg not in mapped_tags:
             mapped_tags.append(tg)
-    if nut_text and not nutrition_nlp.get("needs_clarification") and "fatty_fastfood" not in extracted_flags:
+    if nut_text and extracted_flags and "fatty_fastfood" not in extracted_flags:
         if "homemade" not in mapped_tags:
             mapped_tags.append("homemade")
     checkin.meals_tags_json = json.dumps(mapped_tags, ensure_ascii=False)
@@ -379,21 +409,31 @@ async def checkin_activity(
     checkin, _ = await _get_or_create_today_checkin(db, user)
 
     act_code = (payload.activity_level or "").strip().lower()
+    raw_intensity = (payload.activity_intensity or "").strip().lower()
+    if raw_intensity and raw_intensity not in ACTIVITY_INTENSITIES:
+        raise HTTPException(status_code=400, detail="Некорректная интенсивность тренировки (light | moderate | high).")
+
     if act_code:
         if act_code not in ACTIVITY_LEVELS:
             raise HTTPException(status_code=400, detail="Некорректный уровень движения.")
         meta = ACTIVITY_LEVELS[act_code]
         note_clean = (payload.activity_note if payload.activity_note is not None else payload.activity_title).strip()
         checkin.activity_level = act_code
+        checkin.activity_intensity = raw_intensity if act_code == "workout" else ""
         checkin.activity_note = note_clean
         checkin.activity_title = (note_clean or meta["title"])[:128]
+        default_mins = (
+            int(ACTIVITY_INTENSITIES[raw_intensity]["legacy_minutes"])
+            if act_code == "workout" and raw_intensity in ACTIVITY_INTENSITIES
+            else int(meta["legacy_minutes"])
+        )
         checkin.activity_minutes = (
             max(0, min(300, int(payload.activity_minutes)))
             if payload.activity_minutes is not None
-            else int(meta["legacy_minutes"])
+            else default_mins
         )
         if payload.activity_steps is not None:
-            checkin.activity_steps = max(0, min(60000, int(payload.activity_steps)))
+            checkin.activity_steps = max(0, min(100000, int(payload.activity_steps)))
         checkin.activity_done = True
     else:
         # Обратная совместимость со старым форматом запроса
@@ -438,7 +478,11 @@ async def checkin_activity(
             elif new_minutes > 0 or new_steps > 0:
                 checkin.activity_level = "minimal"
 
-    activity_nlp = await analyze_activity_text(checkin.activity_note or "", checkin.activity_level or "")
+    activity_nlp = await analyze_activity_text(
+        checkin.activity_note or "",
+        checkin.activity_level or "",
+        explicit_intensity=checkin.activity_intensity or None,
+    )
     merged_flags = merge_sphere_nlp_flags(checkin.nlp_flags_json, "activity", activity_nlp)
     checkin.nlp_flags_json = json.dumps(merged_flags, ensure_ascii=False)
     checkin.daily_goal_text = ""

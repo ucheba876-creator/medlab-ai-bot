@@ -27,6 +27,7 @@ DAILY_RHYTHMS: dict[str, dict[str, Any]] = {
         "subtitle": "Мягкое восстановление при усталости, недосыпе или высокой загрузке",
         "activity_target_minutes": 20,
         "activity_target_steps": 5000,
+        "activity_target_steps_label": "5 000",
         "water_target_glasses": 5,
         "sleep_optimal_min": 7.5,
         "sleep_optimal_max": 9.0,
@@ -41,6 +42,7 @@ DAILY_RHYTHMS: dict[str, dict[str, Any]] = {
         "subtitle": "Ровный ежедневный баланс учёбы, работы, движения и отдыха",
         "activity_target_minutes": 30,
         "activity_target_steps": 7500,
+        "activity_target_steps_label": "7 500",
         "water_target_glasses": 6,
         "sleep_optimal_min": 7.0,
         "sleep_optimal_max": 8.5,
@@ -55,11 +57,12 @@ DAILY_RHYTHMS: dict[str, dict[str, Any]] = {
         "subtitle": "Регулярные тренировки, высокий тонус и повышенный запрос на восстановление",
         "activity_target_minutes": 45,
         "activity_target_steps": 10000,
+        "activity_target_steps_label": "10 000+",
         "water_target_glasses": 8,
         "sleep_optimal_min": 7.5,
         "sleep_optimal_max": 9.0,
         "coach_hint": (
-            "Выбран интенсивный ритм дня: учитывай регулярные тренировки (45+ минут движения или 10000 шагов), "
+            "Выбран интенсивный ритм дня: учитывай регулярные тренировки (45+ минут движения или 10 000+ шагов), "
             "достаточный белок, водный баланс и качественное восстановление мышц и сна."
         ),
     },
@@ -126,26 +129,36 @@ ACTIVITY_LEVELS: dict[str, dict[str, Any]] = {
         "code": "minimal",
         "title": "Минимум движения",
         "short_label": "Минимум движения",
+        "guide": "в основном сидя",
         "legacy_minutes": 8,
     },
     "short_walk": {
         "code": "short_walk",
         "title": "Короткая прогулка",
         "short_label": "Короткая прогулка",
+        "guide": "15–25 мин пешком",
         "legacy_minutes": 20,
     },
     "active_day": {
         "code": "active_day",
         "title": "Активный день",
         "short_label": "Активный день",
+        "guide": "много ходьбы, 7 000+",
         "legacy_minutes": 35,
     },
     "workout": {
         "code": "workout",
         "title": "Тренировка",
         "short_label": "Тренировка",
+        "guide": "спорт, зал, бег",
         "legacy_minutes": 50,
     },
+}
+
+ACTIVITY_INTENSITIES: dict[str, dict[str, Any]] = {
+    "light": {"code": "light", "label": "Лёгкая", "legacy_minutes": 30},
+    "moderate": {"code": "moderate", "label": "Средняя", "legacy_minutes": 45},
+    "high": {"code": "high", "label": "Высокая", "legacy_minutes": 60},
 }
 
 SLEEP_FLAG_LABELS_RU = {
@@ -453,10 +466,43 @@ def resolve_activity_level(checkin: DailyCheckin | None) -> str:
     return "minimal"
 
 
+def parse_nutrition_entries(checkin: DailyCheckin | None) -> list[str]:
+    """Возвращает список отдельных приёмов пищи за день из nutrition_entries_json или nutrition_text."""
+    if not checkin:
+        return []
+    raw_json = getattr(checkin, "nutrition_entries_json", "") or ""
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, list):
+                cleaned = [str(x).strip()[:200] for x in parsed if str(x).strip()]
+                if cleaned:
+                    return cleaned
+        except Exception:
+            pass
+    txt = (getattr(checkin, "nutrition_text", "") or "").strip()
+    if not txt:
+        return []
+    return [txt[:200]]
+
+
+def resolve_activity_intensity(checkin: DailyCheckin | None, nlp_flags: dict[str, Any] | None = None) -> str:
+    """Возвращает интенсивность нагрузки: явную от пользователя или из NLP-флагов."""
+    if checkin:
+        raw_i = (getattr(checkin, "activity_intensity", "") or "").strip().lower()
+        if raw_i in ACTIVITY_INTENSITIES:
+            return raw_i
+    if nlp_flags:
+        nlp_i = str((nlp_flags.get("activity") or {}).get("intensity") or "").strip().lower()
+        if nlp_i in ACTIVITY_INTENSITIES:
+            return nlp_i
+    return ""
+
+
 def _has_food_text_or_tags(checkin: DailyCheckin | None) -> bool:
     if not checkin:
         return False
-    if (getattr(checkin, "nutrition_text", "") or "").strip():
+    if parse_nutrition_entries(checkin):
         return True
     try:
         tags = json.loads(checkin.meals_tags_json or "[]")
@@ -475,6 +521,14 @@ def _has_nutrition_record(checkin: DailyCheckin | None) -> bool:
     return (checkin.water_glasses or 0) > 0
 
 
+def _format_meals_count_ru(count: int) -> str:
+    if count == 1:
+        return "1 приём"
+    if 2 <= count <= 4:
+        return f"{count} приёма"
+    return f"{count} приёмов"
+
+
 def build_sphere_facts(checkin: DailyCheckin | None) -> dict[str, str]:
     """Сухие факты за сегодня для 4 спокойных карточек «Контекст дня» (без баллов и процентов)."""
     if not checkin:
@@ -484,18 +538,28 @@ def build_sphere_facts(checkin: DailyCheckin | None) -> dict[str, str]:
     sleep_fact = f"{float(sh):g} ч" if (sh is not None and float(sh) > 0) else "—"
 
     hyd_code = resolve_hydration_level(checkin)
-    has_food = _has_food_text_or_tags(checkin)
+    entries = parse_nutrition_entries(checkin)
+    has_food = len(entries) > 0 or _has_food_text_or_tags(checkin)
+    meals_lbl = _format_meals_count_ru(len(entries)) if len(entries) > 1 else "записано"
     if hyd_code in HYDRATION_LEVELS and has_food:
-        nutrition_fact = f"{HYDRATION_LEVELS[hyd_code]['label']} · записано"
+        nutrition_fact = f"{HYDRATION_LEVELS[hyd_code]['label']} · {meals_lbl}"
     elif hyd_code in HYDRATION_LEVELS:
         nutrition_fact = HYDRATION_LEVELS[hyd_code]["label"]
     elif has_food:
-        nutrition_fact = "Записано"
+        nutrition_fact = f"{_format_meals_count_ru(len(entries))}" if len(entries) > 1 else "Записано"
     else:
         nutrition_fact = "—"
 
     act_code = resolve_activity_level(checkin)
-    activity_fact = ACTIVITY_LEVELS[act_code]["title"] if act_code in ACTIVITY_LEVELS else "—"
+    if act_code in ACTIVITY_LEVELS:
+        act_title = ACTIVITY_LEVELS[act_code]["title"]
+        int_code = (getattr(checkin, "activity_intensity", "") or "").strip().lower()
+        if act_code == "workout" and int_code in ACTIVITY_INTENSITIES:
+            activity_fact = f"{act_title} · {ACTIVITY_INTENSITIES[int_code]['label'].lower()}"
+        else:
+            activity_fact = act_title
+    else:
+        activity_fact = "—"
 
     st_code = resolve_stress_state(checkin)
     stress_fact = STRESS_STATES[st_code]["title"] if st_code in STRESS_STATES else "—"
@@ -509,20 +573,23 @@ def build_sphere_facts(checkin: DailyCheckin | None) -> dict[str, str]:
 
 
 def extract_recent_nutrition_entries(checkin_rows: list[DailyCheckin], limit: int = 5) -> list[str]:
-    """Возвращает 3–5 последних уникальных записей питания пользователя из БД для вставки в 1 тап."""
+    """Возвращает 3–5 последних уникальных записей приёмов пищи из БД для вставки в 1 тап."""
     seen_norm: set[str] = set()
     entries: list[str] = []
     for row in checkin_rows:
-        txt = (getattr(row, "nutrition_text", "") or "").strip()
-        if not txt or len(txt) < 3:
-            continue
-        key = " ".join(txt.lower().split())
-        if key in seen_norm:
-            continue
-        seen_norm.add(key)
-        entries.append(txt[:160])
-        if len(entries) >= limit:
-            break
+        row_items = parse_nutrition_entries(row)
+        # Если в одном дне несколько записей, идём с самых свежих
+        for item in reversed(row_items):
+            txt = item.strip()
+            if not txt or len(txt) < 3:
+                continue
+            key = " ".join(txt.lower().split())
+            if key in seen_norm:
+                continue
+            seen_norm.add(key)
+            entries.append(txt[:140])
+            if len(entries) >= limit:
+                return entries
     return entries
 
 
@@ -532,27 +599,32 @@ def build_daily_focus(
     lifestyle_lab_focus: dict[str, Any] | None,
     daily_rhythm: str | None = "standard",
 ) -> dict[str, Any]:
-    """Мгновенно пересчитывает «Вывод / Фокус дня» по свежим отметкам и анализам + готовит запрос для ИИ-Ассистента."""
+    """Мгновенно пересчитывает «Вывод / Фокус дня» по свежим отметкам и анализам + готовит запрос для ИИ-Ассистента.
+
+    Строго синхронизируется с уже введёнными фактами:
+    - при жидкости 2–3 л или 3+ л НИКОГДА не советует «выпить ещё воды»;
+    - при коротком сне + высоком стрессе предлагает восстановление, снижение нагрузки, лёгкий ужин и ранний отбой.
+    """
     rhythm = get_rhythm_meta(daily_rhythm)
     target_min = int(rhythm["activity_target_minutes"])
     lab_hint = lifestyle_lab_focus["hint"] if lifestyle_lab_focus else ""
     lab_label = lifestyle_lab_focus["markers_label"] if lifestyle_lab_focus else ""
 
     nut_nlp = nlp_flags.get("nutrition") or {}
-    needs_clarification = bool(nut_nlp.get("needs_clarification"))
 
     facts = build_sphere_facts(checkin)
     filled_parts: list[str] = []
     if facts["sleep"] != "—":
         filled_parts.append(f"сон {facts['sleep']}")
     if facts["nutrition"] != "—":
-        nut_txt = (getattr(checkin, "nutrition_text", "") or "").strip() if checkin else ""
+        entries = parse_nutrition_entries(checkin)
+        nut_preview = "; ".join(entries)[:64] if entries else ""
         hyd_code = resolve_hydration_level(checkin)
         hyd_lbl = HYDRATION_LEVELS[hyd_code]["label"] if hyd_code in HYDRATION_LEVELS else ""
-        if nut_txt and hyd_lbl:
-            filled_parts.append(f"питание ({nut_txt[:48]}), жидкость {hyd_lbl}")
-        elif nut_txt:
-            filled_parts.append(f"питание ({nut_txt[:48]})")
+        if nut_preview and hyd_lbl:
+            filled_parts.append(f"питание ({nut_preview}), жидкость {hyd_lbl}")
+        elif nut_preview:
+            filled_parts.append(f"питание ({nut_preview})")
         elif hyd_lbl:
             filled_parts.append(f"жидкость {hyd_lbl}")
     if facts["activity"] != "—":
@@ -573,7 +645,7 @@ def build_daily_focus(
                 f"Ритм «{rhythm['title']}»: отметьте сон, питание, движение или стресс — вывод дня обновится сразу."
             )
             coach_prompt = (
-                f"Подскажи простой ориентир на сегодня для ритма «{rhythm['title']}» по питанию, воде и отдыху."
+                f"Подскажи простой ориентир на сегодня для ритма «{rhythm['title']}» по сну, питанию и отдыху."
             )
         return {
             "text": focus_text,
@@ -586,6 +658,7 @@ def build_daily_focus(
     st_code = resolve_stress_state(checkin)
     hyd_code = resolve_hydration_level(checkin)
     act_code = resolve_activity_level(checkin)
+    hydration_sufficient = hyd_code in {"2_3l", "3l_plus"}
 
     sleep_flags = set((nlp_flags.get("sleep") or {}).get("flags") or [])
     nut_flags = set(nut_nlp.get("flags") or [])
@@ -593,8 +666,24 @@ def build_daily_focus(
 
     has_sleep_disruption = bool(sleep_flags) or (getattr(checkin, "sleep_quality", "") == "groggy")
     short_sleep = sh is not None and float(sh) < 6.5
+    high_stress = st_code in {"high_stress", "exhaustion"}
 
-    if short_sleep or has_sleep_disruption:
+    if (short_sleep or has_sleep_disruption) and high_stress:
+        # Комбо: короткий сон + высокий стресс -> восстановление, снижение нагрузки, лёгкий ужин и гигиена сна
+        disruption_detail = ""
+        if sleep_flags:
+            labels = [SLEEP_FLAG_LABELS_RU[f] for f in sleep_flags if f in SLEEP_FLAG_LABELS_RU]
+            if labels:
+                disruption_detail = f" ({', '.join(labels)})"
+        focus_text = (
+            f"Короткий сон{disruption_detail} и высокое напряжение требуют режима восстановления: "
+            "сократите лишнюю нагрузку, выберите простой тёплый ужин без тяжести и приглушите экраны за 30–40 минут до сна."
+        )
+        coach_prompt = (
+            f"Контекст дня: {', '.join(filled_parts)}{disruption_detail}. "
+            "Как снизить нагрузку, что лёгкого приготовить на ужин и как спокойно подготовиться ко сну?"
+        )
+    elif short_sleep or has_sleep_disruption:
         disruption_detail = ""
         if sleep_flags:
             labels = [SLEEP_FLAG_LABELS_RU[f] for f in sleep_flags if f in SLEEP_FLAG_LABELS_RU]
@@ -605,17 +694,22 @@ def build_daily_focus(
                 f"После неполного восстановления сна{disruption_detail} держите щадящий темп без перегрузок, "
                 f"а с учётом анализов ({lab_label}) {lab_hint}."
             )
+        elif hydration_sufficient:
+            focus_text = (
+                f"Сон сегодня неполный{disruption_detail}: питьевой режим уже в норме, "
+                "выберите спокойный темп без тяжёлых тренировок, лёгкий ужин и ранний отбой."
+            )
         else:
             focus_text = (
-                f"Сон сегодня неполный{disruption_detail}: поддержите водный баланс (1–2 л воды или несладкого чая), "
-                "выберите спокойную прогулку вместо тяжёлых нагрузок и запланируйте ранний отбой."
+                f"Сон сегодня неполный{disruption_detail}: выберите спокойный темп без перегрузок, "
+                "не заменяйте отдых лишним кофе и запланируйте ранний отбой."
             )
         coach_prompt = (
             f"Контекст дня: {', '.join(filled_parts)}{disruption_detail}"
             + (f"; анализы: {lab_label}." if lab_label else ".")
-            + " Как мягко поддержать силы днём в еде и режиме без лишнего кофе и перегрузки?"
+            + " Как мягко восстановиться до вечера и выстроить режим сна без перегрузки?"
         )
-    elif st_code in {"high_stress", "exhaustion"}:
+    elif high_stress:
         reason_hint = ""
         if stress_cats:
             cat_lbl = STRESS_CATEGORY_LABELS_RU.get(stress_cats[0], "")
@@ -629,32 +723,44 @@ def build_daily_focus(
         else:
             focus_text = (
                 f"Отмечено высокое напряжение{reason_hint}: устройте 5 минут тишины с плавным выдохом, "
-                "не пропускайте тёплый приём пищи и снизьте вечерний поток уведомлений."
+                "выберите тёплый простой ужин и снизьте вечерний поток уведомлений."
             )
         coach_prompt = (
             f"Контекст дня: {', '.join(filled_parts)}{reason_hint}"
             + (f"; анализы: {lab_label}." if lab_label else ".")
-            + " Что простого съесть и как спокойно разгрузить вечер без экрана?"
+            + " Как спокойно разгрузить вечер без экрана и подготовиться ко сну?"
         )
-    elif hyd_code == "under_1l" or ("fatty_fastfood" in nut_flags or "sweet" in nut_flags):
-        if hyd_code == "under_1l":
+    elif hyd_code == "under_1l":
+        focus_text = (
+            "Жидкости пока меньше 1 л: держите под рукой чистую воду или несладкий чай, "
+            + (
+                f"а в следующем приёме пищи с учётом анализов ({lab_label}) {lab_hint}."
+                if lifestyle_lab_focus
+                else "а в следующем приёме пищи добавьте белок и свежие овощи."
+            )
+        )
+        coach_prompt = (
+            f"Контекст дня: {', '.join(filled_parts)}"
+            + (f"; анализы: {lab_label}." if lab_label else ".")
+            + " Предложи простой и доступный ужин из обычных продуктов для ровного самочувствия."
+        )
+    elif "fatty_fastfood" in nut_flags or "sweet" in nut_flags:
+        if hydration_sufficient:
             focus_text = (
-                "Жидкости пока меньше 1 л: держите под рукой воду или несладкий чай, "
-                + (
-                    f"а в следующем приёме пищи с учётом анализов ({lab_label}) {lab_hint}."
-                    if lifestyle_lab_focus
-                    else "а на ужин добавьте белок и свежие овощи."
-                )
+                "В рационе сегодня были плотные или сладкие блюда — питьевой баланс уже достаточный, "
+                "выровняйте день простым белково-овощным ужином"
+                + (f" (с учётом анализов: {lab_label})." if lifestyle_lab_focus else ".")
             )
         else:
             focus_text = (
-                "В рационе сегодня были плотные или сладкие блюда — выровняйте баланс водой и простым белково-овощным ужином"
+                "В рационе сегодня были плотные или сладкие блюда — выровняйте баланс простым белково-овощным ужином "
+                "и стаканом чистой воды"
                 + (f" (с учётом анализов: {lab_label})." if lifestyle_lab_focus else ".")
             )
         coach_prompt = (
             f"Контекст дня: {', '.join(filled_parts)}"
             + (f"; анализы: {lab_label}." if lab_label else ".")
-            + " Предложи 3 простых и вкусных варианта на следующий приём пищи для ровного самочувствия."
+            + " Предложи 3 простых бюджетных варианта ужина из обычных продуктов."
         )
     elif act_code in {"", "minimal"}:
         if lifestyle_lab_focus:
@@ -679,23 +785,25 @@ def build_daily_focus(
         )
         coach_prompt = (
             f"Контекст дня: {', '.join(filled_parts)}; анализы: {lab_label}. "
-            "Что простого и вкусного приготовить на вечер с учётом этих показателей?"
+            "Что простого приготовить на вечер с учётом этих показателей?"
         )
     else:
-        focus_text = (
-            f"Спокойный устойчивый ритм ({', '.join(filled_parts[:3])}). "
-            "Сохраните питьевой баланс и приглушите экраны за 30 минут до сна."
+        tail = (
+            "Приглушите экраны за 30 минут до сна, чтобы закрепить ровное восстановление."
+            if hydration_sufficient
+            else "Сохраните спокойный ритм и приглушите экраны за 30 минут до сна."
         )
+        focus_text = f"Спокойный устойчивый ритм ({', '.join(filled_parts[:3])}). {tail}"
         coach_prompt = (
             f"Контекст дня: {', '.join(filled_parts)}. "
-            "Подскажи идею вкусного ужина за 10–15 минут и спокойного завершения дня."
+            "Подскажи идею простого ужина из обычных продуктов и спокойного завершения дня."
         )
 
     return {
         "text": focus_text,
         "coach_prompt": coach_prompt,
         "facts_summary": " · ".join(filled_parts),
-        "needs_nutrition_clarification": needs_clarification,
+        "needs_nutrition_clarification": False,
     }
 
 
@@ -797,6 +905,8 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
     stress_state_code = resolve_stress_state(today_checkin)
     hydration_code = resolve_hydration_level(today_checkin)
     activity_code = resolve_activity_level(today_checkin)
+    activity_intensity_code = resolve_activity_intensity(today_checkin, today_nlp_flags)
+    today_nutrition_entries = parse_nutrition_entries(today_checkin)
 
     height_cm = getattr(user, "height_cm", None)
     weight_kg = getattr(user, "weight_kg", None)
@@ -804,6 +914,7 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
 
     return {
         "date": today_iso,
+        "server_local_date": today_iso,
         "timezone": user.timezone,
         "daily_rhythm": rhythm_meta,
         "rhythm_options": list(DAILY_RHYTHMS.values()),
@@ -840,6 +951,7 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
             )
             if today_checkin
             else "",
+            "nutrition_entries": today_nutrition_entries,
             "nutrition_text": (getattr(today_checkin, "nutrition_text", "") or "") if today_checkin else "",
             "hydration_level": hydration_code,
             "hydration_label": HYDRATION_LEVELS[hydration_code]["label"] if hydration_code in HYDRATION_LEVELS else "",
@@ -848,6 +960,12 @@ async def build_dashboard_state(db: AsyncSession, user: User) -> dict:
             "activity_done": today_checkin.activity_done if today_checkin else False,
             "activity_level": activity_code,
             "activity_level_label": ACTIVITY_LEVELS[activity_code]["title"] if activity_code in ACTIVITY_LEVELS else "",
+            "activity_intensity": activity_intensity_code,
+            "activity_intensity_label": (
+                ACTIVITY_INTENSITIES[activity_intensity_code]["label"]
+                if activity_intensity_code in ACTIVITY_INTENSITIES
+                else ""
+            ),
             "activity_minutes": today_checkin.activity_minutes if today_checkin else 0,
             "activity_steps": int(getattr(today_checkin, "activity_steps", 0) or 0) if today_checkin else 0,
             "activity_title": today_checkin.activity_title if today_checkin else "",

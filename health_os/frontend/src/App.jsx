@@ -213,6 +213,7 @@ const DEFAULT_RHYTHMS = [
     subtitle: "Восстановление и мягкий темп",
     activity_target_minutes: 20,
     activity_target_steps: 5000,
+    activity_target_steps_label: "5 000",
     water_target_glasses: 5,
   },
   {
@@ -221,6 +222,7 @@ const DEFAULT_RHYTHMS = [
     subtitle: "Ровный ежедневный баланс",
     activity_target_minutes: 30,
     activity_target_steps: 7500,
+    activity_target_steps_label: "7 500",
     water_target_glasses: 6,
   },
   {
@@ -229,9 +231,36 @@ const DEFAULT_RHYTHMS = [
     subtitle: "Регулярные тренировки и тонус",
     activity_target_minutes: 45,
     activity_target_steps: 10000,
+    activity_target_steps_label: "10 000+",
     water_target_glasses: 8,
   },
 ];
+
+function formatStepsTarget(r) {
+  if (!r) return "7 500";
+  if (r.activity_target_steps_label) return r.activity_target_steps_label;
+  if (r.code === "intensive" || Number(r.activity_target_steps) >= 10000) {
+    return "10 000+";
+  }
+  return Number(r.activity_target_steps || 7500).toLocaleString("ru-RU");
+}
+
+function getLocalDateIsoForTz(tzName = "Asia/Almaty") {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: tzName || "Asia/Almaty",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+}
 
 function RhythmSelector({ value, options, onChange, disabled = false }) {
   const items =
@@ -257,8 +286,7 @@ function RhythmSelector({ value, options, onChange, disabled = false }) {
           >
             <div className="text-xs font-semibold text-ink">{r.title}</div>
             <div className="text-[10px] text-ink-muted mt-0.5 tabular-nums">
-              {r.activity_target_minutes} мин ·{" "}
-              {Number(r.activity_target_steps).toLocaleString("ru-RU")} шаг.
+              {r.activity_target_minutes} мин · {formatStepsTarget(r)} шаг.
             </div>
           </button>
         );
@@ -284,16 +312,16 @@ export default function App() {
   const [labsTargetPanel, setLabsTargetPanel] = useState(null);
   const [coachInitialPrompt, setCoachInitialPrompt] = useState(null);
   const [activeSphere, setActiveSphere] = useState(null);
-  const [nutritionClarifyPending, setNutritionClarifyPending] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Поля создания нового профиля
+  // Поля создания нового профиля (ритм дня при регистрации — необязателен, по умолчанию «Стандартный»)
   const [regName, setRegName] = useState("");
   const [regGender, setRegGender] = useState("f");
   const [regAge, setRegAge] = useState(22);
   const [regHeight, setRegHeight] = useState("");
   const [regWeight, setRegWeight] = useState("");
   const [regRhythm, setRegRhythm] = useState("standard");
+  const [showRegRhythm, setShowRegRhythm] = useState(false);
   const [showNewProfileFormInTab, setShowNewProfileFormInTab] = useState(false);
 
   // Поля редактирования текущего профиля во вкладке Профиль
@@ -307,6 +335,34 @@ export default function App() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  // Автоматическое обновление карточек «Контекста дня» после 00:00 по локальному времени профиля
+  useEffect(() => {
+    if (!profile || !dashboard?.date) return undefined;
+    const tz = profile.timezone || dashboard.timezone || "Asia/Almaty";
+
+    const checkMidnightRollover = () => {
+      const nowLocalDate = getLocalDateIsoForTz(tz);
+      if (nowLocalDate && dashboard.date && nowLocalDate !== dashboard.date) {
+        loadAllUserData().catch(() => {});
+      }
+    };
+
+    const intervalId = window.setInterval(checkMidnightRollover, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        checkMidnightRollover();
+      }
+    };
+    window.addEventListener("focus", checkMidnightRollover);
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", checkMidnightRollover);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [profile, dashboard?.date, dashboard?.timezone, loadAllUserData]);
 
   useEffect(() => {
     if (!profile) return;
@@ -624,7 +680,7 @@ export default function App() {
     );
   }
 
-  async function handleCheckinSave(fn, payload, sphereLabel, sphereCode) {
+  async function handleCheckinSave(fn, payload, sphereLabel) {
     setBusy(true);
     setError("");
     try {
@@ -632,20 +688,8 @@ export default function App() {
       setDashboard(res.dashboard);
       api.getMlRisks().then(setMlData).catch(() => {});
       api.getMe().then(setProfile).catch(() => {});
-
-      const needsClar = Boolean(
-        sphereCode === "nutrition" &&
-          res?.nlp_flags?.nutrition?.needs_clarification
-      );
-
-      if (needsClar && !nutritionClarifyPending) {
-        setNutritionClarifyPending(true);
-        showToast("Запись сохранена · уточните состав блюда");
-      } else {
-        setNutritionClarifyPending(false);
-        setActiveSphere(null);
-        showToast(`${sphereLabel}: сохранено`);
-      }
+      setActiveSphere(null);
+      showToast(`${sphereLabel}: сохранено`);
     } catch (err) {
       setError(err.message);
       hapticNotify("error");
@@ -935,13 +979,31 @@ export default function App() {
                   )}
 
                   <div className="space-y-1.5">
-                    <div className="text-xs text-ink-muted">Ритм дня:</div>
-                    <RhythmSelector
-                      value={regRhythm}
-                      options={rhythmOptions}
-                      onChange={setRegRhythm}
-                      disabled={busy}
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowRegRhythm((v) => !v)}
+                      className="tactile-btn text-[11px] font-medium text-ink-muted hover:text-brand inline-flex items-center gap-1"
+                    >
+                      <span>
+                        {showRegRhythm
+                          ? "Скрыть настройку ритма дня"
+                          : "Настроить ритм дня (необязательно · по умолчанию Стандартный)"}
+                      </span>
+                      <ChevronRightIcon
+                        size={11}
+                        className={`transition-transform ${showRegRhythm ? "rotate-90" : ""}`}
+                      />
+                    </button>
+                    {showRegRhythm && (
+                      <div className="animate-fade-in">
+                        <RhythmSelector
+                          value={regRhythm}
+                          options={rhythmOptions}
+                          onChange={setRegRhythm}
+                          disabled={busy}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <button
@@ -1152,10 +1214,6 @@ export default function App() {
                   onOpenLabsPanel={handleOpenLabsPanel}
                   onOpenProfile={() => setActiveTab("profile")}
                   onAskCoach={handleAskCoachFromFocus}
-                  onClarifyNutrition={() => {
-                    setNutritionClarifyPending(true);
-                    setActiveSphere("nutrition");
-                  }}
                 />
 
                 <HealthRings
@@ -1165,7 +1223,6 @@ export default function App() {
                   filledCount={dashboard.filled_spheres_today}
                   allSpheresCompleted={dashboard.all_spheres_completed_today}
                   onSelectSphere={(s) => {
-                    setNutritionClarifyPending(false);
                     setActiveSphere(s);
                   }}
                 />
@@ -1198,10 +1255,6 @@ export default function App() {
               <CoachTab
                 initialPrompt={coachInitialPrompt}
                 onInitialPromptConsumed={() => setCoachInitialPrompt(null)}
-                onActionDone={() => {
-                  loadAllUserData();
-                  showToast("Рекомендация отмечена в дневнике");
-                }}
               />
             </div>
           )}
@@ -1445,11 +1498,7 @@ export default function App() {
                         <p className="text-[11px] text-ink-muted leading-snug">
                           {dashboard.daily_rhythm.subtitle}. Ориентир движения:{" "}
                           {dashboard.daily_rhythm.activity_target_minutes} мин
-                          или{" "}
-                          {Number(
-                            dashboard.daily_rhythm.activity_target_steps
-                          ).toLocaleString("ru-RU")}{" "}
-                          шагов.
+                          или {formatStepsTarget(dashboard.daily_rhythm)} шагов.
                         </p>
                       )}
                     </div>
@@ -1601,12 +1650,6 @@ export default function App() {
                                 {AGE_RANGE_NOTICE}
                               </div>
                             )}
-                            <RhythmSelector
-                              value={regRhythm}
-                              options={rhythmOptions}
-                              onChange={setRegRhythm}
-                              disabled={busy}
-                            />
                             <button
                               type="submit"
                               disabled={busy || tabRegAgeState.showRangeNotice}
@@ -1785,23 +1828,17 @@ export default function App() {
         sphere={activeSphere}
         todayCheckin={dashboard.today_checkin}
         recentNutritionEntries={dashboard.recent_nutrition_entries}
-        clarificationNotice={nutritionClarifyPending}
         busy={busy}
         onClose={() => {
-          setNutritionClarifyPending(false);
           setActiveSphere(null);
         }}
-        onSaveSleep={(p) =>
-          handleCheckinSave(api.checkinSleep, p, "Сон", "sleep")
-        }
-        onSaveStress={(p) =>
-          handleCheckinSave(api.checkinStress, p, "Стресс", "stress")
-        }
+        onSaveSleep={(p) => handleCheckinSave(api.checkinSleep, p, "Сон")}
+        onSaveStress={(p) => handleCheckinSave(api.checkinStress, p, "Стресс")}
         onSaveNutrition={(p) =>
-          handleCheckinSave(api.checkinNutrition, p, "Питание", "nutrition")
+          handleCheckinSave(api.checkinNutrition, p, "Питание")
         }
         onSaveActivity={(p) =>
-          handleCheckinSave(api.checkinActivity, p, "Движение", "activity")
+          handleCheckinSave(api.checkinActivity, p, "Движение")
         }
       />
 

@@ -1,31 +1,31 @@
-"""Маршруты вкладки «Анализы» (MAIN_PROJECT.md §9, Спринт 3 Волна 3).
+"""Маршруты вкладки «Анализы» (Спринт 4 Волна 3).
 
 Полный цикл:
-1. POST /api/labs/parse       — разбор фото/PDF строго в памяти (BytesIO) или текста -> черновик для ручной проверки.
-2. POST /api/labs/demo-draft  — синтетический черновик без загрузки файла.
-3. POST /api/labs/confirm     — сохранение проверенных цифр в Neon (ho_lab_results).
-4. GET  /api/labs/overview    — 4 жизненные панели + свёрнутый блок «Для врача», CSS-шкалы, «Было / Стало», правила для коуча.
-5. POST /api/labs/memo        — структурированная 4-блочная «Шпаргалка врачу» (RU / ҚАЗ) со сводкой за 14 дней из БД ho_*.
+1. POST /api/labs/parse        — разбор фото/PDF строго в памяти (BytesIO) или текста -> черновик для ручной проверки.
+2. POST /api/labs/demo-draft   — синтетический черновик без загрузки файла.
+3. POST /api/labs/confirm      — сохранение проверенных цифр в Neon (ho_lab_results).
+4. GET  /api/labs/overview     — 4 жизненные панели с пояснениями + блок «Базовый чекап (для врача)», CSS-шкалы,
+                                 «Было / Стало», Retest Tracker и «Общая картина» по анализам.
+5. POST /api/labs/retest-date  — ручная перезапись даты контрольной пересдачи, назначенной врачом.
+6. DELETE /api/labs/retest-date/{marker_code} — сброс ручной даты к справочному интервалу.
 """
 
 from __future__ import annotations
 
 import base64
-from datetime import date, datetime, timedelta, timezone
-import json
+from datetime import date, timedelta
 import re
 from typing import Any
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import decode_session_token, get_current_user
 from app.database import get_db
-from app.demo_seed import get_user_tz
-from app.models import DailyCheckin, DoctorOrder, LabResult, User, XPEvent
+from app.models import LabResult, RetestOverride, User
 from app.services.clinical_markers import (
     CODES,
     LIFESTYLE_CODES,
@@ -44,22 +44,27 @@ from app.services.clinical_markers import (
     marker_name,
     marker_panel,
     marker_range,
+    marker_short_desc,
     marker_status,
     marker_status_code,
     marker_unit,
     normalize_gender,
     normalize_lang,
     panel_essence,
+    panel_explain,
     panel_subtitle,
     panel_title,
 )
 from app.services.health_logic import compute_bmi, compute_bmi_note, local_today
 from app.services.lab_parser_service import (
     build_deterministic_clinical_notes,
-    build_structured_doctor_memo,
     disclaimer_text,
     parse_lab_upload_in_memory,
     serialize_draft_markers,
+)
+from app.services.period_summary_service import (
+    build_general_picture_labs,
+    build_retest_tracker,
 )
 
 router = APIRouter(prefix="/api/labs", tags=["labs"])
@@ -139,9 +144,11 @@ class DemoDraftRequest(BaseModel):
     lang: str | None = None
 
 
-class DoctorMemoRequest(BaseModel):
+class RetestDateRequest(BaseModel):
+    marker_code: str = Field(default="ALL", max_length=32, description="Код маркера или 'ALL'")
+    doctor_retest_date: str = Field(..., description="Назначенная врачом дата пересдачи YYYY-MM-DD")
+    note: str = Field(default="", max_length=255)
     lang: str | None = None
-    values_override: dict[str, Any] | None = None
 
 
 def _is_trend_improved(code: str, g: str, prev_v: float, curr_v: float) -> bool:
@@ -162,6 +169,7 @@ def _build_catalog(gender: str, lang: str) -> list[dict[str, Any]]:
         {
             "code": c,
             "name": marker_name(c, lk),
+            "short_desc": marker_short_desc(c, lk),
             "unit": marker_unit(c, lk),
             "canonical_unit": MARKERS[c]["unit"],
             "range": marker_range(c, g),
@@ -197,6 +205,7 @@ def _build_panels_directory(gender: str, lang: str, saved_codes: set[str]) -> li
             "title": panel_title(p_code, lk),
             "essence": panel_essence(p_code, lk),
             "subtitle": panel_subtitle(p_code, lk),
+            "explain": panel_explain(p_code, lk),
             "order": p_meta["order"],
             "is_doctor_block": bool(p_meta.get("is_doctor_block")),
             "collapsed_by_default": bool(p_meta.get("collapsed_by_default")),
@@ -231,117 +240,6 @@ async def _load_latest_and_prev_by_marker(
         elif c not in previous and row.taken_at != latest[c].taken_at:
             previous[c] = row
     return latest, previous, len(distinct_dates)
-
-
-async def _compute_14d_regime_summary(db: AsyncSession, user: User) -> dict[str, Any]:
-    """Считает реальную 14-дневную сводку режима из таблиц ho_* (сон, стресс, % назначений врача)."""
-    tz = get_user_tz(user.timezone)
-    today = local_today(user.timezone)
-    since_date = today - timedelta(days=13)
-    since_iso = since_date.isoformat()
-
-    checkins = list(
-        (
-            await db.scalars(
-                select(DailyCheckin)
-                .where(DailyCheckin.user_id == user.id, DailyCheckin.date >= since_iso)
-                .order_by(DailyCheckin.date.desc())
-            )
-        ).all()
-    )
-
-    sleep_vals = [float(c.sleep_hours) for c in checkins if c.sleep_hours is not None]
-    stress_vals = [int(c.stress_level) for c in checkins if c.stress_level is not None]
-    activity_days = sum(1 for c in checkins if c.activity_done or (c.activity_minutes or 0) > 0)
-
-    avg_sleep = round(sum(sleep_vals) / len(sleep_vals), 1) if sleep_vals else None
-    avg_stress = round(sum(stress_vals) / len(stress_vals), 1) if stress_vals else None
-
-    active_orders = list(
-        (
-            await db.scalars(
-                select(DoctorOrder)
-                .where(DoctorOrder.user_id == user.id, DoctorOrder.active.is_(True))
-                .order_by(DoctorOrder.id.asc())
-            )
-        ).all()
-    )
-
-    # Журнал отметок выполнения назначений (ho_xp_events используется только как лог событий, xp=0)
-    order_log_rows = list(
-        (
-            await db.scalars(
-                select(XPEvent).where(
-                    XPEvent.user_id == user.id,
-                    XPEvent.date >= since_iso,
-                    XPEvent.type.like("order_%"),
-                )
-            )
-        ).all()
-    )
-
-    adherence_scores: list[float] = []
-    for order in active_orders:
-        if order.kind == "regular":
-            interval = max(1, int(order.interval_days or 1))
-            created_local_date = (
-                order.created_at.astimezone(tz).date()
-                if order.created_at and order.created_at.tzinfo
-                else today
-            )
-            span_days = max(len(checkins), (today - created_local_date).days + 1, interval)
-            span_days = min(14, span_days)
-            expected = max(1, span_days // interval)
-
-            done_dates: set[str] = {
-                x.date for x in order_log_rows if x.type == f"order_{order.id}"
-            }
-            if order.last_done_at is not None:
-                ld = order.last_done_at if order.last_done_at.tzinfo else order.last_done_at.replace(tzinfo=timezone.utc)
-                ld_local = ld.astimezone(tz).date()
-                if ld_local >= since_date:
-                    done_dates.add(ld_local.isoformat())
-
-            adherence_scores.append(min(1.0, len(done_dates) / float(expected)))
-        else:
-            # Для ограничений (restriction) сверяем соблюдение по тегам питания чек-инов за 14 дней
-            low_title = (order.title or "").lower()
-            if not checkins:
-                adherence_scores.append(1.0)
-            else:
-                compliant_days = 0
-                for c in checkins:
-                    try:
-                        tags = set(json.loads(c.meals_tags_json or "[]"))
-                    except Exception:
-                        tags = set()
-                    violated = False
-                    if any(w in low_title for w in ("сахар", "сладк", "қант", "тәтті")) and (
-                        tags & {"sweet", "soda"}
-                    ):
-                        violated = True
-                    elif any(w in low_title for w in ("фастфуд", "жарен", "қуырыл")) and (
-                        "fastfood" in tags
-                    ):
-                        violated = True
-                    if not violated:
-                        compliant_days += 1
-                adherence_scores.append(compliant_days / float(len(checkins)))
-
-    orders_pct = (
-        round((sum(adherence_scores) / len(adherence_scores)) * 100)
-        if adherence_scores
-        else None
-    )
-
-    return {
-        "checkin_days": len(checkins),
-        "avg_sleep_hours": avg_sleep,
-        "avg_stress_level": avg_stress,
-        "orders_adherence_pct": orders_pct,
-        "orders_total": len(active_orders),
-        "activity_days": activity_days,
-    }
 
 
 def _build_before_after_list(marker_cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -396,6 +294,7 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
         card: dict[str, Any] = {
             "code": c,
             "name": marker_name(c, lk),
+            "short_desc": marker_short_desc(c, lk),
             "value": val,
             "value_fmt": fmt_val(val),
             "unit": marker_unit(c, lk),
@@ -461,6 +360,7 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
             "title": panel_title(p_code, lk),
             "essence": panel_essence(p_code, lk),
             "subtitle": panel_subtitle(p_code, lk),
+            "explain": panel_explain(p_code, lk),
             "order": p_meta["order"],
             "is_doctor_block": is_doc_block,
             "collapsed_by_default": bool(p_meta.get("collapsed_by_default")),
@@ -492,6 +392,8 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
     latest_date = max((r.taken_at for r in latest_rows.values()), default=None)
     user_bmi = compute_bmi(getattr(user, "height_cm", None), getattr(user, "weight_kg", None))
     clinical_summary = build_deterministic_clinical_notes(latest_vals, g, lk, bmi=user_bmi)
+    labs_picture = build_general_picture_labs(latest_vals, g, lk, bmi=user_bmi, latest_date=latest_date)
+    retest_tracker = await build_retest_tracker(db, user, latest_rows, g, lk)
     coach_rules = build_flag_focus_rules(latest_vals, g, lk)
 
     demo_list = [
@@ -522,6 +424,8 @@ async def build_labs_overview(db: AsyncSession, user: User, lang_override: str |
         "traffic_light": traffic_light,
         "before_after": before_after,
         "clinical_summary": clinical_summary,
+        "labs_picture": labs_picture,
+        "retest_tracker": retest_tracker,
         "coach_rules": coach_rules,
         "reference_meta": get_reference_meta(lk),
         "clinical_sources": get_clinical_sources(lk),
@@ -748,43 +652,80 @@ async def confirm_and_save_labs(
     }
 
 
-@router.post("/memo")
-async def create_doctor_memo(
-    payload: DoctorMemoRequest,
+@router.post("/retest-date")
+async def set_doctor_retest_date(
+    payload: RetestDateRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Формирует 4-блочную «Шпаргалку врачу» (RU / ҚАЗ) по анализам и 14-дневному режиму из БД ho_*."""
+    """Сохраняет дату контрольной пересдачи, назначенную врачом (перезаписывает справочный retest_weeks)."""
+    code = (payload.marker_code or "ALL").strip().upper()
+    if code != "ALL" and code not in MARKERS:
+        raise HTTPException(status_code=400, detail="Неизвестный код показателя для пересдачи.")
+
+    dt_str = (payload.doctor_retest_date or "").strip()
+    if not DATE_RE.match(dt_str):
+        raise HTTPException(status_code=400, detail="Некорректный формат даты (ожидается YYYY-MM-DD).")
+    try:
+        date.fromisoformat(dt_str)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Указана несуществующая календарная дата.") from exc
+
+    existing = await db.scalar(
+        select(RetestOverride).where(
+            RetestOverride.user_id == user.id,
+            RetestOverride.marker_code == code,
+        )
+    )
+    if existing:
+        existing.doctor_retest_date = dt_str
+        existing.note = payload.note.strip()[:255]
+    else:
+        db.add(
+            RetestOverride(
+                user_id=user.id,
+                marker_code=code,
+                doctor_retest_date=dt_str,
+                note=payload.note.strip()[:255],
+            )
+        )
+    await db.commit()
+
     lk = normalize_lang(payload.lang or user.lang)
     overview = await build_labs_overview(db, user, lang_override=lk)
+    return {
+        "saved": True,
+        "marker_code": code,
+        "doctor_retest_date": dt_str,
+        "retest_tracker": overview["retest_tracker"],
+        "overview": overview,
+    }
 
-    if payload.values_override:
-        vals = clean_values(payload.values_override)
-        before_after: list[dict[str, Any]] = []
-        distinct_dates_count = 1
-        latest_date = overview.get("today")
+
+@router.delete("/retest-date/{marker_code}")
+async def reset_doctor_retest_date(
+    marker_code: str,
+    lang: str | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Сбрасывает ручную дату врача и возвращает справочный интервал наблюдения."""
+    code = (marker_code or "ALL").strip().upper()
+    if code == "ALL":
+        await db.execute(delete(RetestOverride).where(RetestOverride.user_id == user.id))
     else:
-        vals = {m["code"]: float(m["value"]) for m in overview["traffic_light"]}
-        before_after = overview["before_after"]
-        distinct_dates_count = int(overview["distinct_dates_count"])
-        latest_date = overview.get("latest_taken_at")
-
-    if not vals:
-        raise HTTPException(
-            status_code=400,
-            detail="Сначала загрузите и сохраните хотя бы один бланк анализов, чтобы собрать шпаргалку врачу.",
+        await db.execute(
+            delete(RetestOverride).where(
+                RetestOverride.user_id == user.id,
+                RetestOverride.marker_code == code,
+            )
         )
+    await db.commit()
 
-    regime_14d = await _compute_14d_regime_summary(db, user)
-    user_bmi = compute_bmi(getattr(user, "height_cm", None), getattr(user, "weight_kg", None))
-    return build_structured_doctor_memo(
-        vals=vals,
-        before_after=before_after,
-        distinct_dates_count=distinct_dates_count,
-        latest_date=latest_date,
-        regime_14d=regime_14d,
-        gender=user.gender,
-        age=user.age,
-        lang=lk,
-        bmi=user_bmi,
-    )
+    lk = normalize_lang(lang or user.lang)
+    overview = await build_labs_overview(db, user, lang_override=lk)
+    return {
+        "reset": True,
+        "retest_tracker": overview["retest_tracker"],
+        "overview": overview,
+    }

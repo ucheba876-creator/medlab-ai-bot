@@ -2,47 +2,43 @@ import React, { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import { cleanUiText } from "../lib/cleanText.js";
 import { hapticImpact, hapticNotify } from "../lib/telegram.js";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  SendIcon,
-} from "./Icons.jsx";
+import { ChevronDownIcon, ChevronRightIcon, SendIcon } from "./Icons.jsx";
 import MascotRabbit from "./MascotRabbit.jsx";
 
-const QUICK_STARTERS = [
+const DEFAULT_QUICK_STARTERS = [
   {
-    label: "Хочу жирного",
-    prompt: "Хочу жирного, предложи вкусные простые блюда за 10–15 минут",
+    label: "Питание и ферритин",
+    prompt:
+      "Как поддержать уровень ферритина и энергии простыми повседневными продуктами?",
   },
   {
-    label: "Нет сил готовить",
-    prompt: "Совсем нет сил готовить, что вкусного быстро съесть за 3 минуты",
+    label: "Мало спал и устал",
+    prompt:
+      "Спал около 5 часов и чувствую напряжение — как спокойно выстроить остаток дня и вечер?",
   },
   {
-    label: "Отдых вечером",
-    prompt: "Что поделать вечером от стресса без экрана",
+    label: "Простой ужин дома",
+    prompt:
+      "Предложи 3 простых бюджетных ужина из обычных продуктов на 10–15 минут",
+  },
+  {
+    label: "Вопрос про БАДы",
+    prompt:
+      "Можно ли самостоятельно начать принимать витамин D или магний как БАД?",
   },
 ];
 
-const CRAVING_SHORT_LABELS = {
-  fatty: "Хочу жирного",
-  sweet: "Хочу сладкого",
-  salty: "Хочу солёного",
-  crunchy: "Хочу хрустящего",
-  low_energy: "Нет сил",
-  on_the_go: "Перекус на бегу",
-};
+const STATIC_DISCLAIMER =
+  "ИИ-Ассистент не ставит диагнозы и не назначает лечение";
 
 export default function CoachTab({
-  onActionDone,
   initialPrompt = null,
   onInitialPromptConsumed,
 }) {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [cravingButtons, setCravingButtons] = useState([]);
+  const [quickStarters, setQuickStarters] = useState(DEFAULT_QUICK_STARTERS);
   const [contextBadges, setContextBadges] = useState([]);
   const [showContextList, setShowContextList] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -52,8 +48,8 @@ export default function CoachTab({
   const inputRef = useRef(null);
   const consumedPromptTsRef = useRef(null);
 
-  // Предзаполненный запрос (например, из карточки на Главной): кладём текст
-  // в поле ввода и фокусируем его, но не отправляем автоматически.
+  // Предзаполненный запрос (например, из «Вывода дня» на Главной): кладём текст
+  // в поле ввода и фокусируем его без автоматической отправки.
   useEffect(() => {
     const ts = initialPrompt?.ts;
     const text = (initialPrompt?.text || "").trim();
@@ -83,7 +79,9 @@ export default function CoachTab({
       try {
         const data = await api.getCoachHistory();
         if (cancelled) return;
-        setCravingButtons(data.craving_buttons || []);
+        if (Array.isArray(data.quick_starters) && data.quick_starters.length > 0) {
+          setQuickStarters(data.quick_starters);
+        }
         setContextBadges(data.context_badges || []);
         setMessages(data.messages || []);
       } catch (err) {
@@ -110,21 +108,18 @@ export default function CoachTab({
     }));
   }
 
-  async function handleSend({ text, cravingCode }) {
+  async function handleSend(text) {
     if (sending) return;
     const trimmed = (text || "").trim();
-    if (!trimmed && !cravingCode) return;
+    if (!trimmed) return;
 
     hapticImpact("medium");
     setSending(true);
     setError("");
-    if (trimmed) setInputText("");
+    setInputText("");
 
     try {
-      const res = await api.sendCoachMessage({
-        message: trimmed || undefined,
-        craving_code: cravingCode || undefined,
-      });
+      const res = await api.sendCoachMessage({ message: trimmed });
       setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
       if (res.assistant_message?.structured?.is_emergency) {
         hapticNotify("warning");
@@ -136,24 +131,6 @@ export default function CoachTab({
       hapticNotify("error");
     } finally {
       setSending(false);
-    }
-  }
-
-  async function handleMarkDone(msgId) {
-    hapticImpact("medium");
-    try {
-      const res = await api.markCoachDone(msgId);
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === msgId
-            ? res?.message || { ...m, action_done: true }
-            : m
-        )
-      );
-      hapticNotify("success");
-      onActionDone?.();
-    } catch (err) {
-      setError(err.message);
     }
   }
 
@@ -378,23 +355,18 @@ export default function CoachTab({
 
     if (s.is_off_topic) {
       return (
-        <div className="surface-card p-4 space-y-2 animate-fade-in">
+        <div className="surface-card p-4 space-y-1.5 animate-fade-in">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ink">Коуч MedLab</span>
+            <span className="text-xs font-semibold text-ink">
+              ИИ-Ассистент MedLab
+            </span>
             <span className="static-pill px-2 py-0.5 text-[10px] text-ink-muted">
               Только здоровье
             </span>
           </div>
-          <div className="space-y-1">
-            <p className="text-xs text-ink leading-relaxed whitespace-normal break-words">
-              {s.understood}
-            </p>
-            {s.why_context && (
-              <p className="text-xs text-ink-secondary leading-relaxed whitespace-normal break-words">
-                {s.why_context}
-              </p>
-            )}
-          </div>
+          <p className="text-xs text-ink-secondary leading-relaxed whitespace-normal break-words">
+            {s.understood}
+          </p>
         </div>
       );
     }
@@ -402,7 +374,9 @@ export default function CoachTab({
     return (
       <div className="surface-card p-4 space-y-3.5 animate-fade-in">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-brand">Коуч MedLab</span>
+          <span className="text-xs font-semibold text-brand">
+            ИИ-Ассистент MedLab
+          </span>
           <span className="static-pill px-2 py-0.5 text-[10px] text-ink-muted">
             По вашему профилю
           </span>
@@ -435,9 +409,6 @@ export default function CoachTab({
 
         {options.length > 0 && (
           <div className="space-y-2">
-            <div className="text-[11px] text-ink-muted">
-              Нажмите на подходящий вариант, чтобы открыть подробности:
-            </div>
             {options.map((opt, idx) => renderOptionCard(msg.id, opt, idx))}
           </div>
         )}
@@ -447,129 +418,98 @@ export default function CoachTab({
             {s.follow_up}
           </p>
         )}
-
-        {s.disclaimer && (
-          <div className="sub-panel px-3 py-2 text-[11px] text-ink-muted leading-snug whitespace-normal break-words">
-            {s.disclaimer}
-          </div>
-        )}
-
-        {options.length > 0 && (
-          <div className="pt-2.5 border-t border-app-line flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] text-ink-muted tabular-nums">
-              {msg.action_done
-                ? "Шаг учтён в дневнике"
-                : "Отметьте, если выполнили рекомендацию"}
-            </span>
-            <button
-              type="button"
-              disabled={msg.action_done}
-              onClick={() => handleMarkDone(msg.id)}
-              className={`tactile-btn inline-flex items-center gap-1.5 shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold ${
-                msg.action_done
-                  ? "bg-brand-soft border border-brand-border text-brand"
-                  : "btn-primary"
-              }`}
-            >
-              <CheckIcon size={13} />
-              <span>{msg.action_done ? "Выполнено" : "Отметить шаг"}</span>
-            </button>
-          </div>
-        )}
       </div>
     );
   }
 
   return (
-    <section className="md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start space-y-4 md:space-y-0 pb-[164px] md:pb-6">
-      {/* Левая колонка на ПК (или верхняя карточка на смартфоне): контекст + подбор еды */}
+    <section className="md:grid md:grid-cols-12 md:gap-5 lg:gap-6 md:items-start space-y-4 md:space-y-0 pb-[182px] md:pb-6">
+      {/* Левая колонка на ПК: заголовок, «Что учтено из профиля» и быстрые примеры вопросов */}
       <div className="md:col-span-5 lg:col-span-4 md:sticky md:top-6 space-y-3">
-        <div className="relative">
-          <div className="surface-card p-4 space-y-3.5">
+        <div className="surface-card p-4 space-y-3.5">
+          <div className="flex items-start justify-between gap-2">
             <div className="space-y-0.5">
-              <h2 className="text-sm font-semibold text-ink">Коуч MedLab</h2>
+              <h2 className="text-sm font-semibold text-ink">
+                ИИ-Ассистент MedLab
+              </h2>
               <p className="text-xs text-ink-muted leading-snug">
-                Рекомендации по сну, питанию, отдыху и движению
+                Сон, питание, режим дня, простые рецепты и расшифровка терминов из анализов
               </p>
             </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-ink-secondary">
-                Быстрый подбор еды и перекусов:
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {cravingButtons.map((btn) => {
-                  const shortLabel =
-                    CRAVING_SHORT_LABELS[btn.code] || btn.label || "Подобрать";
-                  return (
-                    <button
-                      key={btn.code}
-                      type="button"
-                      disabled={sending}
-                      onClick={() => handleSend({ cravingCode: btn.code })}
-                      className="tactile-btn flex items-center justify-between gap-1.5 rounded-xl bg-app-subtle hover:bg-brand-soft hover:border-brand-border hover:text-brand border border-app-line px-2.5 py-2 text-xs font-medium text-ink disabled:opacity-50 text-left"
-                    >
-                      <span className="whitespace-normal break-words leading-tight">
-                        {shortLabel}
-                      </span>
-                      <ChevronRightIcon size={12} className="text-ink-muted shrink-0" />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Второстепенный контекст профиля спрятан в аккуратную раскрываемую строку */}
-            {contextBadges.length > 0 && (
-              <div className="rounded-xl border border-app-line bg-app-subtle/70 overflow-hidden">
-                <button
-                  type="button"
-                  aria-expanded={showContextList}
-                  onClick={() => {
-                    hapticImpact("light");
-                    setShowContextList((v) => !v);
-                  }}
-                  className="tactile-btn w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[11px] font-medium text-ink-secondary hover:text-ink"
-                >
-                  <span>Учитывается из вашего профиля ({contextBadges.length})</span>
-                  <ChevronDownIcon
-                    size={13}
-                    className={`shrink-0 transition-transform duration-200 ${
-                      showContextList ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-                {showContextList && (
-                  <div className="px-3 pb-2.5 pt-1.5 border-t border-app-line flex flex-wrap gap-1.5 animate-fade-in">
-                    {contextBadges.map((b, i) => (
-                      <span
-                        key={i}
-                        className="static-pill px-2 py-0.5 text-[11px] border border-app-line/60 text-ink-secondary tabular-nums whitespace-normal break-words"
-                      >
-                        {b}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {messages.length > 0 && (
-              <div className="pt-1 border-t border-app-line flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="btn-secondary rounded-lg px-3 py-1.5 text-xs text-ink-secondary"
-                >
-                  Очистить диалог
-                </button>
-              </div>
-            )}
+            <MascotRabbit variant="full" mood="calm" size={44} />
           </div>
+
+          {/* Кнопка просмотра контекста профиля */}
+          {contextBadges.length > 0 && (
+            <div className="rounded-xl border border-app-line bg-app-subtle/70 overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={showContextList}
+                onClick={() => {
+                  hapticImpact("light");
+                  setShowContextList((v) => !v);
+                }}
+                className="tactile-btn w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[11px] font-medium text-ink-secondary hover:text-ink"
+              >
+                <span>Что учтено из профиля ({contextBadges.length})</span>
+                <ChevronDownIcon
+                  size={13}
+                  className={`shrink-0 transition-transform duration-200 ${
+                    showContextList ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+              {showContextList && (
+                <div className="px-3 pb-2.5 pt-1.5 border-t border-app-line flex flex-wrap gap-1.5 animate-fade-in">
+                  {contextBadges.map((b, i) => (
+                    <span
+                      key={i}
+                      className="static-pill px-2 py-0.5 text-[11px] border border-app-line/60 text-ink-secondary tabular-nums whitespace-normal break-words"
+                    >
+                      {b}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Компактные чипы-примеры вопросов */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-medium text-ink-muted">
+              Примеры вопросов:
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {quickStarters.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => handleSend(item.prompt)}
+                  className="tactile-btn inline-flex items-center gap-1 rounded-xl bg-app-subtle hover:bg-brand-soft hover:border-brand-border hover:text-brand border border-app-line px-2.5 py-1.5 text-[11px] font-medium text-ink disabled:opacity-50"
+                >
+                  <span>{item.label}</span>
+                  <ChevronRightIcon size={11} className="text-ink-muted" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {messages.length > 0 && (
+            <div className="pt-1 border-t border-app-line flex justify-end">
+              <button
+                type="button"
+                onClick={handleClear}
+                className="btn-secondary rounded-lg px-3 py-1.5 text-xs text-ink-secondary"
+              >
+                Очистить диалог
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Правая колонка: лента сообщений и строка ввода */}
+      {/* Правая колонка: лента сообщений и строка ввода с тихой постоянной подписью */}
       <div className="md:col-span-7 lg:col-span-8 flex flex-col space-y-3.5 min-w-0">
         {error && (
           <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
@@ -585,24 +525,15 @@ export default function CoachTab({
           ) : messages.length === 0 ? (
             <div className="surface-card p-5 space-y-3">
               <div className="flex items-center gap-3">
-                <MascotRabbit variant="full" size={56} className="shrink-0" />
-                <p className="text-xs text-ink-secondary leading-relaxed">
-                  Выберите кнопку перекуса или опишите самочувствие своими словами. Примеры быстрых запросов:
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {QUICK_STARTERS.map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    disabled={sending}
-                    onClick={() => handleSend({ text: item.prompt })}
-                    className="tactile-btn inline-flex items-center gap-1.5 rounded-xl bg-app-subtle hover:bg-brand-soft hover:border-brand-border hover:text-brand border border-app-line px-3 py-2 text-xs font-medium text-ink"
-                  >
-                    <span>{item.label}</span>
-                    <ChevronRightIcon size={12} className="text-ink-muted" />
-                  </button>
-                ))}
+                <MascotRabbit variant="full" mood="calm" size={56} className="shrink-0" />
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-ink">
+                    Задайте вопрос своими словами
+                  </div>
+                  <p className="text-xs text-ink-secondary leading-relaxed">
+                    Можно спросить про расшифровку анализов, восстановление после короткого сна, простые бюджетные рецепты или БАДы.
+                  </p>
+                </div>
               </div>
             </div>
           ) : (
@@ -625,19 +556,19 @@ export default function CoachTab({
                 className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 border-brand/30 border-t-brand animate-spin"
                 aria-hidden="true"
               />
-              <span>Подбираем рекомендации по вашему профилю…</span>
+              <span>ИИ-Ассистент готовит ответ по вашему профилю…</span>
             </div>
           )}
 
-          <div ref={bottomRef} className="h-3 scroll-mb-44" />
+          <div ref={bottomRef} className="h-3 scroll-mb-48" />
         </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleSend({ text: inputText });
+            handleSend(inputText);
           }}
-          className="fixed left-0 right-0 z-20 coach-mobile-composer bg-app-bg/95 backdrop-blur-md border-t border-app-line px-3 py-2.5 md:static md:mt-2 md:rounded-2xl md:border md:bg-app-card md:p-2.5 md:shadow-sm"
+          className="fixed left-0 right-0 z-20 coach-mobile-composer bg-app-bg/95 backdrop-blur-md border-t border-app-line px-3 py-2.5 md:static md:mt-2 md:rounded-2xl md:border md:bg-app-card md:p-3 md:shadow-sm space-y-1.5"
         >
           <div className="max-w-md mx-auto md:max-w-none flex items-center gap-2">
             <input
@@ -646,7 +577,7 @@ export default function CoachTab({
               value={inputText}
               disabled={sending}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Сон, стресс, питание или самочувствие…"
+              placeholder="Сон, питание, анализы, рецепты или вопрос про БАДы…"
               className="flex-1 min-w-0 rounded-xl bg-app-card md:bg-app-subtle border border-app-line focus:border-brand focus:outline-none px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-muted"
             />
             <button
@@ -658,6 +589,9 @@ export default function CoachTab({
               <SendIcon size={12} />
             </button>
           </div>
+          <p className="max-w-md mx-auto md:max-w-none text-[10px] text-ink-muted text-center md:text-left px-0.5">
+            {STATIC_DISCLAIMER}
+          </p>
         </form>
       </div>
     </section>

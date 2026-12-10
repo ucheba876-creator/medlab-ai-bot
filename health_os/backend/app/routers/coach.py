@@ -11,13 +11,12 @@ from app.database import get_db
 from app.models import CoachMessage, User
 from app.services.coach_service import (
     COACH_DISCLAIMER_RU,
-    CRAVING_BUTTONS,
-    CRAVING_BY_CODE,
+    QUICK_STARTERS,
     build_user_coach_context,
     generate_coach_reply,
 )
 
-router = APIRouter(prefix="/api/coach", tags=["ai coach"])
+router = APIRouter(prefix="/api/coach", tags=["ai assistant"])
 
 _LEGACY_MODEL_RE = re.compile(
     r"\b(?:gemini(?:\s+flash)?|claude(?:\s+haiku)?|haiku(?:\s*5[.-]5)?|chatgpt|gpt-?\d*|openai|anthropic)\b",
@@ -61,8 +60,8 @@ def _normalize_stored_payload(payload: dict | None) -> dict | None:
             cleaned["options"] = []
 
     if not cleaned.get("is_emergency") and isinstance(cleaned.get("disclaimer"), str):
-        if "Обсудите питание, самочувствие и результаты анализов с врачом" in cleaned["disclaimer"]:
-            cleaned["disclaimer"] = ""
+        # Убираем спам-футеры в конце сообщений (постоянная подпись вынесена под поле ввода)
+        cleaned["disclaimer"] = ""
 
     return cleaned
 
@@ -104,7 +103,7 @@ async def get_coach_history(
     )
     rows.reverse()
     return {
-        "craving_buttons": CRAVING_BUTTONS,
+        "quick_starters": QUICK_STARTERS,
         "context_badges": ctx.get("context_badges", []),
         "disclaimer": COACH_DISCLAIMER_RU,
         "messages": [_serialize_msg(r) for r in rows],
@@ -117,29 +116,18 @@ async def send_coach_message(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    craving_code = (payload.craving_code or "").strip() or None
-    if craving_code and craving_code not in CRAVING_BY_CODE:
-        raise HTTPException(status_code=400, detail="Неизвестный код кнопки быстрой тяги.")
-
     raw_msg = (payload.message or "").strip()
-    if craving_code and not raw_msg:
-        btn = CRAVING_BY_CODE[craving_code]
-        display_user_text = f"{btn.get('emoji', '')} {btn['label']}".strip()
-        llm_query_text = btn["prompt"]
-    elif raw_msg:
-        display_user_text = raw_msg
-        llm_query_text = raw_msg
-    else:
-        raise HTTPException(status_code=400, detail="Введите сообщение или выберите кнопку быстрой тяги.")
+    if not raw_msg:
+        raise HTTPException(status_code=400, detail="Введите ваш вопрос для ИИ-Ассистента.")
 
-    # Генерируем ответ единой системы MedLab ДО вставки новой реплики в историю
-    structured = await generate_coach_reply(db, user, llm_query_text, craving_code=craving_code)
+    # Генерируем ответ ИИ-Ассистента MedLab ДО вставки новой реплики в историю
+    structured = await generate_coach_reply(db, user, raw_msg)
 
     user_row = CoachMessage(
         user_id=user.id,
         role="user",
-        craving_code=craving_code,
-        content=display_user_text,
+        craving_code=None,
+        content=raw_msg,
         payload_json="{}",
     )
     db.add(user_row)
@@ -155,7 +143,7 @@ async def send_coach_message(
     assistant_row = CoachMessage(
         user_id=user.id,
         role="assistant",
-        craving_code=craving_code,
+        craving_code=None,
         content=assistant_text,
         payload_json=json.dumps(structured, ensure_ascii=False),
     )
@@ -168,27 +156,6 @@ async def send_coach_message(
         "user_message": _serialize_msg(user_row),
         "assistant_message": _serialize_msg(assistant_row),
         "options": structured.get("options", []),
-    }
-
-
-@router.post("/messages/{message_id}/done")
-async def mark_coach_action_done(
-    message_id: int,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    row = await db.get(CoachMessage, message_id)
-    if not row or row.user_id != user.id or row.role != "assistant":
-        raise HTTPException(status_code=404, detail="Ответ коуча не найден.")
-
-    if not row.action_done:
-        row.action_done = True
-        await db.commit()
-        await db.refresh(row)
-
-    return {
-        "action_done": True,
-        "message": _serialize_msg(row),
     }
 
 

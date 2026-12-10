@@ -262,21 +262,24 @@ export const api = {
   getMlRisks: () => request("/api/ml/risks"),
   getMlModelInfo: () => request("/api/ml/model-info"),
 
-  // Коуч MedLab и кнопки быстрой тяги
+  // ИИ-Ассистент MedLab
   getCoachHistory: async () => {
     const data = await request("/api/coach/history");
     return {
       ...data,
-      craving_buttons: Array.isArray(data.craving_buttons)
-        ? data.craving_buttons.map((b) => ({
-            ...b,
-            emoji: "",
-            label: cleanUiText(b.label || "", { preserveNewlines: false }),
+      quick_starters: Array.isArray(data.quick_starters)
+        ? data.quick_starters.map((s) => ({
+            label: cleanUiText(s.label || "", { preserveNewlines: false }),
+            prompt: cleanUiText(s.prompt || "", { preserveNewlines: false }),
           }))
         : [],
       context_badges: Array.isArray(data.context_badges)
         ? data.context_badges.map((b) => cleanUiText(b, { preserveNewlines: false }))
         : [],
+      disclaimer: cleanUiText(
+        data.disclaimer || "ИИ-Ассистент не ставит диагнозы и не назначает лечение",
+        { preserveNewlines: false }
+      ),
       messages: Array.isArray(data.messages)
         ? data.messages.map(normalizeCoachMessage)
         : [],
@@ -293,19 +296,10 @@ export const api = {
       assistant_message: normalizeCoachMessage(data.assistant_message),
     };
   },
-  markCoachDone: async (messageId) => {
-    const data = await request(`/api/coach/messages/${messageId}/done`, {
-      method: "POST",
-    });
-    return {
-      ...data,
-      message: normalizeCoachMessage(data.message),
-    };
-  },
   clearCoachHistory: () =>
     request("/api/coach/history", { method: "DELETE" }),
 
-  // Вкладка «Анализы»
+  // Вкладка «Анализы», Retest Tracker и «Общая картина / Итоги периода»
   getLabsMarkers: async (lang, gender) => {
     const params = new URLSearchParams();
     if (lang) params.set("lang", lang);
@@ -344,11 +338,31 @@ export const api = {
       overview: sanitizeLabPayload(data.overview),
     };
   },
-  generateDoctorMemo: async (payload = {}) => {
-    const data = await request("/api/labs/memo", {
+  setRetestDate: async (payload) => {
+    const data = await request("/api/labs/retest-date", {
       method: "POST",
       body: JSON.stringify(payload),
     });
-    return sanitizeLabPayload(data);
+    return {
+      ...data,
+      overview: sanitizeLabPayload(data.overview),
+    };
+  },
+  resetRetestDate: async (markerCode = "ALL", lang) => {
+    const qs = lang ? `?lang=${encodeURIComponent(lang)}` : "";
+    const data = await request(
+      `/api/labs/retest-date/${encodeURIComponent(markerCode)}${qs}`,
+      { method: "DELETE" }
+    );
+    return {
+      ...data,
+      overview: sanitizeLabPayload(data.overview),
+    };
+  },
+  getPeriodSummary: async (days = "30", lang) => {
+    const params = new URLSearchParams();
+    if (days !== undefined && days !== null) params.set("days", String(days));
+    if (lang) params.set("lang", lang);
+    return request(`/api/summary/period?${params.toString()}`);
   },
 };

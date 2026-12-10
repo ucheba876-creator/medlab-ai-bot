@@ -24,7 +24,7 @@ from app.config import FRONTEND_DIST_DIR, settings
 from app.database import AsyncSessionLocal, engine, get_db, init_models
 from app.demo_seed import delete_all_user_data, ensure_demo_user
 from app.models import DailyCheckin, DoctorOrder, LabResult, User
-from app.routers import coach, dashboard, labs, ml_risks, orders
+from app.routers import coach, dashboard, labs, ml_risks, orders, summary
 from app.services.health_logic import (
     AGE_MAX,
     AGE_MIN,
@@ -45,20 +45,25 @@ log = logging.getLogger("health_os.api")
 
 LOCAL_PROFILE_BASE_ID = 8_000_000_000_000
 _resolved_bot_username: str | None = None
+_resolved_bot_username_ts: float = 0.0
 
 
 async def _get_bot_username() -> str:
-    """Возвращает username бота для Telegram Login Widget (из конфига или однократно через Bot API getMe)."""
-    global _resolved_bot_username
+    """Возвращает username бота без '@' для Telegram Login Widget (из конфига или через Bot API getMe)."""
+    global _resolved_bot_username, _resolved_bot_username_ts
     configured = (settings.telegram_bot_username or "").strip().lstrip("@")
     if configured:
         return configured
-    if _resolved_bot_username is not None:
+    # Если уже успешно получили username — кэшируем; если была ошибка/пусто — пробуем повторно через 60 сек
+    if _resolved_bot_username:
         return _resolved_bot_username
+    if _resolved_bot_username == "" and (time.time() - _resolved_bot_username_ts) < 60.0:
+        return ""
 
     token = settings.effective_bot_token
     if not token:
         _resolved_bot_username = ""
+        _resolved_bot_username_ts = time.time()
         return ""
 
     try:
@@ -68,12 +73,14 @@ async def _get_bot_username() -> str:
                 body = resp.json()
                 uname = str((body.get("result") or {}).get("username") or "").strip().lstrip("@")
                 _resolved_bot_username = uname
+                _resolved_bot_username_ts = time.time()
                 return uname
     except Exception:
         # В изолированной сети или офлайне тихо возвращаем пустую строку для fallback-режима
         pass
 
     _resolved_bot_username = ""
+    _resolved_bot_username_ts = time.time()
     return ""
 
 
@@ -91,8 +98,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="MedLab Health OS API",
-    version="0.4.2",
-    description="Спокойный HealthTech-ассистент здоровья (Спринт 4 Волна 2 — нормы 18–50 лет, Контекст дня, ИМТ и NHANES)",
+    version="0.4.3",
+    description="Спокойный HealthTech-ассистент здоровья (Спринт 4 Волна 3 — нормы 18–50 лет, Retest Tracker, Итоги периода, ИИ-Ассистент)",
     lifespan=lifespan,
 )
 
@@ -407,6 +414,7 @@ app.include_router(orders.router)
 app.include_router(ml_risks.router)
 app.include_router(coach.router)
 app.include_router(labs.router)
+app.include_router(summary.router)
 
 
 # Раздача собранного React SPA (Mini App + браузерная версия) из одного Render-сервиса
