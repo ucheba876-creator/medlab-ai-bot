@@ -1,18 +1,48 @@
-# MedLab Health OS — изолированное рабочее пространство Спринта 2
+# MedLab Health OS (`health_os/`)
 
-Вся разработка **MedLab Health OS** ведётся строго внутри папки `health_os/` в ветке `sprint-2-health-os`. Файлы действующего бота КТ 3–КТ 4 в корне (`bot.py`, `clinical_data.py`, `db.py`, `requirements.txt`, `norms.txt`), ветка `main` и основной сервис на Render остаются полностью нетронутыми.
+## Как проверить прямо сейчас
 
-## Структура
-- `backend/` — FastAPI-сервис (`app/main.py`, `app/models.py`, `app/auth.py`, `app/demo_seed.py`), подключение к Neon PostgreSQL (`asyncpg`, `ssl=require`) с локальным SQLite-фолбэком, проверка Telegram `initData`, демо-вход и раздача статики SPA. В `backend/requirements.txt` только лёгкие зависимости под лимит Render Free (512 МБ RAM) — **без CatBoost**.
-- `frontend/` — Telegram Mini App + браузерная версия из одной сборки (`React` + `Vite` + `Tailwind` + `HapticFeedback`).
-- `ml/` — локальное обучение моделей на `../nhanes_data/` (`requirements-ml.txt`: `pandas`, `pyreadstat`, `scikit-learn`, `catboost` для сравнения, `shap`).
-- `build.sh` — единый скрипт сборки для отдельного тестового сервиса на Render.
+- **Живой прототип (веб и Mini App, 24/7):** https://medlab-ai-bot-6el7.onrender.com
+- **Вход за 1 клик:** кнопка **«Демо-режим»** (без логина и пароля, данные каждого устройства изолированы).
+- **Telegram-бот (уведомления и запуск Mini App):** https://t.me/MedLab_Health_OS_Dev_bot
 
-## Настройки отдельного тестового сервиса на Render (Free)
-- **Repository:** `ucheba876-creator/medlab-ai-bot`
-- **Branch:** `sprint-2-health-os`
-- **Root Directory:** `health_os`
-- **Runtime:** `Python 3` (Render также предоставляет `node`/`npm` в окружении сборки)
-- **Build Command:** `bash build.sh`
-- **Start Command:** `cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-- **Environment Variables:** `DATABASE_URL` (Neon), `DEV_BOT_TOKEN` (отдельный dev-бот!), `APP_SECRET_KEY`, `PYTHON_VERSION=3.12.7`.
+## О проекте
+
+**MedLab Health OS** (команда **Gray Matter**, группа **АЖиОЗ 25-10**) — система поддержания здоровья для людей **18–35 лет**, выросшая из Telegram-бота *MedLab AI* (КТ 1–3).
+Эта папка содержит актуальный код веб-приложения, Telegram Mini App, бэкенда и ML-модуля в ветке `sprint-2-health-os` (ветка `main` и старые файлы в корне — история ранних этапов КТ 1–3).
+*Сервис не является медицинским изделием, не ставит диагнозы и не назначает лечение или дозировки.*
+
+## Что внутри папки `health_os/`
+
+| Папка / файл | Что внутри |
+| :--- | :--- |
+| `backend/` | Сервер FastAPI: API, правила для 37 биомаркеров, ML-инференс, интеграция с Gemini и Telegram-бот |
+| `frontend/` | Веб-приложение и Telegram Mini App на React + Vite + Tailwind (ҚАЗ / РУС / ENG) |
+| `ml/` | Обучение локальной ML-модели на открытых данных CDC NHANES (`train_nhanes.py`), артефакты и `MODEL_CARD.md` |
+| `build.sh`, `.env.example` | Скрипт сборки для Render и шаблон переменных окружения |
+
+## Как работает ИИ
+
+1. **Python-правила (37 биомаркеров, триаж 103/112):** точная проверка анализов по нормам с учётом пола, «Светофор», сроки пересдачи и мгновенное предупреждение **103 / 112** при опасных симптомах ещё до обращения к нейросети.
+2. **Локальная ML-модель (CDC NHANES, SHAP):** оценивает вероятность дефицита ферритина, гемоглобина и витамина D по факторам образа жизни и прозрачно показывает вклад каждого фактора.
+3. **Google Gemini:** читает PDF и фото бланков анализов (исходные файлы не сохраняются на сервере), разбирает записи питания и ведёт безопасный чат с запретом на диагнозы и назначение дозировок.
+
+## Локальный запуск
+
+Скопируйте `.env.example` в `.env` и при необходимости укажите `GEMINI_API_KEY` (если оставить `DATABASE_URL` пустым, автоматически включится локальная база SQLite `backend/health_os_dev.db`).
+
+**1. Бэкенд (`http://localhost:10000`):**
+```bash
+cd backend
+python -m venv ../.venv
+# Windows: ..\.venv\Scripts\activate  |  macOS/Linux: source ../.venv/bin/activate
+pip install -r requirements.txt
+python run.py
+```
+
+**2. Фронтенд (`http://localhost:5173`, проксирует `/api` на порт `10000`):**
+```bash
+cd frontend
+npm install
+npm run dev
+```
